@@ -10,6 +10,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,6 +20,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -27,8 +30,12 @@ import androidx.navigation.NavType
 import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.classicfy.app.R
+import com.classicfy.app.ui.audio.LocalMiniPlayerHost
+import com.classicfy.app.ui.audio.MiniPlayerHost
+import com.classicfy.app.ui.audio.PlaybackController
 import com.classicfy.app.ui.screen.login.LoginScreen
 import com.classicfy.app.ui.screen.login.MOCK_LOGIN_PASSWORD
 import com.classicfy.app.ui.screen.my.MyPageScreen
@@ -50,6 +57,34 @@ import kotlinx.coroutines.delay
 @Composable
 fun ClassicFyApp() {
     val navController = rememberNavController()
+    val context = LocalContext.current
+    val playbackController = remember(context) { PlaybackController(context) }
+    DisposableEffect(playbackController) {
+        onDispose { playbackController.release() }
+    }
+    LaunchedEffect(playbackController, playbackController.isPlaying) {
+        while (playbackController.isPlaying) {
+            playbackController.refreshPosition()
+            delay(500L)
+        }
+    }
+    val currentBackStackEntry by navController.currentBackStackEntryAsState()
+    val isOnPlayingDetail = currentBackStackEntry?.destination?.route ==
+        ClassicFyDestination.PERFORMANCE_DETAIL &&
+        currentBackStackEntry?.arguments?.getString("performanceId") == playbackController.performanceId
+    val miniPlayerHost = MiniPlayerHost(
+        controller = playbackController,
+        isOnPlayingDetail = isOnPlayingDetail,
+        onOpenDetail = {
+            playbackController.performanceId?.let { id ->
+                if (!isOnPlayingDetail) {
+                    navController.navigate(
+                        ClassicFyDestination.performanceDetail(id, playbackController.startedFromTaste)
+                    ) { launchSingleTop = true }
+                }
+            }
+        }
+    )
     val layoutDirection = LocalLayoutDirection.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -106,6 +141,7 @@ fun ClassicFyApp() {
         }
     }
 
+    CompositionLocalProvider(LocalMiniPlayerHost provides miniPlayerHost) {
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         val bottomContentPadding = innerPadding.calculateBottomPadding()
         NavHost(
@@ -206,6 +242,7 @@ fun ClassicFyApp() {
             ) { backStackEntry ->
                 PerformanceSelectionScreen(
                     workId = requireNotNull(backStackEntry.arguments?.getString("workId")),
+                    playbackController = playbackController,
                     onBackClick = { navController.popBackStack() },
                     onPerformanceClick = { performanceId ->
                         navController.navigate(ClassicFyDestination.performanceDetail(performanceId)) {
@@ -268,6 +305,7 @@ fun ClassicFyApp() {
                         savedId = id
                     },
                     onLogoutClick = {
+                        playbackController.release()
                         focusManager.clearFocus(force = true)
                         keyboardController?.hide()
                         savedNickname = initialNickname
@@ -300,15 +338,24 @@ fun ClassicFyApp() {
             }
             composable(
                 route = ClassicFyDestination.PERFORMANCE_DETAIL,
-                arguments = listOf(navArgument("performanceId") { type = NavType.StringType })
+                arguments = listOf(
+                    navArgument("performanceId") { type = NavType.StringType },
+                    navArgument("tasteContext") {
+                        type = NavType.BoolType
+                        defaultValue = false
+                    }
+                )
             ) { backStackEntry ->
                 val performanceId = requireNotNull(backStackEntry.arguments?.getString("performanceId"))
-                val openedFromTaste = navController.previousBackStackEntry?.destination?.route in setOf(
-                    ClassicFyDestination.TASTE,
-                    ClassicFyDestination.TASTE_PERFORMANCE_LIST
-                )
+                val openedFromTaste = backStackEntry.arguments?.getBoolean("tasteContext") == true ||
+                    navController.previousBackStackEntry?.destination?.route in setOf(
+                        ClassicFyDestination.TASTE,
+                        ClassicFyDestination.TASTE_PERFORMANCE_LIST
+                    )
                 PerformanceDetailScreen(
                     performanceId = performanceId,
+                    playbackController = playbackController,
+                    openedFromTaste = openedFromTaste,
                     isFavorite = performanceId in favoritePerformanceIds,
                     showUndoOnRemoval = openedFromTaste,
                     onFavoriteToggle = { toggleFavorite(performanceId) },
@@ -324,7 +371,9 @@ fun ClassicFyApp() {
                     },
                     onTasteClick = if (openedFromTaste) {
                         {
-                            navController.popBackStack(ClassicFyDestination.TASTE, false)
+                            if (!navController.popBackStack(ClassicFyDestination.TASTE, false)) {
+                                openTaste()
+                            }
                             Unit
                         }
                     } else {
@@ -340,6 +389,7 @@ fun ClassicFyApp() {
                 )
             }
         }
+    }
     }
 }
 

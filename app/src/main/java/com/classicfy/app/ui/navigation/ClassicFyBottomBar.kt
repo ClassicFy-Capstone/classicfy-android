@@ -1,12 +1,17 @@
 package com.classicfy.app.ui.navigation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -16,8 +21,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.classicfy.app.R
+import com.classicfy.app.ui.audio.LocalMiniPlayerHost
+import com.classicfy.app.ui.audio.MiniPlayerHost
+import com.classicfy.app.ui.screen.performance.mockPerformanceById
 
 enum class ClassicFyBottomDestination {
     SEARCH,
@@ -33,11 +42,18 @@ fun ClassicFyBottomBar(
     onTasteClick: (() -> Unit)? = null,
     onMyClick: (() -> Unit)? = null
 ) {
+    val miniPlayerHost = LocalMiniPlayerHost.current
     Column(
         modifier = modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface)
     ) {
+        if (miniPlayerHost != null && miniPlayerHost.controller.performanceId != null &&
+            (miniPlayerHost.controller.isPlaying || miniPlayerHost.controller.isPaused) &&
+            !miniPlayerHost.isOnPlayingDetail
+        ) {
+            MiniPlayer(miniPlayerHost)
+        }
         HorizontalDivider(
             thickness = 1.dp,
             color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
@@ -94,6 +110,50 @@ fun ClassicFyBottomBar(
                     Text(stringResource(R.string.bottom_my), style = MaterialTheme.typography.labelMedium)
                 },
                 colors = itemColors
+            )
+        }
+    }
+}
+
+@Composable
+private fun MiniPlayer(host: MiniPlayerHost) {
+    val controller = host.controller
+    val performance = controller.performanceId?.let(::mockPerformanceById) ?: return
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(onClick = host.onOpenDetail)
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "${performance.composer}: ${performance.work}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = performance.performer,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        IconButton(
+            onClick = { if (controller.isPlaying) controller.pause() else controller.resume() }
+        ) {
+            Icon(
+                painter = painterResource(
+                    if (controller.isPlaying) R.drawable.ic_pause_rounded
+                    else R.drawable.ic_play_rounded
+                ),
+                contentDescription = if (controller.isPlaying) "일시정지" else "재생",
+                tint = MaterialTheme.colorScheme.primary
             )
         }
     }

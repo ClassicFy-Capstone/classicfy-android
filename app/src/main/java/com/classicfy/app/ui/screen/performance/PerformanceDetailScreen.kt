@@ -1,6 +1,8 @@
 package com.classicfy.app.ui.screen.performance
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,11 +12,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,13 +35,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classicfy.app.R
+import com.classicfy.app.ui.audio.PlaybackController
 import com.classicfy.app.ui.component.FavoriteRemovalNotice
 import com.classicfy.app.ui.navigation.ClassicFyBottomBar
 import com.classicfy.app.ui.navigation.ClassicFyBottomDestination
+import java.util.Locale
 
 @Composable
 fun PerformanceDetailScreen(
     performanceId: String,
+    playbackController: PlaybackController,
+    openedFromTaste: Boolean,
     isFavorite: Boolean,
     showUndoOnRemoval: Boolean,
     onFavoriteToggle: () -> Unit,
@@ -123,6 +132,20 @@ fun PerformanceDetailScreen(
                         )
                     }
                 }
+                Spacer(Modifier.height(24.dp))
+                PerformancePlaybackSection(
+                    performanceId = performanceId,
+                    isCurrentPerformance = playbackController.performanceId == performanceId,
+                    isPlaying = playbackController.isPlaying,
+                    isPaused = playbackController.isPaused,
+                    canSeek = playbackController.canSeek,
+                    positionMs = playbackController.positionMs,
+                    durationMs = playbackController.durationMs,
+                    onPlay = { playbackController.play(performanceId, openedFromTaste) },
+                    onPause = playbackController::pause,
+                    onStop = playbackController::stop,
+                    onSeek = playbackController::seekTo
+                )
                 Spacer(Modifier.height(36.dp))
                 Text(
                     text = stringResource(R.string.performance_reason_rank, performance.rank),
@@ -160,4 +183,103 @@ fun PerformanceDetailScreen(
             onConfirm = { showRemovalNotice = false }
         )
     }
+}
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun PerformancePlaybackSection(
+    performanceId: String,
+    isCurrentPerformance: Boolean,
+    isPlaying: Boolean,
+    isPaused: Boolean,
+    canSeek: Boolean,
+    positionMs: Int,
+    durationMs: Int,
+    onPlay: () -> Unit,
+    onPause: () -> Unit,
+    onStop: () -> Unit,
+    onSeek: (Int) -> Unit
+) {
+    var seekPreviewMs by remember(performanceId) { mutableStateOf<Int?>(null) }
+    val totalMs = if (isCurrentPerformance) durationMs else 0
+    val currentMs = if (isCurrentPerformance) seekPreviewMs ?: positionMs else 0
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onPlay, enabled = !isCurrentPerformance || !isPlaying) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_play_rounded),
+                    contentDescription = "재생",
+                    tint = if (!isPaused) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = onPause, enabled = isCurrentPerformance && isPlaying) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_pause_rounded),
+                    contentDescription = "일시정지",
+                    tint = if (isPaused) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(
+                onClick = onStop,
+                enabled = isCurrentPerformance && (canSeek || currentMs > 0)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_stop_rounded),
+                    contentDescription = "정지",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "${formatPlaybackTime(currentMs)} / ${formatPlaybackTime(totalMs)}",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Slider(
+            value = if (totalMs > 0) (currentMs.toFloat() / totalMs).coerceIn(0f, 1f) else 0f,
+            onValueChange = { fraction -> seekPreviewMs = (fraction * totalMs).toInt() },
+            onValueChangeFinished = {
+                seekPreviewMs?.let(onSeek)
+                seekPreviewMs = null
+            },
+            enabled = isCurrentPerformance && canSeek && totalMs > 0,
+            modifier = Modifier.fillMaxWidth(),
+            thumb = {
+                Box(
+                    Modifier
+                        .size(width = 6.dp, height = 14.dp)
+                        .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(3.dp))
+                )
+            },
+            track = { sliderState ->
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .background(
+                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
+                            RoundedCornerShape(4.dp)
+                        )
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth(sliderState.value)
+                            .height(8.dp)
+                            .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp))
+                    )
+                }
+            }
+        )
+    }
+}
+
+private fun formatPlaybackTime(positionMs: Int): String {
+    val seconds = positionMs.coerceAtLeast(0) / 1_000
+    return String.format(Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
 }

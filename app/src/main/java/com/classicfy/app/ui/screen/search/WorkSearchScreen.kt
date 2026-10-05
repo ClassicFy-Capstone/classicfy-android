@@ -347,7 +347,7 @@ private fun WorkSearchRow(
     ) {
         Text(
             text = "${work.composer}: ${work.title}",
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

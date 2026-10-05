@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classicfy.app.R
+import com.classicfy.app.ui.audio.PlaybackController
 import com.classicfy.app.ui.navigation.ClassicFyBottomBar
 import com.classicfy.app.ui.navigation.ClassicFyBottomDestination
 import com.classicfy.app.ui.screen.search.Work
@@ -57,6 +58,7 @@ import com.classicfy.app.ui.screen.search.mockWorks
 @Composable
 fun PerformanceSelectionScreen(
     workId: String,
+    playbackController: PlaybackController,
     onBackClick: () -> Unit,
     onPerformanceClick: (String) -> Unit,
     favoriteIds: Set<String>,
@@ -177,12 +179,23 @@ fun PerformanceSelectionScreen(
                     performance = performance,
                     isFavorite = performance.id in favoriteIds,
                     isExpanded = expandedPerformanceId == performance.id,
+                    isPlaying = playbackController.performanceId == performance.id &&
+                        playbackController.isPlaying,
                     onFavoriteClick = { onFavoriteToggle(performance.id) },
                     onToggleExpand = {
                         expandedPerformanceId = if (expandedPerformanceId == performance.id) {
                             null
                         } else {
                             performance.id
+                        }
+                    },
+                    onPlaybackClick = {
+                        if (playbackController.performanceId == performance.id &&
+                            playbackController.isPlaying
+                        ) {
+                            playbackController.pause()
+                        } else {
+                            playbackController.play(performance.id, fromTaste = false)
                         }
                     },
                     onDetailClick = { onPerformanceClick(performance.id) }
@@ -288,8 +301,10 @@ private fun PerformanceRow(
     performance: PerformanceItem,
     isFavorite: Boolean,
     isExpanded: Boolean,
+    isPlaying: Boolean,
     onFavoriteClick: () -> Unit,
     onToggleExpand: () -> Unit,
+    onPlaybackClick: () -> Unit,
     onDetailClick: () -> Unit
 ) {
     Column(
@@ -361,12 +376,38 @@ private fun PerformanceRow(
                 thickness = 1.dp,
                 color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
             )
-            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
-                Text(
-                    text = stringResource(R.string.performance_reason_rank, performance.rank),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+            Column(
+                modifier = Modifier.padding(
+                    start = 16.dp, top = 10.dp, end = 16.dp, bottom = 22.dp
                 )
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.performance_reason_rank, performance.rank),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onPlaybackClick) {
+                        Icon(
+                            painter = painterResource(
+                                if (isPlaying) R.drawable.ic_pause_rounded else R.drawable.ic_play_rounded
+                            ),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (isPlaying) "일시정지" else "재생",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
                 Text(
                     text = performance.shortReason,

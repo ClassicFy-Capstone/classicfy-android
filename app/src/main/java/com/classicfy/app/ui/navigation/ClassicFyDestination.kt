@@ -15,10 +15,11 @@ internal object ClassicFyDestination {
     const val MY_PAGE = "my_page"
     const val PASSWORD_CHANGE = "password_change"
     const val PERFORMANCE_SELECTION = "performance_selection/{workId}"
-    const val PERFORMANCE_DETAIL = "performance_detail/{performanceId}"
+    const val PERFORMANCE_DETAIL = "performance_detail/{performanceId}?tasteContext={tasteContext}"
     const val DETAIL = "detail"
 
     fun performanceSelection(workId: String) = "performance_selection/$workId"
-    fun performanceDetail(performanceId: String) = "performance_detail/$performanceId"
+    fun performanceDetail(performanceId: String, fromTaste: Boolean = false) =
+        "performance_detail/$performanceId?tasteContext=$fromTaste"
     fun signUpComplete(nickname: String) = "sign_up_complete/${Uri.encode(nickname)}"
 }
