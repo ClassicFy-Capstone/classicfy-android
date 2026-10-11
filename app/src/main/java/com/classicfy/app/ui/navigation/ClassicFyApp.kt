@@ -93,8 +93,21 @@ fun ClassicFyApp() {
             else radioSession.syncPlaybackId(playbackController.performanceId)
         }
     }
-    DisposableEffect(playbackController) {
-        onDispose { playbackController.release() }
+    DisposableEffect(playbackController, radioSession) {
+        playbackController.onNaturalCompletion = { completedId, sessionId ->
+            if (playbackController.activeSessionId == sessionId &&
+                playbackController.performanceId == completedId &&
+                radioSession.isActive
+            ) {
+                radioSession.nextAfter(completedId)?.let { nextId ->
+                    playFromQueue(nextId, playbackController.startedFromTaste)
+                }
+            }
+        }
+        onDispose {
+            playbackController.onNaturalCompletion = null
+            playbackController.release()
+        }
     }
     LaunchedEffect(playbackController.performanceId) {
         radioSession.syncPlaybackId(playbackController.performanceId)

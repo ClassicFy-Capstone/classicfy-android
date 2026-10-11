@@ -12,6 +12,11 @@ import com.classicfy.app.R
 class PlaybackController(context: Context) {
     private val appContext = context.applicationContext
     private var player: MediaPlayer? = null
+    private var sessionId = 0L
+    private var completed = false
+
+    val activeSessionId: Long get() = sessionId
+    var onNaturalCompletion: ((String, Long) -> Unit)? = null
 
     var performanceId by mutableStateOf<String?>(null)
         private set
@@ -39,6 +44,7 @@ class PlaybackController(context: Context) {
         isPaused = false
         positionMs = 0
         durationMs = 0
+        completed = false
 
         // The prototype's single audio source can be replaced here later.
         val created = MediaPlayer.create(appContext, R.raw.test_performance) ?: return
@@ -46,13 +52,7 @@ class PlaybackController(context: Context) {
         this.performanceId = performanceId
         startedFromTaste = fromTaste
         durationMs = created.duration.coerceAtLeast(0)
-        created.setOnCompletionListener { completed ->
-            if (player === completed) {
-                isPlaying = false
-                isPaused = false
-                positionMs = durationMs
-            }
-        }
+        listenForCompletion(created, performanceId)
         created.setOnErrorListener { failed, _, _ ->
             if (player === failed) release()
             true
@@ -68,11 +68,15 @@ class PlaybackController(context: Context) {
             return
         }
         if (isPlaying) return
-        if (durationMs > 0 && positionMs >= durationMs) {
+        val id = performanceId ?: return
+        if (completed || (durationMs > 0 && positionMs >= durationMs)) {
             active.seekTo(0)
             positionMs = 0
         }
+        sessionId++
+        listenForCompletion(active, id)
         active.start()
+        completed = false
         isPlaying = true
         isPaused = false
     }
@@ -94,6 +98,7 @@ class PlaybackController(context: Context) {
         durationMs = 0
         isPlaying = false
         isPaused = false
+        completed = false
     }
 
     fun seekTo(targetMs: Int) {
@@ -101,6 +106,7 @@ class PlaybackController(context: Context) {
         val clamped = targetMs.coerceIn(0, durationMs)
         active.seekTo(clamped)
         positionMs = clamped
+        if (clamped < durationMs) completed = false
     }
 
     fun refreshPosition() {
@@ -116,13 +122,33 @@ class PlaybackController(context: Context) {
         isPaused = false
         positionMs = 0
         durationMs = 0
+        completed = false
     }
 
     private fun releasePlayer() {
-        player?.setOnCompletionListener(null)
-        player?.setOnErrorListener(null)
-        player?.release()
+        val previous = player
         player = null
+        sessionId++
+        previous?.let {
+            runCatching { it.setOnCompletionListener(null) }
+            runCatching { it.setOnErrorListener(null) }
+            runCatching { it.release() }
+        }
+    }
+
+    private fun listenForCompletion(active: MediaPlayer, id: String) {
+        val listeningSessionId = sessionId
+        active.setOnCompletionListener { finished ->
+            if (player === finished && sessionId == listeningSessionId &&
+                performanceId == id && isPlaying
+            ) {
+                isPlaying = false
+                isPaused = false
+                positionMs = durationMs
+                completed = true
+                onNaturalCompletion?.invoke(id, listeningSessionId)
+            }
+        }
     }
 }
 

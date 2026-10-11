@@ -44,6 +44,13 @@ internal class RadioSessionState(
     val queuePerformanceIds: List<String>
         get() = recommendations.map { it.performanceId }
 
+    fun nextAfter(completedPerformanceId: String): String? {
+        if (!isActive || currentPerformanceId != completedPerformanceId) return null
+        val orderedIds = listOfNotNull(seedPerformanceId) + queuePerformanceIds
+        val index = orderedIds.indexOf(completedPerformanceId)
+        return if (index >= 0) orderedIds.getOrNull(index + 1) else null
+    }
+
     fun start(seedId: String) {
         val seed = mockPerformanceById(seedId) ?: return
         val candidates = recommendationProvider.recommendationsFor(seed)
