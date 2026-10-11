@@ -49,11 +49,13 @@ import com.classicfy.app.ui.component.FavoriteRemovalNotice
 import com.classicfy.app.ui.navigation.ClassicFyBottomBar
 import com.classicfy.app.ui.navigation.ClassicFyBottomDestination
 import com.classicfy.app.ui.screen.performance.PerformanceItem
+import com.classicfy.app.ui.screen.search.mockWorks
 import java.text.Collator
 import java.util.Locale
 
-private enum class TasteSortCriterion { ADDED_DATE, COMPOSER, WORK_TITLE }
+private enum class TasteSortCriterion { ADDED_DATE, COMPOSER, WORK_TITLE, MOST_LISTENED_WORKS }
 private enum class TasteSortDirection { ASCENDING, DESCENDING }
+private val mockListenCountByWorkId = mockWorks.associate { it.id to it.listenCount }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -99,6 +101,9 @@ internal fun TastePerformanceListScreen(
                 else workOrder
                 if (composerOrder == 0) first.id.compareTo(second.id) else composerOrder
             }
+            TasteSortCriterion.MOST_LISTENED_WORKS -> compareBy<PerformanceItem>(
+                { mockListenCountByWorkId[it.workId] ?: 0 }, { it.workId }, { it.id }
+            )
         }
         filteredPerformances.sortedWith(
             if (sortDirection == TasteSortDirection.ASCENDING) ascending else ascending.reversed()
@@ -114,6 +119,9 @@ internal fun TastePerformanceListScreen(
         TasteSortCriterion.WORK_TITLE -> if (sortDirection == TasteSortDirection.ASCENDING) {
             R.string.taste_sort_work_ascending
         } else R.string.taste_sort_work_descending
+        TasteSortCriterion.MOST_LISTENED_WORKS -> if (sortDirection == TasteSortDirection.DESCENDING) {
+            R.string.taste_sort_most_listened
+        } else R.string.taste_sort_least_listened
     }
     val undoRemoval = {
         pendingRemovedId?.let(onRestoreFavorite)
@@ -232,7 +240,8 @@ internal fun TastePerformanceListScreen(
                 listOf(
                     TasteSortCriterion.ADDED_DATE to R.string.taste_sort_added_date,
                     TasteSortCriterion.COMPOSER to R.string.taste_sort_composer,
-                    TasteSortCriterion.WORK_TITLE to R.string.taste_sort_work
+                    TasteSortCriterion.WORK_TITLE to R.string.taste_sort_work,
+                    TasteSortCriterion.MOST_LISTENED_WORKS to R.string.taste_sort_most_listened_works
                 ).forEach { (criterion, labelRes) ->
                     TasteSortOption(
                         label = stringResource(labelRes),
@@ -240,7 +249,9 @@ internal fun TastePerformanceListScreen(
                         onClick = {
                             if (sortCriterion != criterion) {
                                 sortCriterion = criterion
-                                sortDirection = if (criterion == TasteSortCriterion.ADDED_DATE) {
+                                sortDirection = if (criterion == TasteSortCriterion.ADDED_DATE ||
+                                    criterion == TasteSortCriterion.MOST_LISTENED_WORKS
+                                ) {
                                     TasteSortDirection.DESCENDING
                                 } else TasteSortDirection.ASCENDING
                             }
@@ -259,13 +270,16 @@ internal fun TastePerformanceListScreen(
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
                 )
                 Spacer(Modifier.height(8.dp))
-                val directions = if (sortCriterion == TasteSortCriterion.ADDED_DATE) {
-                    listOf(
+                val directions = when (sortCriterion) {
+                    TasteSortCriterion.ADDED_DATE -> listOf(
                         TasteSortDirection.DESCENDING to R.string.taste_sort_recent,
                         TasteSortDirection.ASCENDING to R.string.taste_sort_oldest
                     )
-                } else {
-                    listOf(
+                    TasteSortCriterion.MOST_LISTENED_WORKS -> listOf(
+                        TasteSortDirection.DESCENDING to R.string.taste_sort_most_listened,
+                        TasteSortDirection.ASCENDING to R.string.taste_sort_least_listened
+                    )
+                    else -> listOf(
                         TasteSortDirection.ASCENDING to R.string.taste_sort_ascending,
                         TasteSortDirection.DESCENDING to R.string.taste_sort_descending
                     )

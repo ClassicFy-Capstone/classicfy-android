@@ -71,8 +71,11 @@
     <string name="taste_sort_added_date">추가한 날짜</string>
     <string name="taste_sort_composer">작곡가명</string>
     <string name="taste_sort_work">작품명</string>
+    <string name="taste_sort_most_listened_works">많이 들은 작품</string>
     <string name="taste_sort_recent">최근 추가순</string>
     <string name="taste_sort_oldest">오래된 추가순</string>
+    <string name="taste_sort_most_listened">많이 들은 순</string>
+    <string name="taste_sort_least_listened">적게 들은 순</string>
     <string name="taste_sort_ascending">가나다순</string>
     <string name="taste_sort_descending">역순</string>
     <string name="taste_sort_composer_ascending">작곡가명 가나다순</string>
