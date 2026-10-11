@@ -388,12 +388,16 @@ private fun PerformanceRow(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = stringResource(R.string.performance_reason_rank, performance.rank),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f)
-                    )
+                    if (performance.rank != null) {
+                        Text(
+                            text = stringResource(R.string.performance_reason_rank, performance.rank),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
                     TextButton(onClick = onPlaybackClick) {
                         Icon(
                             painter = painterResource(
@@ -411,12 +415,14 @@ private fun PerformanceRow(
                         )
                     }
                 }
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = performance.shortReason,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                performance.shortReason?.let { reason ->
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = reason,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
             HorizontalDivider(
                 modifier = Modifier.padding(horizontal = 16.dp),

@@ -9,9 +9,10 @@ internal data class PerformanceItem(
     val composer: String,
     val work: String,
     val performer: String,
-    val rank: Int,
-    val shortReason: String,
-    val detailedReason: String
+    val rank: Int? = null,
+    val shortReason: String? = null,
+    val detailedReason: String? = null,
+    val audioAssetPath: String? = null
 )
 
 private data class MockReason(val short: String, val detailed: String)
@@ -52,7 +53,7 @@ private val mockPerformersByWork = mapOf(
     "tchaikovsky_swan_lake" to listOf("발레리 게르기예프", "헤르베르트 폰 카라얀", "구스타보 두다멜", "예브게니 스베틀라노프")
 )
 
-private val mockPerformances = mockWorks.flatMap { work ->
+private val mockPerformances = mockWorks.filter { it.id in mockPerformersByWork }.flatMap { work ->
     requireNotNull(mockPerformersByWork[work.id]).mapIndexed { index, performer ->
         val reason = mockReasons[index]
         PerformanceItem(
@@ -68,6 +69,52 @@ private val mockPerformances = mockWorks.flatMap { work ->
     }
 }
 
+// ASAP labels identify the recordings; they are not inferred pianist names.
+private val demoPerformances = listOf(
+    PerformanceItem(
+        id = "asap_Hebert03M",
+        workId = "chopin_etude_op10_no2",
+        composer = "쇼팽",
+        work = "연습곡 Op.10 No.2",
+        performer = "ASAP ID: Hebert03M",
+        audioAssetPath = "demo_audio/01_Chopin_Op10_No2_Hebert03M_2013.wav"
+    ),
+    PerformanceItem(
+        id = "asap_JeonH02M",
+        workId = "chopin_etude_op10_no2",
+        composer = "쇼팽",
+        work = "연습곡 Op.10 No.2",
+        performer = "ASAP ID: JeonH02M",
+        audioAssetPath = "demo_audio/02_Chopin_Op10_No2_JeonH02M_2015.wav"
+    ),
+    PerformanceItem(
+        id = "asap_Huang16M",
+        workId = "liszt_feux_follets_s139_no5",
+        composer = "리스트",
+        work = "초절기교 연습곡 5번 도깨비불 S.139",
+        performer = "ASAP ID: Huang16M",
+        audioAssetPath = "demo_audio/03_Liszt_S139_No5_Feux_Follets_Huang16M_2008.wav"
+    ),
+    PerformanceItem(
+        id = "asap_LiuY06M",
+        workId = "liszt_feux_follets_s139_no5",
+        composer = "리스트",
+        work = "초절기교 연습곡 5번 도깨비불 S.139",
+        performer = "ASAP ID: LiuY06M",
+        audioAssetPath = "demo_audio/04_Liszt_S139_No5_Feux_Follets_LiuY06M_2014.wav"
+    ),
+    PerformanceItem(
+        id = "asap_MaslovV02M",
+        workId = "beethoven_sonata_op109_movement1",
+        composer = "베토벤",
+        work = "피아노 소나타 30번 Op.109 1악장",
+        performer = "ASAP ID: MaslovV02M",
+        audioAssetPath = "demo_audio/05_Beethoven_Op109_Movement1_MaslovV02M_2018.wav"
+    )
+)
+
+private val catalogPerformances = mockPerformances + demoPerformances
+
 // A small mock taste profile until onboarding selections are connected to app data.
 internal val initialTastePerformanceIds = setOf(
     "bach_goldberg_0",
@@ -76,12 +123,15 @@ internal val initialTastePerformanceIds = setOf(
 )
 
 internal fun mockTastePerformances(favoriteIds: Set<String>): List<PerformanceItem> =
-    mockPerformances.filter { it.id in favoriteIds }
+    catalogPerformances.filter { it.id in favoriteIds }
 
 internal fun mockPerformancesFor(work: Work): List<PerformanceItem> =
-    mockPerformances.filter { it.workId == work.id }
+    catalogPerformances.filter { it.workId == work.id }
 
-internal fun allMockPerformances(): List<PerformanceItem> = mockPerformances
+internal fun allMockPerformances(): List<PerformanceItem> = catalogPerformances
 
 internal fun mockPerformanceById(id: String): PerformanceItem? =
-    mockPerformances.find { it.id == id }
+    catalogPerformances.find { it.id == id }
+
+internal fun audioAssetPathFor(id: String): String? =
+    mockPerformanceById(id)?.audioAssetPath

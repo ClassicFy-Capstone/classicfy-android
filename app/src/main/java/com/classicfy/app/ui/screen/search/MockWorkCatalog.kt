@@ -4,7 +4,7 @@ internal data class Work(
     val id: String,
     val composer: String,
     val title: String,
-    val listenCount: Int
+    val listenCount: Int?
 )
 
 internal val mockWorks = listOf(
@@ -17,5 +17,8 @@ internal val mockWorks = listOf(
     Work("debussy_clair_de_lune", "드뷔시", "달빛", 105),
     Work("vivaldi_four_seasons", "비발디", "사계", 67),
     Work("rachmaninoff_piano_concerto_2", "라흐마니노프", "피아노 협주곡 2번", 56),
-    Work("tchaikovsky_swan_lake", "차이콥스키", "백조의 호수", 39)
+    Work("tchaikovsky_swan_lake", "차이콥스키", "백조의 호수", 39),
+    Work("chopin_etude_op10_no2", "쇼팽", "연습곡 Op.10 No.2", null),
+    Work("liszt_feux_follets_s139_no5", "리스트", "초절기교 연습곡 5번 도깨비불 S.139", null),
+    Work("beethoven_sonata_op109_movement1", "베토벤", "피아노 소나타 30번 Op.109 1악장", null)
 )

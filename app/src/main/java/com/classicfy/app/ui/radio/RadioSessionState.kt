@@ -21,7 +21,7 @@ internal object MockRadioRecommendationProvider : RadioRecommendationProvider {
     override fun recommendationsFor(seed: PerformanceItem): List<RadioRecommendation> =
         allMockPerformances()
             .asSequence()
-            .filter { it.workId != seed.workId }
+            .filter { it.workId != seed.workId && it.audioAssetPath != null }
             .distinctBy { it.workId }
             .map { RadioRecommendation(performanceId = it.id) }
             .toList()

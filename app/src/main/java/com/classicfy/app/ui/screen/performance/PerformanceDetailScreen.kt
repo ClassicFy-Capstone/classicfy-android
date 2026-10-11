@@ -151,27 +151,29 @@ fun PerformanceDetailScreen(
                     onStop = playbackController::stop,
                     onSeek = playbackController::seekTo
                 )
-                Spacer(Modifier.height(36.dp))
-                Text(
-                    text = stringResource(R.string.performance_reason_rank, performance.rank),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Spacer(Modifier.height(16.dp))
-                Text(
-                    text = performance.detailedReason,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 200.dp)
-                        .background(
-                            MaterialTheme.colorScheme.surfaceVariant,
-                            RoundedCornerShape(16.dp)
-                        )
-                        .padding(20.dp)
-                )
+                if (performance.rank != null && performance.detailedReason != null) {
+                    Spacer(Modifier.height(36.dp))
+                    Text(
+                        text = stringResource(R.string.performance_reason_rank, performance.rank),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        text = performance.detailedReason,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 200.dp)
+                            .background(
+                                MaterialTheme.colorScheme.surfaceVariant,
+                                RoundedCornerShape(16.dp)
+                            )
+                            .padding(20.dp)
+                    )
+                }
             }
         }
         ClassicFyBottomBar(
