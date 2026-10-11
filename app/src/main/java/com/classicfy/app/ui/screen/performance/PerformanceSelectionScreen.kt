@@ -61,6 +61,7 @@ fun PerformanceSelectionScreen(
     playbackController: PlaybackController,
     onBackClick: () -> Unit,
     onPerformanceClick: (String) -> Unit,
+    onDirectPlay: (String) -> Unit,
     favoriteIds: Set<String>,
     onFavoriteToggle: (String) -> Unit,
     onSearchTabClick: () -> Unit,
@@ -97,22 +98,25 @@ fun PerformanceSelectionScreen(
             .background(MaterialTheme.colorScheme.background)
             .imePadding()
     ) {
-        IconButton(
-            onClick = onBackClick,
-            modifier = Modifier.padding(start = 12.dp, top = 8.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 24.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_arrow_back),
-                contentDescription = stringResource(R.string.performance_back),
-                tint = MaterialTheme.colorScheme.onBackground
+            IconButton(onClick = onBackClick, modifier = Modifier.padding(start = 12.dp)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_arrow_back),
+                    contentDescription = stringResource(R.string.performance_back),
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            QuickWorkSearchField(
+                query = quickQuery,
+                onQueryChange = { quickQuery = it },
+                onSearch = { suggestions.firstOrNull()?.let(selectWork) },
+                modifier = Modifier.weight(1f)
             )
         }
-        Spacer(Modifier.height(12.dp))
-        QuickWorkSearchField(
-            query = quickQuery,
-            onQueryChange = { quickQuery = it },
-            onSearch = { suggestions.firstOrNull()?.let(selectWork) }
-        )
         if (quickQuery.isNotBlank()) {
             Spacer(Modifier.height(4.dp))
             Column(
@@ -195,7 +199,7 @@ fun PerformanceSelectionScreen(
                         ) {
                             playbackController.pause()
                         } else {
-                            playbackController.play(performance.id, fromTaste = false)
+                            onDirectPlay(performance.id)
                         }
                     },
                     onDetailClick = { onPerformanceClick(performance.id) }
@@ -215,14 +219,13 @@ fun PerformanceSelectionScreen(
 private fun QuickWorkSearchField(
     query: String,
     onQueryChange: (String) -> Unit,
-    onSearch: () -> Unit
+    onSearch: () -> Unit,
+    modifier: Modifier
 ) {
     BasicTextField(
         value = query,
         onValueChange = onQueryChange,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 24.dp)
+        modifier = modifier
             .height(48.dp)
             .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp)),
         singleLine = true,

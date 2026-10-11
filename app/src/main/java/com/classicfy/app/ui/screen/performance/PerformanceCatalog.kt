@@ -81,5 +81,7 @@ internal fun mockTastePerformances(favoriteIds: Set<String>): List<PerformanceIt
 internal fun mockPerformancesFor(work: Work): List<PerformanceItem> =
     mockPerformances.filter { it.workId == work.id }
 
+internal fun allMockPerformances(): List<PerformanceItem> = mockPerformances
+
 internal fun mockPerformanceById(id: String): PerformanceItem? =
     mockPerformances.find { it.id == id }

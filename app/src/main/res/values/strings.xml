@@ -61,6 +61,13 @@
     <string name="performance_view_details">자세히 보기</string>
     <string name="performance_detail_title">연주 상세 설명</string>
     <string name="performance_detail_back">추천 연주로 돌아가기</string>
+    <string name="radio_title">이어듣기</string>
+    <string name="radio_back">이전 화면으로 돌아가기</string>
+    <string name="radio_empty">이어들을 연주가 없습니다.</string>
+    <string name="radio_open_queue">이어듣기 대기열 열기</string>
+    <string name="radio_more_options">연주 더보기</string>
+    <string name="radio_start_new">이 연주로 새 이어듣기 시작</string>
+    <string name="radio_view_detail">연주 상세 보기</string>
     <string name="taste_title">취향 연주</string>
     <string name="taste_analysis_heading">내 연주 취향 분석</string>
     <string name="taste_representatives">분석에 사용된 대표 연주</string>

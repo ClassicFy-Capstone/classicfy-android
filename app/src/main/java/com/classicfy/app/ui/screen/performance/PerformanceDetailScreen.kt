@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classicfy.app.R
@@ -50,6 +51,7 @@ fun PerformanceDetailScreen(
     showUndoOnRemoval: Boolean,
     onFavoriteToggle: () -> Unit,
     onRestoreFavorite: () -> Unit,
+    onDirectPlay: () -> Unit,
     onBackClick: () -> Unit,
     onSearchClick: () -> Unit,
     activeBottomDestination: ClassicFyBottomDestination,
@@ -73,14 +75,24 @@ fun PerformanceDetailScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        IconButton(
-            onClick = onBackClick,
-            modifier = Modifier.padding(start = 12.dp, top = 8.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_arrow_back),
-                contentDescription = stringResource(R.string.performance_detail_back),
-                tint = MaterialTheme.colorScheme.onBackground
+            IconButton(onClick = onBackClick, modifier = Modifier.padding(start = 12.dp)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_arrow_back),
+                    contentDescription = stringResource(R.string.performance_detail_back),
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
+            Text(
+                text = stringResource(R.string.performance_detail_title),
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp),
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
         LazyColumn(
@@ -90,13 +102,6 @@ fun PerformanceDetailScreen(
             contentPadding = PaddingValues(start = 24.dp, top = 12.dp, end = 24.dp, bottom = 24.dp)
         ) {
             item {
-                Text(
-                    text = stringResource(R.string.performance_detail_title),
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 24.sp),
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Spacer(Modifier.height(32.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -141,7 +146,7 @@ fun PerformanceDetailScreen(
                     canSeek = playbackController.canSeek,
                     positionMs = playbackController.positionMs,
                     durationMs = playbackController.durationMs,
-                    onPlay = { playbackController.play(performanceId, openedFromTaste) },
+                    onPlay = onDirectPlay,
                     onPause = playbackController::pause,
                     onStop = playbackController::stop,
                     onSeek = playbackController::seekTo

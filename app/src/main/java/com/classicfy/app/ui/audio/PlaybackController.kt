@@ -89,7 +89,9 @@ class PlaybackController(context: Context) {
     fun stop() {
         if (performanceId == null) return
         releasePlayer()
+        performanceId = null
         positionMs = 0
+        durationMs = 0
         isPlaying = false
         isPaused = false
     }
@@ -127,7 +129,9 @@ class PlaybackController(context: Context) {
 internal class MiniPlayerHost(
     val controller: PlaybackController,
     val isOnPlayingDetail: Boolean,
-    val onOpenDetail: () -> Unit
+    val hasRadioSession: Boolean,
+    val onOpenDetail: () -> Unit,
+    val onOpenQueue: () -> Unit
 )
 
 internal val LocalMiniPlayerHost = compositionLocalOf<MiniPlayerHost?> { null }

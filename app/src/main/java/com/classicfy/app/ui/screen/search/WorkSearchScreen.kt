@@ -95,6 +95,10 @@ fun WorkSearchScreen(
     }
     val isTyping = !query.text.isBlank() && submittedQuery == null
     val hasSubmittedResults = submittedQuery != null && matchingWorks.isNotEmpty()
+    val onQueryChange: (TextFieldValue) -> Unit = {
+        if (it.text != query.text) submittedQuery = null
+        query = it
+    }
 
     Column(
         modifier = modifier
@@ -104,24 +108,7 @@ fun WorkSearchScreen(
             // leaves the field and results usable while the keyboard is open.
             .imePadding()
     ) {
-        if (hasSubmittedResults) {
-            IconButton(
-                onClick = {
-                    query = TextFieldValue("")
-                    submittedQuery = null
-                    focusManager.clearFocus()
-                    keyboardController?.hide()
-                },
-                modifier = Modifier.padding(start = 12.dp, top = 8.dp)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_arrow_back),
-                    contentDescription = stringResource(R.string.work_search_back_to_initial),
-                    tint = MaterialTheme.colorScheme.onBackground
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-        } else {
+        if (!hasSubmittedResults) {
             Spacer(Modifier.height(20.dp))
             Box(
                 modifier = Modifier
@@ -137,21 +124,41 @@ fun WorkSearchScreen(
             }
             Spacer(Modifier.height(20.dp))
         }
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
+        Row(
+            modifier = if (hasSubmittedResults) {
+                Modifier.fillMaxWidth().padding(top = 8.dp, end = 24.dp)
+            } else {
+                Modifier.fillMaxWidth().padding(horizontal = 24.dp)
+            },
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            if (hasSubmittedResults) {
+                IconButton(
+                    onClick = {
+                        query = TextFieldValue("")
+                        submittedQuery = null
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                    },
+                    modifier = Modifier.padding(start = 12.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arrow_back),
+                        contentDescription = stringResource(R.string.work_search_back_to_initial),
+                        tint = MaterialTheme.colorScheme.onBackground
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+            }
             WorkSearchField(
                 query = query,
-                onQueryChange = {
-                    if (it.text != query.text) submittedQuery = null
-                    query = it
-                },
+                onQueryChange = onQueryChange,
                 onSearch = submitSearch,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.weight(1f)
             )
-            if (isTyping || submittedQuery != null) {
+        }
+        if (isTyping || submittedQuery != null) {
+            Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
                 Spacer(Modifier.height(28.dp))
                 Text(
                     text = stringResource(

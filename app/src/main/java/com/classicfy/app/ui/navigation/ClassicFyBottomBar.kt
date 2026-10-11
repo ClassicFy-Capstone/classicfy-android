@@ -49,8 +49,9 @@ fun ClassicFyBottomBar(
             .background(MaterialTheme.colorScheme.surface)
     ) {
         if (miniPlayerHost != null && miniPlayerHost.controller.performanceId != null &&
-            (miniPlayerHost.controller.isPlaying || miniPlayerHost.controller.isPaused) &&
-            !miniPlayerHost.isOnPlayingDetail
+            (miniPlayerHost.controller.isPlaying || miniPlayerHost.controller.isPaused ||
+                miniPlayerHost.hasRadioSession) &&
+            (!miniPlayerHost.isOnPlayingDetail || miniPlayerHost.hasRadioSession)
         ) {
             MiniPlayer(miniPlayerHost)
         }
@@ -124,11 +125,16 @@ private fun MiniPlayer(host: MiniPlayerHost) {
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = host.onOpenDetail)
-            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 56.dp)
+                .clickable(onClick = host.onOpenDetail)
+                .padding(vertical = 8.dp)
+        ) {
             Text(
                 text = "${performance.composer}: ${performance.work}",
                 style = MaterialTheme.typography.bodyMedium,
@@ -155,6 +161,15 @@ private fun MiniPlayer(host: MiniPlayerHost) {
                 contentDescription = if (controller.isPlaying) "일시정지" else "재생",
                 tint = MaterialTheme.colorScheme.primary
             )
+        }
+        if (host.hasRadioSession) {
+            IconButton(onClick = host.onOpenQueue) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_queue),
+                    contentDescription = stringResource(R.string.radio_open_queue),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
         }
     }
 }
