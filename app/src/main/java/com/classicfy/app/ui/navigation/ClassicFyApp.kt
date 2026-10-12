@@ -75,22 +75,18 @@ fun ClassicFyApp() {
             (playbackController.isPlaying || playbackController.isPaused)
         if (playAndConfirm(id, fromTaste)) {
             if (!resumingSameTrack || !radioSession.isActive) radioSession.start(id)
-        } else {
-            radioSession.syncPlaybackId(playbackController.performanceId)
         }
     }
     val playFromQueue: (String, Boolean) -> Unit = { id, fromTaste ->
         if (radioSession.isActive &&
             (id == radioSession.seedPerformanceId || id in radioSession.queuePerformanceIds)
         ) {
-            if (playAndConfirm(id, fromTaste)) radioSession.select(id)
-            else radioSession.syncPlaybackId(playbackController.performanceId)
+            playAndConfirm(id, fromTaste)
         }
     }
     val startNewRadio: (String, Boolean) -> Unit = { id, fromTaste ->
         if (radioSession.isActive) {
             if (playAndConfirm(id, fromTaste)) radioSession.start(id)
-            else radioSession.syncPlaybackId(playbackController.performanceId)
         }
     }
     DisposableEffect(playbackController, radioSession) {
@@ -99,8 +95,9 @@ fun ClassicFyApp() {
                 playbackController.performanceId == completedId &&
                 radioSession.isActive
             ) {
-                radioSession.nextAfter(completedId)?.let { nextId ->
-                    playFromQueue(nextId, playbackController.startedFromTaste)
+                val nextId = radioSession.completeAndNext(completedId)
+                nextId?.let {
+                    playFromQueue(it, playbackController.startedFromTaste)
                 }
             }
         }
@@ -108,9 +105,6 @@ fun ClassicFyApp() {
             playbackController.onNaturalCompletion = null
             playbackController.release()
         }
-    }
-    LaunchedEffect(playbackController.performanceId) {
-        radioSession.syncPlaybackId(playbackController.performanceId)
     }
     LaunchedEffect(playbackController, playbackController.isPlaying) {
         while (playbackController.isPlaying) {
@@ -456,12 +450,17 @@ fun ClassicFyApp() {
                 RadioQueueScreen(
                     seedPerformance = radioSession.seedPerformanceId?.let(::mockPerformanceById),
                     currentPerformanceId = playbackController.performanceId,
-                    recommendations = radioSession.recommendations,
+                    queue = radioSession.queue,
+                    recommendationCount = radioSession.recommendationCount,
+                    recommendationMode = radioSession.recommendationMode,
                     queueGeneration = radioSession.queueGeneration,
                     favoriteIds = favoritePerformanceIds,
                     onBackClick = { navController.popBackStack() },
                     onQueueItemClick = { id -> playFromQueue(id, fromTaste) },
                     onFavoriteToggle = toggleFavorite,
+                    onRecommendationModeApply = { mode ->
+                        radioSession.applyMode(mode)
+                    },
                     onStartNewRadio = { id -> startNewRadio(id, fromTaste) },
                     onOpenDetail = { id ->
                         navController.navigate(ClassicFyDestination.performanceDetail(id, fromTaste)) {

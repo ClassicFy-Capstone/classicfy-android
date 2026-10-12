@@ -3,24 +3,31 @@ package com.classicfy.app.ui.screen.radio
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +38,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,19 +48,24 @@ import com.classicfy.app.R
 import com.classicfy.app.ui.navigation.ClassicFyBottomBar
 import com.classicfy.app.ui.navigation.ClassicFyBottomDestination
 import com.classicfy.app.ui.radio.RadioRecommendation
+import com.classicfy.app.ui.radio.RadioRecommendationMode
 import com.classicfy.app.ui.screen.performance.PerformanceItem
 import com.classicfy.app.ui.screen.performance.mockPerformanceById
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RadioQueueScreen(
     seedPerformance: PerformanceItem?,
     currentPerformanceId: String?,
-    recommendations: List<RadioRecommendation>,
+    queue: List<RadioRecommendation>,
+    recommendationCount: Int,
+    recommendationMode: RadioRecommendationMode,
     queueGeneration: Int,
     favoriteIds: Set<String>,
     onBackClick: () -> Unit,
     onQueueItemClick: (String) -> Unit,
     onFavoriteToggle: (String) -> Unit,
+    onRecommendationModeApply: (RadioRecommendationMode) -> Unit,
     onStartNewRadio: (String) -> Unit,
     onOpenDetail: (String) -> Unit,
     activeBottomDestination: ClassicFyBottomDestination,
@@ -62,16 +75,18 @@ internal fun RadioQueueScreen(
     modifier: Modifier = Modifier
 ) {
     val performances = (listOfNotNull(seedPerformance) +
-        recommendations.mapNotNull { mockPerformanceById(it.performanceId) })
-        .distinctBy { it.id }
+        queue.mapNotNull { mockPerformanceById(it.performanceId) }).distinctBy { it.id }
     val listState = rememberLazyListState()
     var displayedGeneration by rememberSaveable { mutableIntStateOf(queueGeneration) }
     LaunchedEffect(queueGeneration) {
         if (displayedGeneration != queueGeneration) {
-            listState.scrollToItem(0)
+            val itemCount = performances.size + if (recommendationCount == 0) 1 else 0
+            listState.scrollToItem(listState.firstVisibleItemIndex.coerceAtMost((itemCount - 1).coerceAtLeast(0)))
             displayedGeneration = queueGeneration
         }
     }
+    var showModeSheet by rememberSaveable { mutableStateOf(false) }
+    var pendingMode by rememberSaveable { mutableStateOf(recommendationMode) }
 
     Column(
         modifier = modifier
@@ -95,10 +110,41 @@ internal fun RadioQueueScreen(
                 color = MaterialTheme.colorScheme.onBackground
             )
         }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 4.dp),
+            horizontalArrangement = Arrangement.End
+        ) {
+            Row(
+                modifier = Modifier.clickable {
+                    pendingMode = recommendationMode
+                    showModeSheet = true
+                }.padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.radio_mode_selector),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = radioModeLabel(recommendationMode),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    painter = painterResource(R.drawable.ic_chevron_right),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp).rotate(90f)
+                )
+            }
+        }
         LazyColumn(
             state = listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(start = 24.dp, top = 12.dp, end = 16.dp, bottom = 24.dp)
+            contentPadding = PaddingValues(start = 24.dp, top = 8.dp, end = 16.dp, bottom = 24.dp)
         ) {
             if (performances.isEmpty()) {
                 item {
@@ -125,14 +171,9 @@ internal fun RadioQueueScreen(
                         color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
                     )
                 }
-                if (recommendations.isEmpty()) {
+                if (recommendationCount == 0) {
                     item {
-                        Text(
-                            text = stringResource(R.string.radio_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 24.dp)
-                        )
+                        RadioNoRecommendations()
                     }
                 }
             }
@@ -144,7 +185,103 @@ internal fun RadioQueueScreen(
             onMyClick = onMyClick
         )
     }
+    if (showModeSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showModeSheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 32.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.radio_mode_sheet_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(8.dp))
+                RadioRecommendationMode.entries.forEach { mode ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                            .clickable { pendingMode = mode }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = radioModeLabel(mode),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (pendingMode == mode) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = radioModeDescription(mode),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (mode == RadioRecommendationMode.INTERPRETATION_SIMILARITY) {
+                                Text(
+                                    text = stringResource(R.string.radio_mode_mock_note),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (pendingMode == mode) {
+                            Text("✓", color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { showModeSheet = false }) {
+                        Text(stringResource(R.string.radio_mode_cancel))
+                    }
+                    TextButton(onClick = {
+                        onRecommendationModeApply(pendingMode)
+                        showModeSheet = false
+                    }) {
+                        Text(stringResource(R.string.radio_mode_apply), color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }
+    }
 }
+
+@Composable
+private fun RadioNoRecommendations() {
+    Column(modifier = Modifier.padding(vertical = 24.dp)) {
+        Text(
+            text = stringResource(R.string.radio_mode_no_results),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = stringResource(R.string.radio_mode_try_another),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun radioModeLabel(mode: RadioRecommendationMode): String = stringResource(
+    when (mode) {
+        RadioRecommendationMode.INTERPRETATION_SIMILARITY -> R.string.radio_mode_similarity
+        RadioRecommendationMode.SAME_COMPOSER -> R.string.radio_mode_composer
+        RadioRecommendationMode.SAME_ERA -> R.string.radio_mode_era
+    }
+)
+
+@Composable
+private fun radioModeDescription(mode: RadioRecommendationMode): String = stringResource(
+    when (mode) {
+        RadioRecommendationMode.INTERPRETATION_SIMILARITY -> R.string.radio_mode_similarity_description
+        RadioRecommendationMode.SAME_COMPOSER -> R.string.radio_mode_composer_description
+        RadioRecommendationMode.SAME_ERA -> R.string.radio_mode_era_description
+    }
+)
 
 @Composable
 private fun RadioPerformanceRow(

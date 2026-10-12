@@ -7,6 +7,14 @@ import androidx.compose.runtime.setValue
 import com.classicfy.app.ui.screen.performance.PerformanceItem
 import com.classicfy.app.ui.screen.performance.allMockPerformances
 import com.classicfy.app.ui.screen.performance.mockPerformanceById
+import com.classicfy.app.ui.screen.search.MusicEra
+import com.classicfy.app.ui.screen.search.mockWorks
+
+internal enum class RadioRecommendationMode {
+    INTERPRETATION_SIMILARITY,
+    SAME_COMPOSER,
+    SAME_ERA
+}
 
 internal data class RadioRecommendation(
     val performanceId: String,
@@ -14,17 +22,39 @@ internal data class RadioRecommendation(
 )
 
 internal fun interface RadioRecommendationProvider {
-    fun recommendationsFor(seed: PerformanceItem): List<RadioRecommendation>
+    fun recommendationsFor(seed: PerformanceItem, mode: RadioRecommendationMode): List<RadioRecommendation>
 }
 
 internal object MockRadioRecommendationProvider : RadioRecommendationProvider {
-    override fun recommendationsFor(seed: PerformanceItem): List<RadioRecommendation> =
-        allMockPerformances()
-            .asSequence()
-            .filter { it.workId != seed.workId && it.audioAssetPath != null }
-            .distinctBy { it.workId }
-            .map { RadioRecommendation(performanceId = it.id) }
-            .toList()
+    // Similarity is a deterministic development queue until interpretation embeddings are available.
+    override fun recommendationsFor(
+        seed: PerformanceItem,
+        mode: RadioRecommendationMode
+    ): List<RadioRecommendation> = demoRadioRecommendations(
+        seed, mode, allMockPerformances(), mockWorks.associate { it.id to it.era }
+    )
+}
+
+internal fun demoRadioRecommendations(
+    seed: PerformanceItem,
+    mode: RadioRecommendationMode,
+    performances: List<PerformanceItem>,
+    eraByWorkId: Map<String, MusicEra?>
+): List<RadioRecommendation> {
+    val seedEra = eraByWorkId[seed.workId]
+    return performances.asSequence()
+        .filter { it.id != seed.id && it.workId != seed.workId && it.audioAssetPath != null }
+        .filter { candidate ->
+            when (mode) {
+                RadioRecommendationMode.INTERPRETATION_SIMILARITY -> true
+                RadioRecommendationMode.SAME_COMPOSER -> candidate.composer == seed.composer
+                RadioRecommendationMode.SAME_ERA -> seedEra != null &&
+                    eraByWorkId[candidate.workId] == seedEra
+            }
+        }
+        .distinctBy { it.workId }
+        .map { RadioRecommendation(performanceId = it.id) }
+        .toList()
 }
 
 internal class RadioSessionState(
@@ -32,57 +62,83 @@ internal class RadioSessionState(
 ) {
     var seedPerformanceId by mutableStateOf<String?>(null)
         private set
-    var currentPerformanceId by mutableStateOf<String?>(null)
+    var recommendationMode by mutableStateOf(RadioRecommendationMode.INTERPRETATION_SIMILARITY)
         private set
-    var recommendations by mutableStateOf<List<RadioRecommendation>>(emptyList())
+    // The visible queue is the Seed followed by the active mode's original recommendation order.
+    var queue by mutableStateOf<List<RadioRecommendation>>(emptyList())
         private set
     var isActive by mutableStateOf(false)
         private set
     var queueGeneration by mutableIntStateOf(0)
         private set
+    var recommendationCount by mutableIntStateOf(0)
+        private set
+    private val recommendationsByMode = mutableMapOf<RadioRecommendationMode, List<RadioRecommendation>>()
+    private val completedPerformanceIds = mutableSetOf<String>()
 
     val queuePerformanceIds: List<String>
-        get() = recommendations.map { it.performanceId }
+        get() = queue.map { it.performanceId }
 
     fun nextAfter(completedPerformanceId: String): String? {
-        if (!isActive || currentPerformanceId != completedPerformanceId) return null
-        val orderedIds = listOfNotNull(seedPerformanceId) + queuePerformanceIds
-        val index = orderedIds.indexOf(completedPerformanceId)
-        return if (index >= 0) orderedIds.getOrNull(index + 1) else null
+        if (!isActive || !belongsToSession(completedPerformanceId)) return null
+        val index = queuePerformanceIds.indexOf(completedPerformanceId)
+        val following = if (index >= 0) queuePerformanceIds.drop(index + 1)
+            else queuePerformanceIds.drop(1)
+        return following.firstOrNull { it !in completedPerformanceIds }
     }
 
     fun start(seedId: String) {
         val seed = mockPerformanceById(seedId) ?: return
-        val candidates = recommendationProvider.recommendationsFor(seed)
-            .filter { candidate ->
-                mockPerformanceById(candidate.performanceId)?.workId?.let { it != seed.workId } == true
-            }
-            .distinctBy { it.performanceId }
+        recommendationsByMode.clear()
+        completedPerformanceIds.clear()
+        val candidates = candidatesFor(seed, recommendationMode)
+        recommendationsByMode[recommendationMode] = candidates
         seedPerformanceId = seed.id
-        currentPerformanceId = seed.id
-        recommendations = candidates
+        queue = listOf(RadioRecommendation(seed.id)) + candidates
+        recommendationCount = candidates.size
         isActive = true
         queueGeneration++
     }
 
-    fun select(performanceId: String) {
-        if (isActive && (performanceId == seedPerformanceId || performanceId in queuePerformanceIds)) {
-            currentPerformanceId = performanceId
-        }
+    fun applyMode(mode: RadioRecommendationMode): Boolean {
+        if (!isActive || mode == recommendationMode) return false
+        val seed = seedPerformanceId?.let(::mockPerformanceById) ?: return false
+        val candidates = recommendationsByMode.getOrPut(mode) { candidatesFor(seed, mode) }
+        recommendationMode = mode
+        queue = listOf(RadioRecommendation(seed.id)) + candidates
+        recommendationCount = candidates.size
+        queueGeneration++
+        return true
     }
 
-    fun syncPlaybackId(performanceId: String?) {
-        if (isActive) {
-            currentPerformanceId = performanceId?.takeIf {
-                it == seedPerformanceId || it in queuePerformanceIds
-            }
-        }
+    fun completeAndNext(performanceId: String): String? {
+        if (!isActive || !belongsToSession(performanceId)) return null
+        completedPerformanceIds += performanceId
+        return nextAfter(performanceId)
     }
+
+    private fun belongsToSession(performanceId: String): Boolean =
+        performanceId == seedPerformanceId || recommendationsByMode.values.any { recommendations ->
+            recommendations.any { it.performanceId == performanceId }
+        }
+
+    private fun candidatesFor(
+        seed: PerformanceItem,
+        mode: RadioRecommendationMode
+    ): List<RadioRecommendation> = recommendationProvider.recommendationsFor(seed, mode)
+        .filter { candidate ->
+            val performance = mockPerformanceById(candidate.performanceId)
+            performance != null && performance.id != seed.id && performance.workId != seed.workId
+        }
+        .distinctBy { it.performanceId }
 
     fun clear() {
         seedPerformanceId = null
-        currentPerformanceId = null
-        recommendations = emptyList()
+        recommendationMode = RadioRecommendationMode.INTERPRETATION_SIMILARITY
+        queue = emptyList()
+        recommendationCount = 0
+        recommendationsByMode.clear()
+        completedPerformanceIds.clear()
         isActive = false
     }
 }
