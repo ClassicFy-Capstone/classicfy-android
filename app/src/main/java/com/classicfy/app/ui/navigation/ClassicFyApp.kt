@@ -36,6 +36,9 @@ import com.classicfy.app.R
 import com.classicfy.app.ui.audio.LocalMiniPlayerHost
 import com.classicfy.app.ui.audio.MiniPlayerHost
 import com.classicfy.app.ui.audio.PlaybackController
+import com.classicfy.app.ui.audio.PerformanceDurationRepository
+import com.classicfy.app.ui.audio.PreviousButtonAction
+import com.classicfy.app.ui.audio.previousButtonAction
 import com.classicfy.app.ui.radio.MockRadioRecommendationProvider
 import com.classicfy.app.ui.radio.RadioSessionState
 import com.classicfy.app.ui.screen.login.LoginScreen
@@ -50,6 +53,7 @@ import com.classicfy.app.ui.screen.preference.PreferenceScreen
 import com.classicfy.app.ui.screen.preference.PreferenceResultScreen
 import com.classicfy.app.ui.screen.radio.RadioQueueScreen
 import com.classicfy.app.ui.screen.performance.mockPerformanceById
+import com.classicfy.app.ui.screen.performance.audioAssetPathFor
 import com.classicfy.app.ui.screen.search.WorkSearchScreen
 import com.classicfy.app.ui.screen.signup.SignUpScreen
 import com.classicfy.app.ui.screen.signup.SignUpCompleteScreen
@@ -63,6 +67,7 @@ fun ClassicFyApp() {
     val navController = rememberNavController()
     val context = LocalContext.current
     val playbackController = remember(context) { PlaybackController(context) }
+    val durationRepository = remember(context) { PerformanceDurationRepository(context) }
     val radioSession = remember { RadioSessionState(MockRadioRecommendationProvider) }
     val playAndConfirm: (String, Boolean) -> Boolean = { id, fromTaste ->
         val attempt = runCatching { playbackController.play(id, fromTaste) }
@@ -116,10 +121,47 @@ fun ClassicFyApp() {
     val isOnPlayingDetail = currentBackStackEntry?.destination?.route ==
         ClassicFyDestination.PERFORMANCE_DETAIL &&
         currentBackStackEntry?.arguments?.getString("performanceId") == playbackController.performanceId
+    val manualQueueTarget: (Boolean) -> String? = { previous ->
+        if (!radioSession.isActive) null else {
+            val currentId = playbackController.performanceId
+            val target = if (previous) radioSession.previousForManual(currentId)
+                else radioSession.nextForManual(currentId)
+            target?.takeIf { audioAssetPathFor(it) != null }
+        }
+    }
+    val previousAction = {
+        previousButtonAction(
+            currentPerformanceId = playbackController.performanceId,
+            canSeek = playbackController.canSeek,
+            positionMs = playbackController.positionMs,
+            previousPerformanceId = manualQueueTarget(true)
+        )
+    }
     val miniPlayerHost = MiniPlayerHost(
         controller = playbackController,
         isOnPlayingDetail = isOnPlayingDetail,
         hasRadioSession = radioSession.isActive,
+        canSkipPrevious = previousAction() != PreviousButtonAction.Disabled,
+        canSkipNext = manualQueueTarget(false) != null,
+        onSkipPrevious = {
+            playbackController.refreshPosition()
+            when (val action = previousAction()) {
+                PreviousButtonAction.Disabled -> Unit
+                PreviousButtonAction.RestartCurrent -> {
+                    if (playbackController.isPlaying || playbackController.isPaused) {
+                        playbackController.seekTo(0)
+                    } else {
+                        playbackController.resume()
+                    }
+                }
+                is PreviousButtonAction.PlayPrevious -> {
+                    playFromQueue(action.performanceId, playbackController.startedFromTaste)
+                }
+            }
+        },
+        onSkipNext = {
+            manualQueueTarget(false)?.let { playFromQueue(it, playbackController.startedFromTaste) }
+        },
         onOpenDetail = {
             playbackController.performanceId?.let { id ->
                 if (!isOnPlayingDetail) {
@@ -411,6 +453,7 @@ fun ClassicFyApp() {
                 PerformanceDetailScreen(
                     performanceId = performanceId,
                     playbackController = playbackController,
+                    durationRepository = durationRepository,
                     openedFromTaste = openedFromTaste,
                     isFavorite = performanceId in favoritePerformanceIds,
                     showUndoOnRemoval = openedFromTaste,

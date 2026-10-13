@@ -23,6 +23,55 @@ class RadioSessionStateTest {
     private fun session() = RadioSessionState(RadioRecommendationProvider { _, _ -> orderedCandidates })
 
     @Test
+    fun manualNavigationUsesAdjacentEntriesEvenAfterNaturalCompletion() {
+        val session = session()
+        session.start(seed.id)
+        val original = session.queuePerformanceIds.toList()
+
+        assertNull(session.previousForManual(seed.id))
+        assertEquals(original[1], session.nextForManual(seed.id))
+        assertEquals(seed.id, session.previousForManual(original[1]))
+        assertEquals(original[2], session.nextForManual(original[1]))
+        assertNull(session.nextForManual(original.last()))
+
+        session.completeAndNext(original[1])
+        assertEquals(original[1], session.nextForManual(seed.id))
+        assertEquals(original, session.queuePerformanceIds)
+        assertEquals(seed.id, session.seedPerformanceId)
+    }
+
+    @Test
+    fun manualNavigationFromOffListTrackUsesFirstCandidateOrDisablesButtons() {
+        val session = RadioSessionState(MockRadioRecommendationProvider)
+        session.start("asap_Hebert03M")
+        session.applyMode(RadioRecommendationMode.SAME_ERA)
+
+        assertNull(session.previousForManual("asap_MaslovV02M"))
+        assertEquals("asap_Huang16M", session.nextForManual("asap_MaslovV02M"))
+        assertNull(session.previousForManual(null))
+        assertNull(session.nextForManual(null))
+
+        session.applyMode(RadioRecommendationMode.SAME_COMPOSER)
+        assertNull(session.nextForManual("asap_MaslovV02M"))
+        assertEquals("asap_Hebert03M", session.seedPerformanceId)
+    }
+
+    @Test
+    fun manualNavigationUsesRestoredQueueOrderWithoutChangingModeCache() {
+        val session = RadioSessionState(MockRadioRecommendationProvider)
+        session.start("asap_Hebert03M")
+        val original = session.queuePerformanceIds.toList()
+        session.applyMode(RadioRecommendationMode.SAME_ERA)
+        session.applyMode(RadioRecommendationMode.INTERPRETATION_SIMILARITY)
+
+        assertEquals(original, session.queuePerformanceIds)
+        assertEquals(original[1], session.nextForManual(original[0]))
+        assertEquals(original[0], session.previousForManual(original[1]))
+        assertEquals(original, session.queuePerformanceIds)
+        assertEquals(RadioRecommendationMode.INTERPRETATION_SIMILARITY, session.recommendationMode)
+    }
+
+    @Test
     fun nextAfterFollowsExistingQueueWithoutChangingSeedOrOrder() {
         val session = session()
         session.start(seed.id)

@@ -209,6 +209,10 @@ internal class MiniPlayerHost(
     val controller: PlaybackController,
     val isOnPlayingDetail: Boolean,
     val hasRadioSession: Boolean,
+    val canSkipPrevious: Boolean,
+    val canSkipNext: Boolean,
+    val onSkipPrevious: () -> Unit,
+    val onSkipNext: () -> Unit,
     val onOpenDetail: () -> Unit,
     val onOpenQueue: () -> Unit
 )

@@ -79,6 +79,18 @@ internal class RadioSessionState(
     val queuePerformanceIds: List<String>
         get() = queue.map { it.performanceId }
 
+    fun previousForManual(currentPerformanceId: String?): String? {
+        if (!isActive || currentPerformanceId == null) return null
+        val index = queue.indexOfFirst { it.performanceId == currentPerformanceId }
+        return if (index > 0) queue[index - 1].performanceId else null
+    }
+
+    fun nextForManual(currentPerformanceId: String?): String? {
+        if (!isActive || currentPerformanceId == null) return null
+        val index = queue.indexOfFirst { it.performanceId == currentPerformanceId }
+        return queue.getOrNull(if (index >= 0) index + 1 else 1)?.performanceId
+    }
+
     fun nextAfter(completedPerformanceId: String): String? {
         if (!isActive || !belongsToSession(completedPerformanceId)) return null
         val index = queuePerformanceIds.indexOf(completedPerformanceId)
