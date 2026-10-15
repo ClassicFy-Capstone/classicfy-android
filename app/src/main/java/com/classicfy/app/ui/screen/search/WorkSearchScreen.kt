@@ -94,6 +94,7 @@ fun WorkSearchScreen(
             .take(6)
     }
     val isTyping = !query.text.isBlank() && submittedQuery == null
+    val showPreview = query.text.isBlank() && submittedQuery == null
     val hasSubmittedResults = submittedQuery != null && matchingWorks.isNotEmpty()
     val onQueryChange: (TextFieldValue) -> Unit = {
         if (it.text != query.text) submittedQuery = null
@@ -175,9 +176,12 @@ fun WorkSearchScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp)
+            contentPadding = if (showPreview) PaddingValues(top = 24.dp, bottom = 16.dp)
+                else PaddingValues(horizontal = 24.dp, vertical = 16.dp)
         ) {
-            if (isTyping) {
+            if (showPreview) {
+                item(key = "search_preview") { WorkSearchPreviewSections() }
+            } else if (isTyping) {
                 if (suggestions.isEmpty()) {
                     item {
                         Text(
