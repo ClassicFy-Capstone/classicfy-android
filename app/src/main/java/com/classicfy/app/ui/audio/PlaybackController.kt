@@ -7,11 +7,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.classicfy.app.R
+import com.classicfy.app.ui.screen.performance.audioAssetPathFor
+import java.io.File
+import java.io.FileInputStream
 
 class PlaybackController(context: Context) {
     private val appContext = context.applicationContext
     private var player: MediaPlayer? = null
+    private var sessionId = 0L
+    private var completed = false
+
+    val activeSessionId: Long get() = sessionId
+    var onNaturalCompletion: ((String, Long) -> Unit)? = null
 
     var performanceId by mutableStateOf<String?>(null)
         private set
@@ -28,38 +35,37 @@ class PlaybackController(context: Context) {
     val canSeek: Boolean get() = player != null
 
     fun play(performanceId: String, fromTaste: Boolean) {
+        val assetPath = audioAssetPathFor(performanceId) ?: return
         if (this.performanceId == performanceId && player != null) {
             resume()
             return
         }
 
+        val created = createPlayer(assetPath) ?: return
         releasePlayer()
         this.performanceId = null
         isPlaying = false
         isPaused = false
         positionMs = 0
         durationMs = 0
+        completed = false
 
-        // The prototype's single audio source can be replaced here later.
-        val created = MediaPlayer.create(appContext, R.raw.test_performance) ?: return
         player = created
         this.performanceId = performanceId
         startedFromTaste = fromTaste
-        durationMs = created.duration.coerceAtLeast(0)
-        created.setOnCompletionListener { completed ->
-            if (player === completed) {
-                isPlaying = false
-                isPaused = false
-                positionMs = durationMs
+        try {
+            durationMs = created.duration.coerceAtLeast(0)
+            listenForCompletion(created, performanceId)
+            created.setOnErrorListener { failed, _, _ ->
+                if (player === failed) release()
+                true
             }
+            created.start()
+            isPlaying = true
+            isPaused = false
+        } catch (_: Exception) {
+            release()
         }
-        created.setOnErrorListener { failed, _, _ ->
-            if (player === failed) release()
-            true
-        }
-        created.start()
-        isPlaying = true
-        isPaused = false
     }
 
     fun resume() {
@@ -68,42 +74,66 @@ class PlaybackController(context: Context) {
             return
         }
         if (isPlaying) return
-        if (durationMs > 0 && positionMs >= durationMs) {
-            active.seekTo(0)
-            positionMs = 0
+        val id = performanceId ?: return
+        try {
+            if (completed || (durationMs > 0 && positionMs >= durationMs)) {
+                active.seekTo(0)
+                positionMs = 0
+            }
+            sessionId++
+            listenForCompletion(active, id)
+            active.start()
+            completed = false
+            isPlaying = true
+            isPaused = false
+        } catch (_: Exception) {
+            release()
         }
-        active.start()
-        isPlaying = true
-        isPaused = false
     }
 
     fun pause() {
         val active = player ?: return
         if (!isPlaying) return
-        active.pause()
-        positionMs = active.currentPosition.coerceAtLeast(0)
-        isPlaying = false
-        isPaused = true
+        try {
+            active.pause()
+            positionMs = active.currentPosition.coerceAtLeast(0)
+            isPlaying = false
+            isPaused = true
+        } catch (_: Exception) {
+            release()
+        }
     }
 
     fun stop() {
         if (performanceId == null) return
         releasePlayer()
+        performanceId = null
         positionMs = 0
+        durationMs = 0
         isPlaying = false
         isPaused = false
+        completed = false
     }
 
     fun seekTo(targetMs: Int) {
         val active = player ?: return
         val clamped = targetMs.coerceIn(0, durationMs)
-        active.seekTo(clamped)
-        positionMs = clamped
+        try {
+            active.seekTo(clamped)
+            positionMs = clamped
+            if (clamped < durationMs) completed = false
+        } catch (_: Exception) {
+            release()
+        }
     }
 
     fun refreshPosition() {
         if (isPlaying) {
-            positionMs = player?.currentPosition?.coerceAtLeast(0) ?: 0
+            try {
+                positionMs = player?.currentPosition?.coerceAtLeast(0) ?: 0
+            } catch (_: Exception) {
+                release()
+            }
         }
     }
 
@@ -114,20 +144,77 @@ class PlaybackController(context: Context) {
         isPaused = false
         positionMs = 0
         durationMs = 0
+        completed = false
     }
 
     private fun releasePlayer() {
-        player?.setOnCompletionListener(null)
-        player?.setOnErrorListener(null)
-        player?.release()
+        val previous = player
         player = null
+        sessionId++
+        previous?.let {
+            runCatching { it.setOnCompletionListener(null) }
+            runCatching { it.setOnErrorListener(null) }
+            runCatching { it.release() }
+        }
+    }
+
+    private fun createPlayer(assetPath: String): MediaPlayer? {
+        val created = runCatching { MediaPlayer() }.getOrNull() ?: return null
+        return try {
+            val descriptor = runCatching { appContext.assets.openFd(assetPath) }.getOrNull()
+            if (descriptor != null) {
+                descriptor.use {
+                    created.setDataSource(it.fileDescriptor, it.startOffset, it.length)
+                    created.prepare()
+                }
+            } else {
+                // Compressed APK assets cannot be opened as file descriptors.
+                val temporary = File.createTempFile("classicfy_demo_", ".wav", appContext.cacheDir)
+                try {
+                    appContext.assets.open(assetPath).use { input ->
+                        temporary.outputStream().use { output -> input.copyTo(output) }
+                    }
+                    FileInputStream(temporary).use { input ->
+                        created.setDataSource(input.fd)
+                        created.prepare()
+                    }
+                } finally {
+                    temporary.delete()
+                }
+            }
+            created
+        } catch (_: Exception) {
+            runCatching { created.release() }
+            null
+        }
+    }
+
+    private fun listenForCompletion(active: MediaPlayer, id: String) {
+        val listeningSessionId = sessionId
+        active.setOnCompletionListener { finished ->
+            if (player === finished && sessionId == listeningSessionId &&
+                performanceId == id && isPlaying
+            ) {
+                isPlaying = false
+                isPaused = false
+                positionMs = durationMs
+                completed = true
+                onNaturalCompletion?.invoke(id, listeningSessionId)
+            }
+        }
     }
 }
 
 internal class MiniPlayerHost(
     val controller: PlaybackController,
     val isOnPlayingDetail: Boolean,
-    val onOpenDetail: () -> Unit
+    val hasRadioSession: Boolean,
+    val canSkipPrevious: Boolean,
+    val canSkipNext: Boolean,
+    val onSkipPrevious: () -> Unit,
+    val onSkipNext: () -> Unit,
+    val onOpenDetail: () -> Unit,
+    val onOpenQueue: () -> Unit
 )
 
 internal val LocalMiniPlayerHost = compositionLocalOf<MiniPlayerHost?> { null }

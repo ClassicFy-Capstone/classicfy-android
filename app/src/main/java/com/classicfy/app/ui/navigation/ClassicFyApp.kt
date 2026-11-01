@@ -36,6 +36,11 @@ import com.classicfy.app.R
 import com.classicfy.app.ui.audio.LocalMiniPlayerHost
 import com.classicfy.app.ui.audio.MiniPlayerHost
 import com.classicfy.app.ui.audio.PlaybackController
+import com.classicfy.app.ui.audio.PerformanceDurationRepository
+import com.classicfy.app.ui.audio.PreviousButtonAction
+import com.classicfy.app.ui.audio.previousButtonAction
+import com.classicfy.app.ui.radio.MockRadioRecommendationProvider
+import com.classicfy.app.ui.radio.RadioSessionState
 import com.classicfy.app.ui.screen.login.LoginScreen
 import com.classicfy.app.ui.screen.login.MOCK_LOGIN_PASSWORD
 import com.classicfy.app.ui.screen.my.MyPageScreen
@@ -46,6 +51,9 @@ import com.classicfy.app.ui.screen.performance.initialTastePerformanceIds
 import com.classicfy.app.ui.screen.performance.mockTastePerformances
 import com.classicfy.app.ui.screen.preference.PreferenceScreen
 import com.classicfy.app.ui.screen.preference.PreferenceResultScreen
+import com.classicfy.app.ui.screen.radio.RadioQueueScreen
+import com.classicfy.app.ui.screen.performance.mockPerformanceById
+import com.classicfy.app.ui.screen.performance.audioAssetPathFor
 import com.classicfy.app.ui.screen.search.WorkSearchScreen
 import com.classicfy.app.ui.screen.signup.SignUpScreen
 import com.classicfy.app.ui.screen.signup.SignUpCompleteScreen
@@ -59,8 +67,49 @@ fun ClassicFyApp() {
     val navController = rememberNavController()
     val context = LocalContext.current
     val playbackController = remember(context) { PlaybackController(context) }
-    DisposableEffect(playbackController) {
-        onDispose { playbackController.release() }
+    val durationRepository = remember(context) { PerformanceDurationRepository(context) }
+    val radioSession = remember { RadioSessionState(MockRadioRecommendationProvider) }
+    val playAndConfirm: (String, Boolean) -> Boolean = { id, fromTaste ->
+        val attempt = runCatching { playbackController.play(id, fromTaste) }
+        if (attempt.isFailure) playbackController.release()
+        attempt.isSuccess &&
+            playbackController.performanceId == id && playbackController.isPlaying
+    }
+    val playDirect: (String, Boolean) -> Unit = { id, fromTaste ->
+        val resumingSameTrack = playbackController.performanceId == id &&
+            (playbackController.isPlaying || playbackController.isPaused)
+        if (playAndConfirm(id, fromTaste)) {
+            if (!resumingSameTrack || !radioSession.isActive) radioSession.start(id)
+        }
+    }
+    val playFromQueue: (String, Boolean) -> Unit = { id, fromTaste ->
+        if (radioSession.isActive &&
+            (id == radioSession.seedPerformanceId || id in radioSession.queuePerformanceIds)
+        ) {
+            playAndConfirm(id, fromTaste)
+        }
+    }
+    val startNewRadio: (String, Boolean) -> Unit = { id, fromTaste ->
+        if (radioSession.isActive) {
+            if (playAndConfirm(id, fromTaste)) radioSession.start(id)
+        }
+    }
+    DisposableEffect(playbackController, radioSession) {
+        playbackController.onNaturalCompletion = { completedId, sessionId ->
+            if (playbackController.activeSessionId == sessionId &&
+                playbackController.performanceId == completedId &&
+                radioSession.isActive
+            ) {
+                val nextId = radioSession.completeAndNext(completedId)
+                nextId?.let {
+                    playFromQueue(it, playbackController.startedFromTaste)
+                }
+            }
+        }
+        onDispose {
+            playbackController.onNaturalCompletion = null
+            playbackController.release()
+        }
     }
     LaunchedEffect(playbackController, playbackController.isPlaying) {
         while (playbackController.isPlaying) {
@@ -72,9 +121,47 @@ fun ClassicFyApp() {
     val isOnPlayingDetail = currentBackStackEntry?.destination?.route ==
         ClassicFyDestination.PERFORMANCE_DETAIL &&
         currentBackStackEntry?.arguments?.getString("performanceId") == playbackController.performanceId
+    val manualQueueTarget: (Boolean) -> String? = { previous ->
+        if (!radioSession.isActive) null else {
+            val currentId = playbackController.performanceId
+            val target = if (previous) radioSession.previousForManual(currentId)
+                else radioSession.nextForManual(currentId)
+            target?.takeIf { audioAssetPathFor(it) != null }
+        }
+    }
+    val previousAction = {
+        previousButtonAction(
+            currentPerformanceId = playbackController.performanceId,
+            canSeek = playbackController.canSeek,
+            positionMs = playbackController.positionMs,
+            previousPerformanceId = manualQueueTarget(true)
+        )
+    }
     val miniPlayerHost = MiniPlayerHost(
         controller = playbackController,
         isOnPlayingDetail = isOnPlayingDetail,
+        hasRadioSession = radioSession.isActive,
+        canSkipPrevious = previousAction() != PreviousButtonAction.Disabled,
+        canSkipNext = manualQueueTarget(false) != null,
+        onSkipPrevious = {
+            playbackController.refreshPosition()
+            when (val action = previousAction()) {
+                PreviousButtonAction.Disabled -> Unit
+                PreviousButtonAction.RestartCurrent -> {
+                    if (playbackController.isPlaying || playbackController.isPaused) {
+                        playbackController.seekTo(0)
+                    } else {
+                        playbackController.resume()
+                    }
+                }
+                is PreviousButtonAction.PlayPrevious -> {
+                    playFromQueue(action.performanceId, playbackController.startedFromTaste)
+                }
+            }
+        },
+        onSkipNext = {
+            manualQueueTarget(false)?.let { playFromQueue(it, playbackController.startedFromTaste) }
+        },
         onOpenDetail = {
             playbackController.performanceId?.let { id ->
                 if (!isOnPlayingDetail) {
@@ -82,6 +169,15 @@ fun ClassicFyApp() {
                         ClassicFyDestination.performanceDetail(id, playbackController.startedFromTaste)
                     ) { launchSingleTop = true }
                 }
+            }
+        },
+        onOpenQueue = {
+            if (radioSession.isActive &&
+                currentBackStackEntry?.destination?.route != ClassicFyDestination.RADIO_QUEUE
+            ) {
+                navController.navigate(
+                    ClassicFyDestination.radioQueue(playbackController.startedFromTaste)
+                ) { launchSingleTop = true }
             }
         }
     )
@@ -249,6 +345,7 @@ fun ClassicFyApp() {
                             launchSingleTop = true
                         }
                     },
+                    onDirectPlay = { id -> playDirect(id, false) },
                     favoriteIds = favoritePerformanceIds,
                     onFavoriteToggle = toggleFavorite,
                     onSearchTabClick = openEmptyWorkSearch,
@@ -306,6 +403,7 @@ fun ClassicFyApp() {
                     },
                     onLogoutClick = {
                         playbackController.release()
+                        radioSession.clear()
                         focusManager.clearFocus(force = true)
                         keyboardController?.hide()
                         savedNickname = initialNickname
@@ -355,6 +453,7 @@ fun ClassicFyApp() {
                 PerformanceDetailScreen(
                     performanceId = performanceId,
                     playbackController = playbackController,
+                    durationRepository = durationRepository,
                     openedFromTaste = openedFromTaste,
                     isFavorite = performanceId in favoritePerformanceIds,
                     showUndoOnRemoval = openedFromTaste,
@@ -362,6 +461,7 @@ fun ClassicFyApp() {
                     onRestoreFavorite = {
                         favoritePerformanceIds = favoritePerformanceIds + performanceId
                     },
+                    onDirectPlay = { playDirect(performanceId, openedFromTaste) },
                     onBackClick = { navController.popBackStack() },
                     onSearchClick = openEmptyWorkSearch,
                     activeBottomDestination = if (openedFromTaste) {
@@ -379,6 +479,41 @@ fun ClassicFyApp() {
                     } else {
                         openTaste
                     },
+                    onMyClick = openMyPage
+                )
+            }
+            composable(
+                route = ClassicFyDestination.RADIO_QUEUE,
+                arguments = listOf(navArgument("tasteContext") {
+                    type = NavType.BoolType
+                    defaultValue = false
+                })
+            ) { backStackEntry ->
+                val fromTaste = backStackEntry.arguments?.getBoolean("tasteContext") == true
+                RadioQueueScreen(
+                    seedPerformance = radioSession.seedPerformanceId?.let(::mockPerformanceById),
+                    currentPerformanceId = playbackController.performanceId,
+                    queue = radioSession.queue,
+                    recommendationCount = radioSession.recommendationCount,
+                    recommendationMode = radioSession.recommendationMode,
+                    queueGeneration = radioSession.queueGeneration,
+                    favoriteIds = favoritePerformanceIds,
+                    onBackClick = { navController.popBackStack() },
+                    onQueueItemClick = { id -> playFromQueue(id, fromTaste) },
+                    onFavoriteToggle = toggleFavorite,
+                    onRecommendationModeApply = { mode ->
+                        radioSession.applyMode(mode)
+                    },
+                    onStartNewRadio = { id -> startNewRadio(id, fromTaste) },
+                    onOpenDetail = { id ->
+                        navController.navigate(ClassicFyDestination.performanceDetail(id, fromTaste)) {
+                            launchSingleTop = true
+                        }
+                    },
+                    activeBottomDestination = if (fromTaste) ClassicFyBottomDestination.TASTE
+                        else ClassicFyBottomDestination.SEARCH,
+                    onSearchClick = openEmptyWorkSearch,
+                    onTasteClick = openTaste,
                     onMyClick = openMyPage
                 )
             }

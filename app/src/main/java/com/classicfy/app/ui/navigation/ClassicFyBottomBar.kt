@@ -4,14 +4,18 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -49,8 +53,9 @@ fun ClassicFyBottomBar(
             .background(MaterialTheme.colorScheme.surface)
     ) {
         if (miniPlayerHost != null && miniPlayerHost.controller.performanceId != null &&
-            (miniPlayerHost.controller.isPlaying || miniPlayerHost.controller.isPaused) &&
-            !miniPlayerHost.isOnPlayingDetail
+            (miniPlayerHost.controller.isPlaying || miniPlayerHost.controller.isPaused ||
+                miniPlayerHost.hasRadioSession) &&
+            (!miniPlayerHost.isOnPlayingDetail || miniPlayerHost.hasRadioSession)
         ) {
             MiniPlayer(miniPlayerHost)
         }
@@ -119,16 +124,25 @@ fun ClassicFyBottomBar(
 private fun MiniPlayer(host: MiniPlayerHost) {
     val controller = host.controller
     val performance = controller.performanceId?.let(::mockPerformanceById) ?: return
+    val skipButtonColors = IconButtonDefaults.iconButtonColors(
+        contentColor = MaterialTheme.colorScheme.primary,
+        disabledContentColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .clickable(onClick = host.onOpenDetail)
-            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .heightIn(min = 56.dp)
+                .clickable(onClick = host.onOpenDetail)
+                .padding(vertical = 8.dp)
+        ) {
             Text(
                 text = "${performance.composer}: ${performance.work}",
                 style = MaterialTheme.typography.bodyMedium,
@@ -144,8 +158,21 @@ private fun MiniPlayer(host: MiniPlayerHost) {
                 overflow = TextOverflow.Ellipsis
             )
         }
+        Spacer(Modifier.width(12.dp))
         IconButton(
-            onClick = { if (controller.isPlaying) controller.pause() else controller.resume() }
+            onClick = host.onSkipPrevious,
+            enabled = host.canSkipPrevious,
+            modifier = Modifier.size(40.dp),
+            colors = skipButtonColors
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_skip_previous),
+                contentDescription = "이전 곡"
+            )
+        }
+        IconButton(
+            onClick = { if (controller.isPlaying) controller.pause() else controller.resume() },
+            modifier = Modifier.size(40.dp)
         ) {
             Icon(
                 painter = painterResource(
@@ -155,6 +182,26 @@ private fun MiniPlayer(host: MiniPlayerHost) {
                 contentDescription = if (controller.isPlaying) "일시정지" else "재생",
                 tint = MaterialTheme.colorScheme.primary
             )
+        }
+        IconButton(
+            onClick = host.onSkipNext,
+            enabled = host.canSkipNext,
+            modifier = Modifier.size(40.dp),
+            colors = skipButtonColors
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_skip_next),
+                contentDescription = "다음 곡"
+            )
+        }
+        if (host.hasRadioSession) {
+            IconButton(onClick = host.onOpenQueue, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_queue),
+                    contentDescription = stringResource(R.string.radio_open_queue),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
         }
     }
 }
