@@ -54,6 +54,12 @@ class YouTubePlayerController {
         )
     }
 
+    fun stop() {
+        webView?.evaluateJavascript(
+            "if (window.classicfyStop) window.classicfyStop();", null
+        )
+    }
+
     fun pause() {
         if (isReady) webView?.evaluateJavascript("window.classicfyPause();", null)
     }

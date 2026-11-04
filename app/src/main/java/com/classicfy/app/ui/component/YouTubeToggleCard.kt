@@ -19,7 +19,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -46,6 +45,7 @@ fun YouTubeToggleCard(
     isExpanded: Boolean,
     onToggleExpand: () -> Unit,
     highlight: YouTubeHighlightMetadata?,
+    controller: YouTubePlayerController,
     onBeforeHighlightPlay: () -> Unit,
     favoriteAction: @Composable () -> Unit,
     expandedActions: @Composable RowScope.() -> Unit,
@@ -111,9 +111,6 @@ fun YouTubeToggleCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (highlight != null) {
-                    val controller = remember(highlight.performanceId, highlight.videoId) {
-                        YouTubePlayerController()
-                    }
                     Spacer(Modifier.size(16.dp))
                     Text("개발용 Mock 영상 · 실제 연주 및 연주자와 일치하지 않습니다.",
                         style = MaterialTheme.typography.bodySmall,
@@ -130,6 +127,13 @@ fun YouTubeToggleCard(
                     ) { Text("하이라이트 재생") }
                     Text(controller.status, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    Spacer(Modifier.size(16.dp))
+                    Text("이 추천에는 YouTube 영상이 없습니다.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.size(8.dp))
+                    Button(onClick = {}, enabled = false) { Text("하이라이트 재생") }
                 }
             }
             CardDivider()
