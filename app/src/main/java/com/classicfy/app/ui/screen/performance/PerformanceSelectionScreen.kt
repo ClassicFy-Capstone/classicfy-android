@@ -50,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classicfy.app.R
 import com.classicfy.app.ui.audio.PlaybackController
+import com.classicfy.app.ui.component.YouTubeHighlightMetadata
+import com.classicfy.app.ui.component.YouTubeToggleCard
 import com.classicfy.app.ui.navigation.ClassicFyBottomBar
 import com.classicfy.app.ui.navigation.ClassicFyBottomDestination
 import com.classicfy.app.ui.screen.search.Work
@@ -181,6 +183,9 @@ fun PerformanceSelectionScreen(
             items(performances, key = { it.id }) { performance ->
                 PerformanceRow(
                     performance = performance,
+                    highlight = if (performance.id == performances.firstOrNull()?.id) {
+                        mockHighlightForFirstRecommendation(performance.id)
+                    } else null,
                     isFavorite = performance.id in favoriteIds,
                     isExpanded = expandedPerformanceId == performance.id,
                     isPlaying = playbackController.performanceId == performance.id &&
@@ -202,6 +207,7 @@ fun PerformanceSelectionScreen(
                             onDirectPlay(performance.id)
                         }
                     },
+                    onBeforeHighlightPlay = playbackController::pause,
                     onDetailClick = { onPerformanceClick(performance.id) }
                 )
             }
@@ -302,14 +308,64 @@ private fun QuickWorkSuggestion(work: Work, onClick: () -> Unit) {
 @Composable
 private fun PerformanceRow(
     performance: PerformanceItem,
+    highlight: YouTubeHighlightMetadata?,
     isFavorite: Boolean,
     isExpanded: Boolean,
     isPlaying: Boolean,
     onFavoriteClick: () -> Unit,
     onToggleExpand: () -> Unit,
     onPlaybackClick: () -> Unit,
+    onBeforeHighlightPlay: () -> Unit,
     onDetailClick: () -> Unit
 ) {
+    if (highlight != null) {
+        YouTubeToggleCard(
+            title = "${performance.composer}: ${performance.work}",
+            performer = performance.performer,
+            interpretationSummary = performance.shortReason ?: "해석 요약 데이터 준비 중",
+            recommendationReason = performance.detailedReason ?: "추천 이유 데이터 준비 중",
+            isExpanded = isExpanded,
+            onToggleExpand = onToggleExpand,
+            highlight = highlight,
+            onBeforeHighlightPlay = onBeforeHighlightPlay,
+            favoriteAction = {
+                IconButton(onClick = onFavoriteClick) {
+                    Icon(
+                        painter = painterResource(
+                            if (isFavorite) R.drawable.ic_favorite_filled else R.drawable.ic_taste
+                        ),
+                        contentDescription = stringResource(
+                            if (isFavorite) R.string.performance_remove_favorite
+                            else R.string.performance_add_favorite
+                        ),
+                        tint = if (isFavorite) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            expandedActions = {
+                if (performance.rank != null) {
+                    Text(
+                        text = stringResource(R.string.performance_reason_rank, performance.rank),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+            },
+            footer = {
+                TextButton(onClick = onDetailClick, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = stringResource(R.string.performance_view_details),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        )
+        return
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()

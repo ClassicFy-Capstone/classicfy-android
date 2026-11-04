@@ -8,9 +8,9 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -31,11 +31,12 @@ class YouTubePlayerController {
         private set
 
     private var webView: WebView? = null
-    private var ready = false
+    var isReady by mutableStateOf(false)
+        private set
 
     internal fun attach(view: WebView) {
         webView = view
-        ready = false
+        isReady = false
         status = "플레이어 준비 중"
     }
 
@@ -44,7 +45,7 @@ class YouTubePlayerController {
             status = "종료 지점은 시작 지점보다 커야 합니다."
             return
         }
-        if (!ready) {
+        if (!isReady) {
             status = "플레이어가 아직 준비되지 않았습니다."
             return
         }
@@ -54,17 +55,17 @@ class YouTubePlayerController {
     }
 
     fun pause() {
-        if (ready) webView?.evaluateJavascript("window.classicfyPause();", null)
+        if (isReady) webView?.evaluateJavascript("window.classicfyPause();", null)
     }
 
     fun resume() {
-        if (ready) webView?.evaluateJavascript("window.classicfyResume();", null)
+        if (isReady) webView?.evaluateJavascript("window.classicfyResume();", null)
     }
 
     internal fun onPlayerEvent(event: String) {
         when (event) {
             "ready" -> {
-                ready = true
+                isReady = true
                 status = "준비 완료 · 재생 버튼을 누르세요."
             }
             "state:1" -> status = "재생 중"
@@ -84,13 +85,13 @@ class YouTubePlayerController {
     }
 
     internal fun onLoadError() {
-        ready = false
+        isReady = false
         status = "플레이어를 불러오지 못했습니다. 네트워크를 확인하세요."
     }
 
     internal fun detach(view: WebView) {
         if (webView === view) {
-            ready = false
+            isReady = false
             webView = null
         }
         view.evaluateJavascript("window.classicfyStop();", null)
@@ -174,10 +175,14 @@ fun YouTubePlayerView(
             controller.detach(view)
         }
     }
-    AndroidView(
-        factory = { view },
-        modifier = modifier.fillMaxWidth().heightIn(min = 200.dp).aspectRatio(16f / 9f)
-    )
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        // Keep the WebView at YouTube's 200px minimum on narrow recommendation cards.
+        val playerHeight = maxOf(200.dp, maxWidth * (9f / 16f))
+        AndroidView(
+            factory = { view },
+            modifier = Modifier.fillMaxWidth().height(playerHeight)
+        )
+    }
 }
 
 private fun playerHtml(videoId: String) = """
