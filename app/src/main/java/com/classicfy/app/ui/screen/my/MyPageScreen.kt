@@ -49,6 +49,7 @@ fun MyPageScreen(
     onSave: (String, String) -> Unit,
     onLogoutClick: () -> Unit,
     onPasswordChangeClick: () -> Unit,
+    onYouTubeTestClick: () -> Unit,
     onSearchTabClick: () -> Unit,
     onTasteTabClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -185,6 +186,12 @@ fun MyPageScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onBackground
                     )
+                }
+                TextButton(
+                    onClick = onYouTubeTestClick,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("YouTube 플레이어 실험")
                 }
                 Spacer(Modifier.height(24.dp))
             }

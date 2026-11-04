@@ -60,6 +60,7 @@ import com.classicfy.app.ui.screen.signup.SignUpCompleteScreen
 import com.classicfy.app.ui.screen.splash.SplashScreen
 import com.classicfy.app.ui.screen.taste.TastePerformanceListScreen
 import com.classicfy.app.ui.screen.taste.TasteScreen
+import com.classicfy.app.ui.screen.youtube.YouTubeTestScreen
 import kotlinx.coroutines.delay
 
 @Composable
@@ -420,6 +421,12 @@ fun ClassicFyApp() {
                             launchSingleTop = true
                         }
                     },
+                    onYouTubeTestClick = {
+                        playbackController.pause()
+                        navController.navigate(ClassicFyDestination.YOUTUBE_TEST) {
+                            launchSingleTop = true
+                        }
+                    },
                     onSearchTabClick = openEmptyWorkSearch,
                     onTasteTabClick = openTaste
                 )
@@ -431,6 +438,12 @@ fun ClassicFyApp() {
                         currentMockPassword = password
                         navController.popBackStack()
                     },
+                    modifier = Modifier.padding(bottom = bottomContentPadding)
+                )
+            }
+            composable(ClassicFyDestination.YOUTUBE_TEST) {
+                YouTubeTestScreen(
+                    onBackClick = { navController.popBackStack() },
                     modifier = Modifier.padding(bottom = bottomContentPadding)
                 )
             }

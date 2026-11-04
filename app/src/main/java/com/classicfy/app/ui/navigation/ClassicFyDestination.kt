@@ -17,6 +17,7 @@ internal object ClassicFyDestination {
     const val PERFORMANCE_SELECTION = "performance_selection/{workId}"
     const val PERFORMANCE_DETAIL = "performance_detail/{performanceId}?tasteContext={tasteContext}"
     const val RADIO_QUEUE = "radio_queue?tasteContext={tasteContext}"
+    const val YOUTUBE_TEST = "youtube_test"
     const val DETAIL = "detail"
 
     fun performanceSelection(workId: String) = "performance_selection/$workId"
