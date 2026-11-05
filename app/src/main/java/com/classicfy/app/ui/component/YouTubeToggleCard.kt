@@ -31,9 +31,15 @@ import com.classicfy.app.R
 data class YouTubeHighlightMetadata(
     val performanceId: String,
     val videoId: String,
-    val startSeconds: Int,
-    val endSeconds: Int
-)
+    val startSeconds: Int? = null,
+    val endSeconds: Int? = null,
+    val ateppPerfId: String? = null
+) {
+    init {
+        require((startSeconds == null) == (endSeconds == null))
+        require(startSeconds == null || (startSeconds >= 0 && endSeconds!! > startSeconds))
+    }
+}
 
 /** Shared card shell; each screen supplies its own actions, rank, and navigation. */
 @Composable
@@ -112,7 +118,11 @@ fun YouTubeToggleCard(
                 }
                 if (highlight != null) {
                     Spacer(Modifier.size(16.dp))
-                    Text("개발용 Mock 영상 · 실제 연주 및 연주자와 일치하지 않습니다.",
+                    Text(
+                        if (highlight.ateppPerfId != null)
+                            "ATEPP ID ${highlight.ateppPerfId} · ATEPP 1.2 메타데이터 " +
+                                "(Zhang 외, ISMIR 2022, CC BY 4.0)"
+                        else "개발용 Mock 영상 · 실제 연주 및 연주자와 일치하지 않습니다.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.size(8.dp))
@@ -121,10 +131,20 @@ fun YouTubeToggleCard(
                     Button(
                         onClick = {
                             onBeforeHighlightPlay()
-                            controller.playSegment(highlight.startSeconds, highlight.endSeconds)
+                            if (highlight.startSeconds != null && highlight.endSeconds != null) {
+                                controller.playSegment(highlight.startSeconds, highlight.endSeconds)
+                            } else {
+                                controller.resume()
+                            }
                         },
                         enabled = controller.isReady
-                    ) { Text("하이라이트 재생") }
+                    ) {
+                        Text(if (highlight.startSeconds == null) "영상 재생" else "하이라이트 재생")
+                    }
+                    if (highlight.startSeconds == null) {
+                        Text("하이라이트 구간 미확정 · 일반 재생", style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     Text(controller.status, style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {

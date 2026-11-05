@@ -200,6 +200,15 @@ fun PerformanceSelectionScreen(
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onBackground
             )
+            if (selectedWorkId == "debussy_clair_de_lune") {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "ATEPP 실제 연주 시연 · 표시 순서는 개인화 추천 순위가 아닙니다. " +
+                        "해석 분석과 추천 이유는 아직 연결되지 않았습니다.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
         LazyColumn(
             state = listState,
@@ -211,7 +220,7 @@ fun PerformanceSelectionScreen(
             items(performances, key = { it.id }) { performance ->
                 PerformanceRow(
                     performance = performance,
-                    highlight = mockHighlightForRecommendation(performance.id, performance.rank),
+                    highlight = videoForRecommendation(performance),
                     controller = activeYouTubeController,
                     isFavorite = performance.id in favoriteIds,
                     isExpanded = expandedPerformanceId == performance.id,
@@ -354,8 +363,10 @@ private fun PerformanceRow(
     YouTubeToggleCard(
         title = "${performance.composer}: ${performance.work}",
         performer = performance.performer,
-        interpretationSummary = performance.shortReason ?: "해석 요약 데이터 준비 중",
-        recommendationReason = performance.detailedReason ?: "추천 이유 데이터 준비 중",
+        interpretationSummary = if (performance.ateppPerfId != null) null
+            else performance.shortReason ?: "해석 요약 데이터 준비 중",
+        recommendationReason = if (performance.ateppPerfId != null) null
+            else performance.detailedReason ?: "추천 이유 데이터 준비 중",
         isExpanded = isExpanded,
         onToggleExpand = onToggleExpand,
         highlight = highlight,

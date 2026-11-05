@@ -12,7 +12,8 @@ internal data class PerformanceItem(
     val rank: Int? = null,
     val shortReason: String? = null,
     val detailedReason: String? = null,
-    val audioAssetPath: String? = null
+    val audioAssetPath: String? = null,
+    val ateppPerfId: String? = null
 )
 
 private data class MockReason(val short: String, val detailed: String)
@@ -47,7 +48,6 @@ private val mockPerformersByWork = mapOf(
     "beethoven_symphony_5" to listOf("카를로스 클라이버", "헤르베르트 폰 카라얀", "레너드 번스타인", "빌헬름 푸르트벵글러"),
     "chopin_nocturne" to listOf("아르투르 루빈스타인", "마리아 주앙 피르스", "클라우디오 아라우", "조성진"),
     "mozart_requiem" to listOf("카를 뵘", "니콜라우스 아르농쿠르", "존 엘리엇 가디너", "헤르베르트 폰 카라얀"),
-    "debussy_clair_de_lune" to listOf("조성진", "크리스티안 지메르만", "마르타 아르헤리치", "알리스 사라 오트"),
     "vivaldi_four_seasons" to listOf("안네 소피 무터", "나이절 케네디", "야니네 얀선", "레이첼 포저"),
     "rachmaninoff_piano_concerto_2" to listOf("블라디미르 아슈케나지", "마르타 아르헤리치", "유자 왕", "스비아토슬라프 리히테르"),
     "tchaikovsky_swan_lake" to listOf("발레리 게르기예프", "헤르베르트 폰 카라얀", "구스타보 두다멜", "예브게니 스베틀라노프")
@@ -67,6 +67,24 @@ private val mockPerformances = mockWorks.filter { it.id in mockPerformersByWork 
             detailedReason = reason.detailed
         )
     }
+}
+
+// ATEPP 1.2 metadata: composition_id 655, Suite bergamasque: III. Clair de lune.
+// Service IDs remain separate from the source perf_id used for video lookup.
+private val ateppDebussyPerformances = listOf(
+    "03104" to "Emil Gilels",
+    "03108" to "Daniel Barenboim",
+    "03117" to "Alice Sara Ott"
+).map { (perfId, artist) ->
+    val work = requireNotNull(mockWorks.find { it.id == "debussy_clair_de_lune" })
+    PerformanceItem(
+        id = "atepp_$perfId",
+        workId = work.id,
+        composer = work.composer,
+        work = work.title,
+        performer = artist,
+        ateppPerfId = perfId
+    )
 }
 
 // ASAP labels identify the recordings; they are not inferred pianist names.
@@ -113,7 +131,7 @@ private val demoPerformances = listOf(
     )
 )
 
-private val catalogPerformances = mockPerformances + demoPerformances
+private val catalogPerformances = mockPerformances + ateppDebussyPerformances + demoPerformances
 
 // A small mock taste profile until onboarding selections are connected to app data.
 internal val initialTastePerformanceIds = setOf(
