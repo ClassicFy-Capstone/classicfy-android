@@ -1,8 +1,11 @@
 package com.classicfy.app.ui.component
 
 import android.graphics.Color
+import android.util.Log
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.ConsoleMessage
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -24,6 +27,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.lang.ref.WeakReference
 
 /** Commands and state for a visible YouTube IFrame player. Keep one controller per player. */
 class YouTubePlayerController {
@@ -31,13 +35,28 @@ class YouTubePlayerController {
         private set
 
     private var webView: WebView? = null
+    private var releasedView: WeakReference<WebView>? = null
+    private var releaseCleanup: (() -> Unit)? = null
     var isReady by mutableStateOf(false)
+        private set
+    var rendererGone by mutableStateOf(false)
         private set
 
     internal fun attach(view: WebView) {
         webView = view
         isReady = false
+        rendererGone = false
         status = "플레이어 준비 중"
+    }
+
+    internal fun isCurrent(view: WebView) = webView === view
+
+    internal fun setReleaseCleanup(view: WebView, cleanup: () -> Unit) {
+        if (isCurrent(view)) releaseCleanup = cleanup
+    }
+
+    internal fun clearReleaseCleanup(cleanup: () -> Unit) {
+        if (releaseCleanup === cleanup) releaseCleanup = null
     }
 
     fun playSegment(startSeconds: Int, endSeconds: Int) {
@@ -95,15 +114,29 @@ class YouTubePlayerController {
         status = "플레이어를 불러오지 못했습니다. 네트워크를 확인하세요."
     }
 
-    internal fun detach(view: WebView) {
-        if (webView === view) {
-            isReady = false
-            webView = null
-        }
-        view.evaluateJavascript("window.classicfyStop();", null)
-        view.stopLoading()
-        view.loadUrl("about:blank")
+    private fun releaseView(view: WebView): Boolean {
+        if (!isCurrent(view)) return false
+        releaseCleanup?.invoke()
+        releaseCleanup = null
+        isReady = false
+        webView = null
+        releasedView = WeakReference(view)
+        (view.parent as? ViewGroup)?.removeView(view)
         view.destroy()
+        return true
+    }
+
+    internal fun detach(view: WebView) {
+        releaseView(view)
+    }
+
+    internal fun onRendererGone(view: WebView, didCrash: Boolean): Boolean {
+        if (releasedView?.get() === view) return true
+        if (!releaseView(view)) return false
+        rendererGone = true
+        status = "영상 처리 프로세스가 종료되었습니다. 화면을 다시 열어주세요."
+        Log.e("ClassicFyYouTube", "WebView renderer exited (didCrash=$didCrash)")
+        return true
     }
 }
 
@@ -115,10 +148,12 @@ fun YouTubePlayerView(
     modifier: Modifier = Modifier
 ) {
     require(Regex("[A-Za-z0-9_-]{11}").matches(videoId)) { "Invalid YouTube video ID" }
+    if (controller.rendererGone) return
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val view = remember(context, videoId, controller) {
         WebView(context).apply {
+            val currentView = this
             setBackgroundColor(Color.BLACK)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -128,7 +163,7 @@ fun YouTubePlayerView(
             webChromeClient = object : WebChromeClient() {
                 override fun onConsoleMessage(message: ConsoleMessage): Boolean {
                     val text = message.message()
-                    if (text.startsWith("CLASSICFY_YT:")) {
+                    if (controller.isCurrent(currentView) && text.startsWith("CLASSICFY_YT:")) {
                         controller.onPlayerEvent(text.removePrefix("CLASSICFY_YT:"))
                     }
                     return false
@@ -140,8 +175,15 @@ fun YouTubePlayerView(
                     request: WebResourceRequest,
                     error: WebResourceError
                 ) {
-                    if (request.isForMainFrame) controller.onLoadError()
+                    if (controller.isCurrent(view) && request.isForMainFrame) {
+                        controller.onLoadError()
+                    }
                 }
+
+                override fun onRenderProcessGone(
+                    view: WebView,
+                    detail: RenderProcessGoneDetail
+                ): Boolean = controller.onRendererGone(view, detail.didCrash())
             }
             controller.attach(this)
             // YouTube's WebView guidance uses loadDataWithBaseURL to provide an
@@ -157,7 +199,7 @@ fun YouTubePlayerView(
     }
     DisposableEffect(view, lifecycleOwner) {
         val layoutListener = View.OnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
-            if (right > left && bottom > top) {
+            if (controller.isCurrent(view) && right > left && bottom > top) {
                 view.evaluateJavascript(
                     "if (window.classicfySizePlayer) window.classicfySizePlayer();", null
                 )
@@ -165,20 +207,28 @@ fun YouTubePlayerView(
         }
         view.addOnLayoutChangeListener(layoutListener)
         val observer = LifecycleEventObserver { _, event ->
-            when (event) {
-                Lifecycle.Event.ON_STOP -> {
-                    controller.pause()
-                    view.onPause()
+            if (controller.isCurrent(view)) {
+                when (event) {
+                    Lifecycle.Event.ON_PAUSE -> controller.pause()
+                    Lifecycle.Event.ON_STOP -> view.onPause()
+                    Lifecycle.Event.ON_START -> view.onResume()
+                    else -> Unit
                 }
-                Lifecycle.Event.ON_START -> view.onResume()
-                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
+        var cleanedUp = false
+        val cleanup = {
+            if (!cleanedUp) {
+                cleanedUp = true
+                lifecycleOwner.lifecycle.removeObserver(observer)
+                view.removeOnLayoutChangeListener(layoutListener)
+            }
+        }
+        controller.setReleaseCleanup(view, cleanup)
         onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            view.removeOnLayoutChangeListener(layoutListener)
-            controller.detach(view)
+            cleanup()
+            controller.clearReleaseCleanup(cleanup)
         }
     }
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
@@ -186,7 +236,8 @@ fun YouTubePlayerView(
         val playerHeight = maxOf(200.dp, maxWidth * (9f / 16f))
         AndroidView(
             factory = { view },
-            modifier = Modifier.fillMaxWidth().height(playerHeight)
+            modifier = Modifier.fillMaxWidth().height(playerHeight),
+            onRelease = { released -> controller.detach(released) }
         )
     }
 }

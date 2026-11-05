@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -33,12 +34,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -80,6 +83,22 @@ fun PerformanceSelectionScreen(
     var expandedPerformanceId by rememberSaveable(workId) { mutableStateOf<String?>(null) }
     val activeYouTubeController = remember(selectedWorkId, expandedPerformanceId) {
         com.classicfy.app.ui.component.YouTubePlayerController()
+    }
+    val listState = rememberLazyListState()
+    // A LazyColumn can retain a card with only a sliver visible.
+    val minVisiblePixels = with(LocalDensity.current) { 80.dp.roundToPx() }
+    LaunchedEffect(expandedPerformanceId, activeYouTubeController, listState, minVisiblePixels) {
+        val expandedId = expandedPerformanceId ?: return@LaunchedEffect
+        snapshotFlow {
+            val layout = listState.layoutInfo
+            val item = layout.visibleItemsInfo.firstOrNull { it.key == expandedId }
+            if (item == null) 0 else {
+                (minOf(item.offset + item.size, layout.viewportEndOffset) -
+                    maxOf(item.offset, layout.viewportStartOffset)).coerceAtLeast(0)
+            }
+        }.collect { visiblePixels ->
+            if (visiblePixels < minVisiblePixels) activeYouTubeController.pause()
+        }
     }
     LaunchedEffect(playbackController.isPlaying, activeYouTubeController) {
         if (playbackController.isPlaying) activeYouTubeController.pause()
@@ -183,6 +202,7 @@ fun PerformanceSelectionScreen(
             )
         }
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
