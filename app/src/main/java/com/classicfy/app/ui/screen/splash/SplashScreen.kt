@@ -23,8 +23,8 @@ fun SplashScreen(modifier: Modifier = Modifier) {
             .background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.Center
     ) {
-        // The artwork fills about 58% of the PNG width, so 78% gives a visible logo near 45%.
-        val logoSize = minOf(maxWidth * 0.78f, maxHeight * 0.75f)
+        // Keep the existing centered logo area; the new artwork fills about 64% of its width.
+        val logoSize = minOf(maxWidth * 0.78f, maxHeight * 0.75f) * 0.85f
 
         Image(
             painter = painterResource(R.drawable.classicfy_logo),

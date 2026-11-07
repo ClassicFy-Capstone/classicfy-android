@@ -133,13 +133,6 @@ private val demoPerformances = listOf(
 
 private val catalogPerformances = mockPerformances + ateppDebussyPerformances + demoPerformances
 
-// A small mock taste profile until onboarding selections are connected to app data.
-internal val initialTastePerformanceIds = setOf(
-    "bach_goldberg_0",
-    "beethoven_moonlight_0",
-    "mozart_requiem_0"
-)
-
 internal fun mockTastePerformances(favoriteIds: Set<String>): List<PerformanceItem> =
     catalogPerformances.filter { it.id in favoriteIds }
 

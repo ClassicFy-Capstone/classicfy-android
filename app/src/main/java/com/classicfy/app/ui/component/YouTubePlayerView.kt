@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -39,12 +40,15 @@ class YouTubePlayerController {
     private var releaseCleanup: (() -> Unit)? = null
     var isReady by mutableStateOf(false)
         private set
+    var isPlaying by mutableStateOf(false)
+        private set
     var rendererGone by mutableStateOf(false)
         private set
 
     internal fun attach(view: WebView) {
         webView = view
         isReady = false
+        isPlaying = false
         rendererGone = false
         status = "플레이어 준비 중"
     }
@@ -93,11 +97,23 @@ class YouTubePlayerController {
                 isReady = true
                 status = "준비 완료 · 재생 버튼을 누르세요."
             }
-            "state:1" -> status = "재생 중"
-            "state:2" -> status = "일시정지"
-            "state:0" -> status = "재생 종료"
+            "state:1" -> {
+                isPlaying = true
+                status = "재생 중"
+            }
+            "state:2" -> {
+                isPlaying = false
+                status = "일시정지"
+            }
+            "state:0" -> {
+                isPlaying = false
+                status = "재생 종료"
+            }
             "state:3" -> status = "버퍼링 중"
-            "segment_end" -> status = "구간 재생 종료"
+            "segment_end" -> {
+                isPlaying = false
+                status = "구간 재생 종료"
+            }
             "error:2" -> status = "영상 ID 또는 재생 구간이 올바르지 않습니다. (2)"
             "error:5" -> status = "이 기기에서 영상을 재생할 수 없습니다. (5)"
             "error:100" -> status = "영상을 찾을 수 없거나 비공개 상태입니다. (100)"
@@ -111,6 +127,7 @@ class YouTubePlayerController {
 
     internal fun onLoadError() {
         isReady = false
+        isPlaying = false
         status = "플레이어를 불러오지 못했습니다. 네트워크를 확인하세요."
     }
 
@@ -119,6 +136,7 @@ class YouTubePlayerController {
         releaseCleanup?.invoke()
         releaseCleanup = null
         isReady = false
+        isPlaying = false
         webView = null
         releasedView = WeakReference(view)
         (view.parent as? ViewGroup)?.removeView(view)
@@ -145,10 +163,12 @@ class YouTubePlayerController {
 fun YouTubePlayerView(
     videoId: String,
     controller: YouTubePlayerController,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPlaybackStarted: () -> Unit = {}
 ) {
     require(Regex("[A-Za-z0-9_-]{11}").matches(videoId)) { "Invalid YouTube video ID" }
     if (controller.rendererGone) return
+    val currentOnPlaybackStarted by rememberUpdatedState(onPlaybackStarted)
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val view = remember(context, videoId, controller) {
@@ -164,7 +184,9 @@ fun YouTubePlayerView(
                 override fun onConsoleMessage(message: ConsoleMessage): Boolean {
                     val text = message.message()
                     if (controller.isCurrent(currentView) && text.startsWith("CLASSICFY_YT:")) {
-                        controller.onPlayerEvent(text.removePrefix("CLASSICFY_YT:"))
+                        val event = text.removePrefix("CLASSICFY_YT:")
+                        controller.onPlayerEvent(event)
+                        if (event == "state:1") currentOnPlaybackStarted()
                     }
                     return false
                 }

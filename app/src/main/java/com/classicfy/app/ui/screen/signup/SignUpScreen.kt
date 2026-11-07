@@ -124,8 +124,8 @@ fun SignUpScreen(
                         .width(logoSize)
                         .height(logoSize * 0.76f)
                         .clipToBounds(),
-                    contentScale = ContentScale.FillWidth,
-                    alignment = Alignment.TopCenter
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.Center
                 )
             }
             Spacer(Modifier.height(headerBottomSpacing))

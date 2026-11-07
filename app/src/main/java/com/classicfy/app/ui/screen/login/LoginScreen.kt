@@ -2,6 +2,7 @@ package com.classicfy.app.ui.screen.login
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -74,7 +75,9 @@ fun LoginScreen(
     onLoginClick: () -> Unit,
     modifier: Modifier = Modifier,
     onSignUpClick: () -> Unit = {},
-    validPassword: String = MOCK_LOGIN_PASSWORD
+    validPassword: String = MOCK_LOGIN_PASSWORD,
+    showDebugHomeShortcut: Boolean = false,
+    onDebugHomeClick: () -> Unit = {}
 ) {
     var id by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -116,9 +119,10 @@ fun LoginScreen(
             .background(MaterialTheme.colorScheme.background)
     ) {
         val logoSize = minOf(maxWidth * 0.70f, maxHeight * 0.325f, 275.dp) * 0.84f
+        val reducedLogoSize = logoSize * 0.85f
         val topSpacing = maxHeight * 0.12f
         // Account for the cropped logo box while keeping the form close to the artwork.
-        val logoBottomSpacing = 16.dp + logoSize * 0.08f
+        val logoBottomSpacing = maxOf(0.dp, 16.dp + logoSize * 0.08f - 20.dp)
 
         Column(
             modifier = Modifier
@@ -131,17 +135,24 @@ fun LoginScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(Modifier.height(topSpacing))
-            Image(
-                painter = painterResource(R.drawable.classicfy_logo),
-                contentDescription = stringResource(R.string.app_name),
-                // Preserve the artwork's scale, removing only the PNG's transparent bottom.
+            Box(
                 modifier = Modifier
                     .width(logoSize)
-                    .height(logoSize * 0.76f)
-                    .clipToBounds(),
-                contentScale = ContentScale.FillWidth,
-                alignment = Alignment.TopCenter
-            )
+                    .height(logoSize * 0.76f),
+                contentAlignment = Alignment.Center
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.classicfy_logo),
+                    contentDescription = stringResource(R.string.app_name),
+                    // Center-crop only transparent margins; keep the full piano-key artwork visible.
+                    modifier = Modifier
+                        .width(reducedLogoSize)
+                        .height(reducedLogoSize * 0.76f)
+                        .clipToBounds(),
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.Center
+                )
+            }
             Spacer(Modifier.height(logoBottomSpacing))
 
             Column(
@@ -236,6 +247,19 @@ fun LoginScreen(
                         Text(
                             text = stringResource(R.string.login_button),
                             style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                }
+                if (showDebugHomeShortcut) {
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(
+                        onClick = onDebugHomeClick,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "개발용 · 홈 바로가기",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium
                         )
                     }
                 }

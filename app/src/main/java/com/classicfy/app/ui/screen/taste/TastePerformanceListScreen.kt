@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
@@ -53,6 +54,11 @@ import com.classicfy.app.ui.screen.search.mockWorks
 import java.text.Collator
 import java.util.Locale
 
+private fun PerformanceItem.matchesTasteQuery(term: String): Boolean =
+    composer.contains(term, ignoreCase = true) ||
+        work.contains(term, ignoreCase = true) ||
+        performer.contains(term, ignoreCase = true)
+
 private enum class TasteSortCriterion { ADDED_DATE, COMPOSER, WORK_TITLE, MOST_LISTENED_WORKS }
 private enum class TasteSortDirection { ASCENDING, DESCENDING }
 private val mockListenCountByWorkId = mockWorks.associate { it.id to it.listenCount }
@@ -61,11 +67,12 @@ private val mockListenCountByWorkId = mockWorks.associate { it.id to it.listenCo
 @Composable
 internal fun TastePerformanceListScreen(
     performances: List<PerformanceItem>,
+    examplePerformances: List<PerformanceItem>,
     addedAtById: Map<String, Long>,
-    onBackClick: () -> Unit,
     onPerformanceClick: (String) -> Unit,
     onRemoveFavorite: (String) -> Unit,
     onRestoreFavorite: (String) -> Unit,
+    onAddFavorite: (String) -> Unit,
     onSearchTabClick: () -> Unit,
     onTasteTabClick: () -> Unit,
     onMyTabClick: () -> Unit,
@@ -78,10 +85,14 @@ internal fun TastePerformanceListScreen(
     var showSortSheet by rememberSaveable { mutableStateOf(false) }
     val filteredPerformances = remember(query, performances) {
         val term = query.trim()
-        if (term.isEmpty()) performances else performances.filter { performance ->
-            performance.composer.contains(term, ignoreCase = true) ||
-                performance.work.contains(term, ignoreCase = true) ||
-                performance.performer.contains(term, ignoreCase = true)
+        if (term.isEmpty()) performances else performances.filter { it.matchesTasteQuery(term) }
+    }
+    val filteredExamples = remember(query, examplePerformances, performances) {
+        val term = query.trim()
+        val realFavoriteIds = performances.mapTo(mutableSetOf()) { it.id }
+        examplePerformances.filter { example ->
+            example.id !in realFavoriteIds &&
+                (term.isEmpty() || example.matchesTasteQuery(term))
         }
     }
     val sortedPerformances = remember(filteredPerformances, addedAtById, sortCriterion, sortDirection) {
@@ -134,24 +145,11 @@ internal fun TastePerformanceListScreen(
             .background(MaterialTheme.colorScheme.background)
             .imePadding()
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, end = 24.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onBackClick, modifier = Modifier.padding(start = 12.dp)) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_arrow_back),
-                    contentDescription = stringResource(R.string.taste_list_back),
-                    tint = MaterialTheme.colorScheme.onBackground
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            TasteSearchField(
-                query = query,
-                onQueryChange = { query = it },
-                modifier = Modifier.weight(1f)
-            )
-        }
+        TasteSearchField(
+            query = query,
+            onQueryChange = { query = it },
+            modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp)
+        )
         Spacer(Modifier.height(28.dp))
         Row(
             modifier = Modifier
@@ -196,7 +194,10 @@ internal fun TastePerformanceListScreen(
             if (filteredPerformances.isEmpty()) {
                 item {
                     Text(
-                        text = stringResource(R.string.taste_empty),
+                        text = stringResource(
+                            if (performances.isEmpty()) R.string.taste_empty
+                            else R.string.taste_no_results
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
@@ -209,10 +210,29 @@ internal fun TastePerformanceListScreen(
                     TastePerformanceRow(
                         performance = performance,
                         onClick = { onPerformanceClick(performance.id) },
-                        onRemoveClick = {
+                        onFavoriteClick = {
                             onRemoveFavorite(performance.id)
                             pendingRemovedId = performance.id
                         }
+                    )
+                }
+            }
+            if (filteredExamples.isNotEmpty()) {
+                item {
+                    Spacer(Modifier.height(20.dp))
+                    Text(
+                        text = stringResource(R.string.taste_debug_examples_title),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(8.dp))
+                }
+                items(filteredExamples, key = { "example_${it.id}" }) { performance ->
+                    TastePerformanceRow(
+                        performance = performance,
+                        isExample = true,
+                        onClick = { onPerformanceClick(performance.id) },
+                        onFavoriteClick = { onAddFavorite(performance.id) }
                     )
                 }
             }
@@ -345,7 +365,8 @@ private fun TasteSearchField(
         onValueChange = onQueryChange,
         modifier = modifier
             .height(48.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp)),
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))
+            .testTag("taste_search"),
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         textStyle = MaterialTheme.typography.bodyMedium.copy(
@@ -369,7 +390,7 @@ private fun TasteSearchField(
                 Box(modifier = Modifier.weight(1f)) {
                     if (query.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.preference_search_placeholder),
+                            text = stringResource(R.string.taste_search_placeholder),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -387,7 +408,8 @@ private fun TasteSearchField(
 private fun TastePerformanceRow(
     performance: PerformanceItem,
     onClick: () -> Unit,
-    onRemoveClick: () -> Unit
+    onFavoriteClick: () -> Unit,
+    isExample: Boolean = false
 ) {
     Row(
         modifier = Modifier
@@ -414,10 +436,15 @@ private fun TastePerformanceRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        IconButton(onClick = onRemoveClick) {
+        IconButton(onClick = onFavoriteClick) {
             Icon(
-                painter = painterResource(R.drawable.ic_favorite_filled),
-                contentDescription = stringResource(R.string.performance_remove_favorite),
+                painter = painterResource(
+                    if (isExample) R.drawable.ic_taste else R.drawable.ic_favorite_filled
+                ),
+                contentDescription = stringResource(
+                    if (isExample) R.string.performance_add_favorite
+                    else R.string.performance_remove_favorite
+                ),
                 tint = MaterialTheme.colorScheme.primary
             )
         }
