@@ -1,13 +1,13 @@
 package com.classicfy.app.ui.screen.coldstart
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -24,14 +24,12 @@ import com.classicfy.app.ui.theme.ClassicFyPrimaryButton
 @Composable
 internal fun ColdStartCompleteScreen(onContinue: () -> Unit, modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        // Keep a readable gap on compact screens, then spread the content on taller screens.
-        val titleButtonGap = maxOf(32.dp, maxHeight * 0.11f)
-        val groupLift = minOf(40.dp, maxHeight * 0.1f)
+        val titleButtonGap = minOf(70.dp, maxOf(32.dp, maxHeight * 0.083f))
         Column(
-            modifier = Modifier.fillMaxSize().offset(y = -groupLift).padding(horizontal = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Spacer(Modifier.weight(0.58f))
             Text(
                 text = "취향을 반영한 연주를\n추천해드릴게요!",
                 modifier = Modifier.fillMaxWidth(),
@@ -47,7 +45,6 @@ internal fun ColdStartCompleteScreen(onContinue: () -> Unit, modifier: Modifier 
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().height(58.dp)
             ) { Text("추천 보러 가기", style = MaterialTheme.typography.labelLarge) }
-            Spacer(Modifier.weight(0.42f))
         }
     }
 }

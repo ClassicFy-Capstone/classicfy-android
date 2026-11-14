@@ -7,10 +7,25 @@ import androidx.compose.runtime.setValue
 import com.classicfy.app.ui.screen.performance.mockPerformanceById
 import com.classicfy.app.ui.screen.search.mockWorks
 
-/** UI taste groups. These are independent of MusicEra, which drives demo radio filtering. */
-internal enum class TasteEraGroup { BAROQUE_CLASSICAL, ROMANTIC, IMPRESSIONIST }
+/** Taste groups are distinct from a work's historical MusicEra. Legacy values remain readable
+ * by the saved-state Saver; only [activeEntries] may be selected for new records. */
+internal enum class TasteEraGroup {
+    BAROQUE, CLASSICAL, ROMANTIC_IMPRESSIONIST,
+    BAROQUE_CLASSICAL, ROMANTIC, IMPRESSIONIST;
 
-internal enum class InitialEraChoice { BAROQUE_CLASSICAL, ROMANTIC, IMPRESSIONIST, UNSURE }
+    companion object {
+        val activeEntries = listOf(BAROQUE, CLASSICAL, ROMANTIC_IMPRESSIONIST)
+    }
+}
+
+internal enum class InitialEraChoice {
+    BAROQUE, CLASSICAL, ROMANTIC_IMPRESSIONIST, UNSURE,
+    BAROQUE_CLASSICAL, ROMANTIC, IMPRESSIONIST;
+
+    companion object {
+        val visibleChoices = listOf(BAROQUE, CLASSICAL, ROMANTIC_IMPRESSIONIST, UNSURE)
+    }
+}
 
 internal data class AbPreferenceRecord(
     val eraGroup: TasteEraGroup,
@@ -82,11 +97,23 @@ internal class TasteSessionState(
             tasteEraGroupForPerformance(it) == eraGroup
         }
 
+    /** The selected side of each A/B comparison and favorites are one deduplicated input set.
+     * Historical group labels never classify a performance: its work metadata does. */
+    fun analysisPerformanceIdsFor(eraGroup: TasteEraGroup): Set<String> =
+        (completedAbByEra.values.map { it.performanceId } + favoritePerformanceIds)
+            .filterTo(linkedSetOf()) { tasteEraGroupForPerformance(it) == eraGroup }
+
     fun hasTaste(eraGroup: TasteEraGroup): Boolean =
-        completedAbByEra.containsKey(eraGroup) || favoritesFor(eraGroup).isNotEmpty()
+        analysisPerformanceIdsFor(eraGroup).isNotEmpty()
+
+    fun hasCompletedAbForEra(eraGroup: TasteEraGroup): Boolean =
+        completedAbByEra.values.any {
+            tasteEraGroupForPerformance(it.performanceId) == eraGroup
+        }
 
     fun recordCompletedAb(eraGroup: TasteEraGroup, performanceId: String) {
-        require(eraGroup !in completedAbByEra) { "A/B already completed for $eraGroup" }
+        require(eraGroup in TasteEraGroup.activeEntries) { "Legacy group cannot receive a new A/B record" }
+        require(!hasCompletedAbForEra(eraGroup)) { "A/B already completed for $eraGroup" }
         require(tasteEraGroupForPerformance(performanceId) == eraGroup) {
             "Performance does not belong to $eraGroup"
         }
@@ -100,7 +127,8 @@ internal class TasteSessionState(
         performanceId: String
     ) {
         require(coldStartRecord == null) { "Cold Start already completed" }
-        require(eraGroup !in completedAbByEra) { "A/B already completed for $eraGroup" }
+        require(eraGroup in TasteEraGroup.activeEntries) { "Legacy group cannot receive a new Cold Start record" }
+        require(!hasCompletedAbForEra(eraGroup)) { "A/B already completed for $eraGroup" }
         require(selectedOption == InitialEraChoice.UNSURE ||
             selectedOption.name == eraGroup.name) { "Selected option and era group differ" }
         recordCompletedAb(eraGroup, performanceId)

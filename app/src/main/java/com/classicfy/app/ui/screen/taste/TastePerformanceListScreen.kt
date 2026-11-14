@@ -42,9 +42,11 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.classicfy.app.R
 import com.classicfy.app.ui.component.FavoriteRemovalNotice
 import com.classicfy.app.ui.navigation.ClassicFyBottomBar
@@ -422,7 +424,9 @@ private fun TastePerformanceRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "${performance.composer}: ${performance.work}",
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium
+                ),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -430,7 +434,9 @@ private fun TastePerformanceRow(
             Spacer(Modifier.height(4.dp))
             Text(
                 text = performance.performer,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 15.sp, lineHeight = 21.sp
+                ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

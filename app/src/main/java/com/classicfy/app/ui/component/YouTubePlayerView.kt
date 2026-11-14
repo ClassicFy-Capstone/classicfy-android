@@ -44,12 +44,18 @@ class YouTubePlayerController {
         private set
     var rendererGone by mutableStateOf(false)
         private set
+    var currentTimeSeconds by mutableStateOf(0f)
+        private set
+    var segmentEnded by mutableStateOf(false)
+        private set
 
     internal fun attach(view: WebView) {
         webView = view
         isReady = false
         isPlaying = false
         rendererGone = false
+        currentTimeSeconds = 0f
+        segmentEnded = false
         status = "플레이어 준비 중"
     }
 
@@ -75,6 +81,17 @@ class YouTubePlayerController {
         webView?.evaluateJavascript(
             "window.classicfyPlaySegment($startSeconds, $endSeconds);", null
         )
+        segmentEnded = false
+        currentTimeSeconds = startSeconds.toFloat()
+    }
+
+    /** The IFrame API seeks to keyframes; the reported position remains authoritative. */
+    fun seekTo(seconds: Float, startSeconds: Int, endSeconds: Int) {
+        if (!isReady || !seconds.isFinite() || startSeconds < 0 || endSeconds <= startSeconds) return
+        segmentEnded = false
+        webView?.evaluateJavascript(
+            "window.classicfySeekTo($startSeconds, $endSeconds, $seconds);", null
+        )
     }
 
     fun stop() {
@@ -92,6 +109,12 @@ class YouTubePlayerController {
     }
 
     internal fun onPlayerEvent(event: String) {
+        if (event.startsWith("time:") || event.startsWith("seeked:")) {
+            event.substringAfter(':').toFloatOrNull()?.takeIf { it.isFinite() }?.let {
+                currentTimeSeconds = it
+            }
+            return
+        }
         when (event) {
             "ready" -> {
                 isReady = true
@@ -112,6 +135,7 @@ class YouTubePlayerController {
             "state:3" -> status = "버퍼링 중"
             "segment_end" -> {
                 isPlaying = false
+                segmentEnded = true
                 status = "구간 재생 종료"
             }
             "error:2" -> status = "영상 ID 또는 재생 구간이 올바르지 않습니다. (2)"
@@ -316,24 +340,36 @@ private fun playerHtml(videoId: String) = """
         }
         window.classicfyPlaySegment = function(start, end) {
           if (ready) {
+            segmentStart = start;
             segmentEnd = end;
             segmentEnded = false;
             // Loading a new range also moves a previously paused player to its new start.
             // Avoid endSeconds: it enters YouTube's ended screen before another range loads.
             player.loadVideoById({videoId: '$videoId', startSeconds: start});
+            player.playVideo();
           }
         };
         window.classicfyPause = function() { if (ready) player.pauseVideo(); };
         window.classicfyResume = function() {
           if (ready && !segmentEnded) player.playVideo();
         };
+        window.classicfySeekTo = function(start, end, seconds) {
+          if (!ready || end <= start) return;
+          segmentStart = start;
+          segmentEnd = end;
+          var target = Math.max(segmentStart, Math.min(segmentEnd, seconds));
+          segmentEnded = false;
+          player.seekTo(target, true);
+          setTimeout(function() { report('seeked:' + player.getCurrentTime()); }, 150);
+        };
         window.classicfyStop = function() { if (ready) player.stopVideo(); };
+        var segmentStart = null;
         var segmentEnd = null;
         var segmentEnded = false;
         setInterval(function() {
+          if (ready) report('time:' + player.getCurrentTime());
           if (ready && segmentEnd !== null && player.getPlayerState() === YT.PlayerState.PLAYING &&
               player.getCurrentTime() >= segmentEnd) {
-            segmentEnd = null;
             segmentEnded = true;
             player.pauseVideo();
             report('segment_end');

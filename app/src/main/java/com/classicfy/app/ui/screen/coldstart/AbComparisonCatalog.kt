@@ -1,5 +1,6 @@
 package com.classicfy.app.ui.screen.coldstart
 
+import com.classicfy.app.ui.component.YouTubeHighlightMetadata
 import com.classicfy.app.ui.screen.performance.mockPerformanceById
 import com.classicfy.app.ui.screen.performance.videoForRecommendation
 import com.classicfy.app.ui.taste.TasteEraGroup
@@ -12,9 +13,12 @@ internal data class AbComparison(
     val workTitle: String,
     val performanceAId: String,
     val performanceBId: String,
-    val videoAId: String,
-    val videoBId: String
-)
+    val videoA: YouTubeHighlightMetadata,
+    val videoB: YouTubeHighlightMetadata
+) {
+    val videoAId: String get() = videoA.videoId
+    val videoBId: String get() = videoB.videoId
+}
 
 internal enum class AbSide { A, B }
 
@@ -40,7 +44,7 @@ internal data class AbComparisonAttempt(
 
 // Only the existing ATEPP Clair de lune mappings have two distinct video IDs in the catalog.
 private val configuredPairIds = mapOf(
-    TasteEraGroup.IMPRESSIONIST to ("atepp_03104" to "atepp_03108")
+    TasteEraGroup.ROMANTIC_IMPRESSIONIST to ("atepp_03104" to "atepp_03108")
 )
 
 internal fun comparisonFor(eraGroup: TasteEraGroup?): AbComparison? {
@@ -52,10 +56,12 @@ internal fun comparisonFor(eraGroup: TasteEraGroup?): AbComparison? {
     if (a.workId != b.workId || tasteEraGroupForPerformance(aId) != group ||
         tasteEraGroupForPerformance(bId) != group
     ) return null
-    val videoA = videoForRecommendation(a)?.videoId ?: return null
-    val videoB = videoForRecommendation(b)?.videoId ?: return null
-    if (videoA == videoB || !Regex("[A-Za-z0-9_-]{11}").matches(videoA) ||
-        !Regex("[A-Za-z0-9_-]{11}").matches(videoB)
+    val videoA = videoForRecommendation(a) ?: return null
+    val videoB = videoForRecommendation(b) ?: return null
+    if (videoA.performanceId != aId || videoB.performanceId != bId ||
+        videoA.videoId == videoB.videoId ||
+        !Regex("[A-Za-z0-9_-]{11}").matches(videoA.videoId) ||
+        !Regex("[A-Za-z0-9_-]{11}").matches(videoB.videoId)
     ) return null
     return AbComparison(group, a.workId, a.composer, a.work, aId, bId, videoA, videoB)
 }

@@ -16,11 +16,11 @@ class DebugTasteExamplesTest {
             examples.map { it.id }
         )
         assertTrue(session.favoritePerformanceIds.isEmpty())
-        assertTrue(TasteEraGroup.entries.none(session::hasTaste))
+        assertTrue(TasteEraGroup.activeEntries.none(session::hasTaste))
         assertNull(session.coldStartRecord)
 
         session.addFavorite(examples.first().id)
-        assertTrue(session.hasTaste(TasteEraGroup.BAROQUE_CLASSICAL))
+        assertTrue(session.hasTaste(TasteEraGroup.BAROQUE))
         assertEquals(2, debugTasteExamples(session.favoritePerformanceIds, true).size)
         session.removeFavorite(examples.first().id)
         assertEquals(2, debugTasteExamples(

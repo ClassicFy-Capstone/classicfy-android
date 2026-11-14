@@ -26,7 +26,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.classicfy.app.ui.component.ClassicFyRadioIndicator
 import com.classicfy.app.ui.taste.InitialEraChoice
 import com.classicfy.app.ui.theme.ClassicFyPrimaryButton
@@ -50,7 +53,7 @@ internal fun EraSelectionScreen(
         )
         Spacer(Modifier.height(32.dp))
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            InitialEraChoice.entries.forEach { choice ->
+            InitialEraChoice.visibleChoices.forEach { choice ->
                 val isSelected = choice == selected
                 Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
@@ -72,8 +75,24 @@ internal fun EraSelectionScreen(
                     Text(
                         choice.label(),
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    if (choice == InitialEraChoice.UNSURE) {
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "시대 하나를 랜덤으로 골라드려요",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 10.sp,
+                                lineHeight = 14.sp
+                            ),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.End,
+                            maxLines = 2
+                        )
+                    }
                 }
             }
         }
@@ -88,8 +107,11 @@ internal fun EraSelectionScreen(
 }
 
 internal fun InitialEraChoice.label(): String = when (this) {
+    InitialEraChoice.BAROQUE -> "바로크"
+    InitialEraChoice.CLASSICAL -> "고전주의"
+    InitialEraChoice.ROMANTIC_IMPRESSIONIST -> "낭만·인상주의"
+    InitialEraChoice.UNSURE -> "잘 모르겠어요"
     InitialEraChoice.BAROQUE_CLASSICAL -> "바로크·고전주의"
     InitialEraChoice.ROMANTIC -> "낭만주의"
     InitialEraChoice.IMPRESSIONIST -> "인상주의"
-    InitialEraChoice.UNSURE -> "잘 모르겠어요"
 }

@@ -50,18 +50,18 @@ class TastePerformanceListScreenTest {
         compose.onNodeWithText("개발용 예시 · 실제 찜 아님").assertIsDisplayed()
         compose.onAllNodesWithText("내 연주 취향 분석").assertCountEquals(0)
         compose.onAllNodesWithContentDescription("취향 연주로 돌아가기").assertCountEquals(0)
-        compose.runOnIdle { assertFalse(session.hasTaste(TasteEraGroup.BAROQUE_CLASSICAL)) }
+        compose.runOnIdle { assertFalse(session.hasTaste(TasteEraGroup.BAROQUE)) }
 
         compose.onAllNodesWithContentDescription("좋아하는 연주로 표시")[0].performClick()
         compose.onNodeWithText("찜한 연주 1개").assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(setOf("bach_goldberg_0"), session.favoritePerformanceIds)
-            assertTrue(session.hasTaste(TasteEraGroup.BAROQUE_CLASSICAL))
+            assertTrue(session.hasTaste(TasteEraGroup.BAROQUE))
         }
         compose.onAllNodesWithContentDescription("좋아하는 연주 표시 해제")[0].performClick()
         compose.runOnIdle {
             assertTrue(session.favoritePerformanceIds.isEmpty())
-            assertFalse(session.hasTaste(TasteEraGroup.BAROQUE_CLASSICAL))
+            assertFalse(session.hasTaste(TasteEraGroup.BAROQUE))
             assertEquals(2, debugTasteExamples(
                 session.favoritePerformanceIds, true, session.favoriteAddedAtById.keys
             ).size)

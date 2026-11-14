@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -36,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classicfy.app.R
 import com.classicfy.app.ui.component.ClassicFyRadioIndicator
+import com.classicfy.app.ui.component.YouTubeHighlightControls
+import com.classicfy.app.ui.component.YouTubeHighlightMetadata
 import com.classicfy.app.ui.component.YouTubePlayerController
 import com.classicfy.app.ui.component.YouTubePlayerView
 import com.classicfy.app.ui.taste.InitialEraChoice
@@ -125,8 +128,13 @@ internal fun AbComparisonScreen(
                 )
                 Spacer(Modifier.height(24.dp))
                 ComparisonVideo(
-                    title = "연주 A", videoId = comparison.videoAId,
+                    title = "연주 A", video = comparison.videoA,
                     controller = aController, selected = attempt.selected == AbSide.A,
+                    tagPrefix = "ab_a_highlight",
+                    onPlayRequest = {
+                        activeSide = AbSide.A
+                        bController.pause()
+                    },
                     onPlaybackStarted = {
                         activeSide = AbSide.A
                         bController.pause()
@@ -137,8 +145,13 @@ internal fun AbComparisonScreen(
                 )
                 Spacer(Modifier.height(22.dp))
                 ComparisonVideo(
-                    title = "연주 B", videoId = comparison.videoBId,
+                    title = "연주 B", video = comparison.videoB,
                     controller = bController, selected = attempt.selected == AbSide.B,
+                    tagPrefix = "ab_b_highlight",
+                    onPlayRequest = {
+                        activeSide = AbSide.B
+                        aController.pause()
+                    },
                     onPlaybackStarted = {
                         activeSide = AbSide.B
                         aController.pause()
@@ -172,9 +185,11 @@ internal fun AbComparisonScreen(
 @Composable
 private fun ComparisonVideo(
     title: String,
-    videoId: String,
+    video: YouTubeHighlightMetadata,
     controller: YouTubePlayerController,
     selected: Boolean,
+    tagPrefix: String,
+    onPlayRequest: () -> Unit,
     onPlaybackStarted: () -> Unit,
     onSelect: () -> Unit
 ) {
@@ -196,8 +211,19 @@ private fun ComparisonVideo(
         }
         Spacer(Modifier.height(10.dp))
         YouTubePlayerView(
-            videoId = videoId, controller = controller,
+            videoId = video.videoId, controller = controller,
+            modifier = Modifier.testTag("${tagPrefix}_player"),
             onPlaybackStarted = onPlaybackStarted
+        )
+        Spacer(Modifier.height(12.dp))
+        YouTubeHighlightControls(
+            startSeconds = video.startSeconds,
+            endSeconds = video.endSeconds,
+            controller = controller,
+            enabled = true,
+            tagPrefix = tagPrefix,
+            onPlayRequest = onPlayRequest,
+            showUnavailable = true
         )
     }
 }
