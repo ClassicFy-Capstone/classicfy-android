@@ -1,0 +1,291 @@
+package com.classicfy.app.ui.screen.my
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.classicfy.app.R
+import com.classicfy.app.ui.navigation.ClassicFyBottomBar
+import com.classicfy.app.ui.navigation.ClassicFyBottomDestination
+import com.classicfy.app.ui.screen.performance.PerformanceItem
+import com.classicfy.app.ui.taste.EraTasteUiState
+import com.classicfy.app.ui.taste.TasteAxis
+import com.classicfy.app.ui.taste.TasteAxisResult
+import com.classicfy.app.ui.taste.TasteEraGroup
+import com.classicfy.app.ui.taste.TasteFeaturePosition
+import com.classicfy.app.ui.taste.indicatorColor
+import com.classicfy.app.ui.taste.opposite
+
+@Composable
+internal fun EraTasteDetailScreen(
+    nickname: String,
+    eraGroup: TasteEraGroup,
+    state: EraTasteUiState,
+    performances: List<PerformanceItem>,
+    onBackClick: () -> Unit,
+    onSearchTabClick: () -> Unit,
+    onTasteTabClick: () -> Unit,
+    onMyTabClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val result = state.result
+    var selectedAxis by rememberSaveable(eraGroup) { mutableStateOf(TasteAxis.ENERGY) }
+    var expandedPerformanceId by rememberSaveable(eraGroup) {
+        mutableStateOf(performances.firstOrNull()?.id)
+    }
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBackClick) {
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "뒤로가기",
+                    tint = MaterialTheme.colorScheme.onBackground)
+            }
+            Text("취향 상세 설명", style = MaterialTheme.typography.titleLarge.copy(fontSize = 23.sp),
+                color = MaterialTheme.colorScheme.onBackground)
+        }
+        Column(
+            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp)
+        ) {
+            Spacer(Modifier.height(10.dp))
+            if (result == null) {
+                Text("이 시대의 취향 분석은 준비 중이에요.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                val summary = buildAnnotatedString {
+                    val emphasis = SpanStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    withStyle(emphasis) { append(nickname) }
+                    append("님은 ")
+                    withStyle(emphasis) { append(eraGroup.displayName()) }
+                    append("에서\n")
+                    result.axes.forEachIndexed { index, axis ->
+                        if (index > 0) append(" ")
+                        withStyle(SpanStyle(color = axis.keyword.color,
+                            fontSize = 20.sp, fontWeight = FontWeight.Bold)) {
+                            append(axis.keyword.label)
+                        }
+                    }
+                    append("\n연주를 좋아해요")
+                }
+                Text(summary, style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 16.sp, lineHeight = 27.sp, fontWeight = FontWeight.Medium
+                ), color = MaterialTheme.colorScheme.onBackground)
+                Spacer(Modifier.height(22.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                Row(Modifier.fillMaxWidth().height(60.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    result.axes.forEachIndexed { index, axis ->
+                        val selected = selectedAxis == axis.keyword.axis
+                        Box(Modifier.weight(1f).fillMaxSize().clickable {
+                            selectedAxis = axis.keyword.axis
+                        }.testTag("taste_axis_${axis.keyword.axis.name}"),
+                            contentAlignment = Alignment.Center) {
+                            Text(axis.keyword.label,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = 18.sp, fontWeight = if (selected) FontWeight.Bold
+                                    else FontWeight.SemiBold
+                                ),
+                                color = if (selected) axis.keyword.color
+                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        if (index < result.axes.lastIndex) {
+                            Box(Modifier.width(1.dp).height(22.dp)
+                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(
+                                    alpha = 0.45f
+                                )).testTag("taste_axis_divider_$index"))
+                        }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
+                Spacer(Modifier.height(20.dp))
+                Text("연주 취향은 이렇게 결정돼요",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground)
+                Spacer(Modifier.height(8.dp))
+                val axis = result.axes.first { it.keyword.axis == selectedAxis }
+                val counts = if (axis.preferredPerformanceCount != null &&
+                    axis.oppositePerformanceCount != null) {
+                    "${axis.keyword.label} 연주 ${axis.preferredPerformanceCount}개 | " +
+                        "${axis.keyword.opposite().label} 연주 ${axis.oppositePerformanceCount}개"
+                } else "연주 개수 정보가 준비 중이에요."
+                Text(counts, style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 13.sp, lineHeight = 19.sp
+                ), color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.testTag("taste_axis_counts"))
+                axis.explanation?.takeIf { it.isNotBlank() }?.let { explanation ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(explanation, style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.height(22.dp))
+                if (performances.isEmpty()) {
+                    Text("이 시대에 연결된 분석 연주가 없어요.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                performances.forEach { performance ->
+                    PerformanceAnalysisRow(
+                        performance = performance,
+                        axis = axis,
+                        expanded = expandedPerformanceId == performance.id,
+                        onClick = {
+                            expandedPerformanceId = if (expandedPerformanceId == performance.id) null
+                            else performance.id
+                        }
+                    )
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+        ClassicFyBottomBar(
+            activeDestination = ClassicFyBottomDestination.MY,
+            onSearchClick = onSearchTabClick,
+            onTasteClick = onTasteTabClick,
+            onMyClick = onMyTabClick
+        )
+    }
+}
+
+@Composable
+private fun PerformanceAnalysisRow(
+    performance: PerformanceItem,
+    axis: TasteAxisResult,
+    expanded: Boolean,
+    onClick: () -> Unit
+) {
+    Column {
+        Row(Modifier.fillMaxWidth().height(62.dp)
+            .clickable(onClick = onClick)
+            .testTag("taste_performance_${performance.id}"),
+            verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("${performance.composer}: ${performance.work}",
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(4.dp))
+                Text(performance.performer,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 14.sp, lineHeight = 20.sp
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(if (expanded) "⌃" else "›", color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleLarge)
+        }
+        if (expanded) {
+            Column(Modifier.fillMaxWidth()
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                    RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(22.dp)) {
+                axis.features.forEach { position ->
+                    FeaturePositionDisplay(position)
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
+    }
+}
+
+@Composable
+private fun FeaturePositionDisplay(position: TasteFeaturePosition) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(position.feature.label, style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = 16.sp
+            ), color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.size(8.dp))
+            Text(position.feature.description, modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 10.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(position.feature.lowLabel, style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 10.sp
+            ), color = position.feature.lowKeyword.color)
+            val indicatorColor = position.indicatorColor(
+                MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Canvas(Modifier.weight(1f).height(24.dp).testTag("feature_${position.feature.name}")) {
+                val y = size.height / 2f
+                drawLine(Color.White.copy(alpha = 0.8f), Offset(0f, y),
+                    Offset(size.width, y), strokeWidth = 1.dp.toPx())
+                position.normalizedReferenceAverage?.let { average ->
+                    val x = size.width * average.coerceIn(0f, 1f)
+                    drawLine(Color.White.copy(alpha = 0.65f), Offset(x, 0f),
+                        Offset(x, size.height), strokeWidth = 1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(
+                            2.dp.toPx(), 2.dp.toPx()
+                        )))
+                }
+                position.normalizedPosition?.let { value ->
+                    val x = size.width * value.coerceIn(0f, 1f)
+                    drawRoundRect(indicatorColor ?: Color.White,
+                        topLeft = Offset(x - 3.dp.toPx(), y - 7.dp.toPx()),
+                        size = androidx.compose.ui.geometry.Size(6.dp.toPx(), 14.dp.toPx()),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
+                }
+            }
+            Text(position.feature.highLabel,
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
+                color = position.feature.highKeyword.color)
+        }
+    }
+}
+
+internal fun TasteEraGroup.displayName(): String = when (this) {
+    TasteEraGroup.BAROQUE -> "바로크"
+    TasteEraGroup.CLASSICAL -> "고전주의"
+    TasteEraGroup.ROMANTIC_IMPRESSIONIST -> "낭만·인상주의"
+    TasteEraGroup.BAROQUE_CLASSICAL -> "바로크·고전주의"
+    TasteEraGroup.ROMANTIC -> "낭만주의"
+    TasteEraGroup.IMPRESSIONIST -> "인상주의"
+}

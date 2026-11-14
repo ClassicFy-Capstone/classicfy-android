@@ -1,0 +1,163 @@
+package com.classicfy.app.ui.taste
+
+import androidx.compose.ui.graphics.Color
+
+/** Presentation contract for a future AI result. No calculation is performed here. */
+internal enum class TasteAnalysisSource { MOCK, REAL }
+internal enum class TasteAnalysisStatus { EMPTY, PENDING, MOCK_READY, REAL_READY }
+internal enum class TasteAxis { ENERGY, RUBATO, CONNECTION }
+
+internal enum class TasteKeyword(val axis: TasteAxis, val label: String, val color: Color) {
+    CALM(TasteAxis.ENERGY, "차분한", Color(0xFF789AF9)),
+    DYNAMIC(TasteAxis.ENERGY, "역동적인", Color(0xFFFD7474)),
+    STEADY(TasteAxis.RUBATO, "정석적인", Color(0xFFC58359)),
+    PUSH_PULL(TasteAxis.RUBATO, "밀당하는", Color(0xFFDDFF62)),
+    CLEAR(TasteAxis.CONNECTION, "또렷한", Color(0xFFFC84FC)),
+    SOFT(TasteAxis.CONNECTION, "부드러운", Color(0xFFFFB82A))
+}
+
+internal fun TasteKeyword.opposite(): TasteKeyword = when (this) {
+    TasteKeyword.CALM -> TasteKeyword.DYNAMIC
+    TasteKeyword.DYNAMIC -> TasteKeyword.CALM
+    TasteKeyword.STEADY -> TasteKeyword.PUSH_PULL
+    TasteKeyword.PUSH_PULL -> TasteKeyword.STEADY
+    TasteKeyword.CLEAR -> TasteKeyword.SOFT
+    TasteKeyword.SOFT -> TasteKeyword.CLEAR
+}
+
+internal enum class TasteFeature(
+    val label: String,
+    val description: String,
+    val lowLabel: String,
+    val highLabel: String,
+    val lowKeyword: TasteKeyword,
+    val highKeyword: TasteKeyword
+) {
+    TEMPO("템포", "곡을 연주하는 전체적인 빠르기", "느림", "빠름",
+        TasteKeyword.CALM, TasteKeyword.DYNAMIC),
+    RUBATO("루바토", "부분적으로 음의 빠르기를 늦추거나 당기는 것", "적음", "많음",
+        TasteKeyword.STEADY, TasteKeyword.PUSH_PULL),
+    DYNAMICS("다이내믹스", "소리를 세게 또는 여리게 내는 정도", "작음", "큼",
+        TasteKeyword.CALM, TasteKeyword.DYNAMIC),
+    ARTICULATION("아티큘레이션", "음을 부드럽게 잇거나 짧게 끊는 정도", "분리됨", "연결됨",
+        TasteKeyword.CLEAR, TasteKeyword.SOFT),
+    PEDALING("페달링", "페달로 소리의 울림을 키우는 정도", "적음", "많음",
+        TasteKeyword.CLEAR, TasteKeyword.SOFT)
+}
+
+internal fun TasteAxis.features(): List<TasteFeature> = when (this) {
+    TasteAxis.ENERGY -> listOf(TasteFeature.TEMPO, TasteFeature.DYNAMICS)
+    TasteAxis.RUBATO -> listOf(TasteFeature.RUBATO)
+    TasteAxis.CONNECTION -> listOf(TasteFeature.ARTICULATION, TasteFeature.PEDALING)
+}
+
+/** Null positions mean the model has not supplied measured values yet. */
+internal data class TasteFeaturePosition(
+    val feature: TasteFeature,
+    val normalizedPosition: Float?,
+    val normalizedReferenceAverage: Float?,
+    val source: TasteAnalysisSource
+)
+
+/** Only the indicator color changes; the supplied value and reference position stay intact. */
+internal fun TasteFeaturePosition.indicatorColor(neutral: Color): Color? =
+    normalizedPosition?.let { value ->
+        when {
+            value < 0.5f -> feature.lowKeyword.color
+            value > 0.5f -> feature.highKeyword.color
+            else -> neutral
+        }
+    }
+
+internal data class TasteAxisResult(
+    val keyword: TasteKeyword,
+    val features: List<TasteFeaturePosition>,
+    val preferredPerformanceCount: Int? = null,
+    val oppositePerformanceCount: Int? = null,
+    val explanation: String? = null
+)
+
+internal data class TasteAnalysisResult(
+    val eraGroup: TasteEraGroup,
+    val source: TasteAnalysisSource,
+    val comparedPerformanceIds: Set<String>,
+    val axes: List<TasteAxisResult>
+) {
+    init {
+        require(axes.map { it.keyword.axis } == TasteAxis.entries) {
+            "A result must provide the three taste axes in display order"
+        }
+    }
+}
+
+internal data class EraTasteUiState(
+    val eraGroup: TasteEraGroup,
+    val performanceIds: Set<String>,
+    val result: TasteAnalysisResult? = null
+) {
+    val status: TasteAnalysisStatus get() = when {
+        performanceIds.isEmpty() -> TasteAnalysisStatus.EMPTY
+        result == null -> TasteAnalysisStatus.PENDING
+        result.source == TasteAnalysisSource.MOCK -> TasteAnalysisStatus.MOCK_READY
+        else -> TasteAnalysisStatus.REAL_READY
+    }
+}
+
+/** Explicit debug demonstration data. These positions are illustrations, not measurements. */
+internal fun mockTasteAnalysisFor(
+    eraGroup: TasteEraGroup,
+    performanceIds: Set<String>
+): TasteAnalysisResult? {
+    if (performanceIds.isEmpty()) return null
+    require(performanceIds.all { tasteEraGroupForPerformance(it) == eraGroup }) {
+        "Mock result inputs must belong to the requested era"
+    }
+    val keywords = when (eraGroup) {
+        TasteEraGroup.CLASSICAL -> listOf(
+            TasteKeyword.DYNAMIC, TasteKeyword.PUSH_PULL, TasteKeyword.SOFT
+        )
+        TasteEraGroup.ROMANTIC_IMPRESSIONIST -> listOf(
+            TasteKeyword.CALM, TasteKeyword.STEADY, TasteKeyword.CLEAR
+        )
+        else -> return null
+    }
+    val examplePositions = mapOf(
+        TasteFeature.TEMPO to 0.63f,
+        TasteFeature.DYNAMICS to 0.23f,
+        TasteFeature.RUBATO to 0.57f,
+        TasteFeature.ARTICULATION to 0.61f,
+        TasteFeature.PEDALING to 0.74f
+    )
+    // Static Figma demonstration counts. They are not derived from the user's performance list.
+    val exampleCounts = mapOf(
+        TasteAxis.ENERGY to (2 to 1),
+        TasteAxis.RUBATO to (2 to 1),
+        TasteAxis.CONNECTION to (2 to 1)
+    )
+    return TasteAnalysisResult(
+        eraGroup = eraGroup,
+        source = TasteAnalysisSource.MOCK,
+        comparedPerformanceIds = performanceIds,
+        axes = keywords.map { keyword ->
+            TasteAxisResult(
+                keyword = keyword,
+                features = keyword.axis.features().map { feature ->
+                    TasteFeaturePosition(
+                        feature = feature,
+                        normalizedPosition = examplePositions[feature],
+                        normalizedReferenceAverage = 0.5f,
+                        source = TasteAnalysisSource.MOCK
+                    )
+                },
+                preferredPerformanceCount = exampleCounts[keyword.axis]?.first,
+                oppositePerformanceCount = exampleCounts[keyword.axis]?.second
+            )
+        }
+    )
+}
+
+internal fun TasteAxis.displayName(): String = when (this) {
+    TasteAxis.ENERGY -> "에너지"
+    TasteAxis.RUBATO -> "루바토"
+    TasteAxis.CONNECTION -> "음의 연결감"
+}

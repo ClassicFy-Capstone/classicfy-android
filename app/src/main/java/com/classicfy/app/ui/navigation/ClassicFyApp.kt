@@ -1,5 +1,7 @@
 package com.classicfy.app.ui.navigation
 
+import android.content.pm.ApplicationInfo
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -36,21 +38,28 @@ import com.classicfy.app.R
 import com.classicfy.app.ui.audio.LocalMiniPlayerHost
 import com.classicfy.app.ui.audio.MiniPlayerHost
 import com.classicfy.app.ui.audio.PlaybackController
-import com.classicfy.app.ui.audio.PerformanceDurationRepository
 import com.classicfy.app.ui.audio.PreviousButtonAction
 import com.classicfy.app.ui.audio.previousButtonAction
 import com.classicfy.app.ui.radio.MockRadioRecommendationProvider
 import com.classicfy.app.ui.radio.RadioSessionState
+import com.classicfy.app.ui.screen.coldstart.AbComparisonScreen
+import com.classicfy.app.ui.screen.coldstart.ColdStartCompleteScreen
+import com.classicfy.app.ui.screen.coldstart.EraSelectionScreen
+import com.classicfy.app.ui.screen.coldstart.comparisonFor
 import com.classicfy.app.ui.screen.login.LoginScreen
 import com.classicfy.app.ui.screen.login.MOCK_LOGIN_PASSWORD
 import com.classicfy.app.ui.screen.my.MyPageScreen
-import com.classicfy.app.ui.screen.my.PasswordChangeScreen
+import com.classicfy.app.ui.screen.my.AccountManagementScreen
+import com.classicfy.app.ui.screen.my.EraTasteDetailScreen
 import com.classicfy.app.ui.screen.performance.PerformanceSelectionScreen
-import com.classicfy.app.ui.screen.performance.PerformanceDetailScreen
-import com.classicfy.app.ui.screen.performance.initialTastePerformanceIds
+import com.classicfy.app.ui.screen.performance.firstCatalogWork
 import com.classicfy.app.ui.screen.performance.mockTastePerformances
-import com.classicfy.app.ui.screen.preference.PreferenceScreen
-import com.classicfy.app.ui.screen.preference.PreferenceResultScreen
+import com.classicfy.app.ui.taste.InitialEraChoice
+import com.classicfy.app.ui.taste.TasteEraGroup
+import com.classicfy.app.ui.taste.TasteSessionState
+import com.classicfy.app.ui.taste.EraTasteUiState
+import com.classicfy.app.ui.taste.TasteAnalysisStatus
+import com.classicfy.app.ui.taste.mockTasteAnalysisFor
 import com.classicfy.app.ui.screen.radio.RadioQueueScreen
 import com.classicfy.app.ui.screen.performance.mockPerformanceById
 import com.classicfy.app.ui.screen.performance.audioAssetPathFor
@@ -59,7 +68,7 @@ import com.classicfy.app.ui.screen.signup.SignUpScreen
 import com.classicfy.app.ui.screen.signup.SignUpCompleteScreen
 import com.classicfy.app.ui.screen.splash.SplashScreen
 import com.classicfy.app.ui.screen.taste.TastePerformanceListScreen
-import com.classicfy.app.ui.screen.taste.TasteScreen
+import com.classicfy.app.ui.screen.taste.debugTasteExamples
 import kotlinx.coroutines.delay
 
 @Composable
@@ -67,7 +76,6 @@ fun ClassicFyApp() {
     val navController = rememberNavController()
     val context = LocalContext.current
     val playbackController = remember(context) { PlaybackController(context) }
-    val durationRepository = remember(context) { PerformanceDurationRepository(context) }
     val radioSession = remember { RadioSessionState(MockRadioRecommendationProvider) }
     val playAndConfirm: (String, Boolean) -> Boolean = { id, fromTaste ->
         val attempt = runCatching { playbackController.play(id, fromTaste) }
@@ -118,9 +126,6 @@ fun ClassicFyApp() {
         }
     }
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
-    val isOnPlayingDetail = currentBackStackEntry?.destination?.route ==
-        ClassicFyDestination.PERFORMANCE_DETAIL &&
-        currentBackStackEntry?.arguments?.getString("performanceId") == playbackController.performanceId
     val manualQueueTarget: (Boolean) -> String? = { previous ->
         if (!radioSession.isActive) null else {
             val currentId = playbackController.performanceId
@@ -139,7 +144,7 @@ fun ClassicFyApp() {
     }
     val miniPlayerHost = MiniPlayerHost(
         controller = playbackController,
-        isOnPlayingDetail = isOnPlayingDetail,
+        isOnPlayingDetail = false,
         hasRadioSession = radioSession.isActive,
         canSkipPrevious = previousAction() != PreviousButtonAction.Disabled,
         canSkipNext = manualQueueTarget(false) != null,
@@ -164,9 +169,9 @@ fun ClassicFyApp() {
         },
         onOpenDetail = {
             playbackController.performanceId?.let { id ->
-                if (!isOnPlayingDetail) {
+                mockPerformanceById(id)?.let { item ->
                     navController.navigate(
-                        ClassicFyDestination.performanceDetail(id, playbackController.startedFromTaste)
+                        ClassicFyDestination.performanceSelection(item.workId, selectedPerformanceId = id)
                     ) { launchSingleTop = true }
                 }
             }
@@ -213,29 +218,22 @@ fun ClassicFyApp() {
     var savedNickname by rememberSaveable { mutableStateOf(initialNickname) }
     var savedId by rememberSaveable { mutableStateOf(initialId) }
     var currentMockPassword by remember { mutableStateOf(MOCK_LOGIN_PASSWORD) }
-    var favoritePerformanceIds by rememberSaveable {
-        mutableStateOf(initialTastePerformanceIds)
-    }
-    val initialFavoriteAddedAt = remember {
-        val now = System.currentTimeMillis()
-        initialTastePerformanceIds.mapIndexed { index, id ->
-            id to now - (initialTastePerformanceIds.size - index) * 1_000L
-        }.toMap()
-    }
-    var favoriteAddedAtById by rememberSaveable { mutableStateOf(initialFavoriteAddedAt) }
+    val tasteSession = rememberSaveable(saver = TasteSessionState.Saver) { TasteSessionState() }
+    val favoritePerformanceIds = tasteSession.favoritePerformanceIds
+    val favoriteAddedAtById = tasteSession.favoriteAddedAtById
     val tastePerformances = mockTastePerformances(favoritePerformanceIds)
-    val toggleFavorite: (String) -> Unit = { id ->
-        favoritePerformanceIds = if (id in favoritePerformanceIds) {
-            favoritePerformanceIds - id
-        } else {
-            val addedAt = maxOf(
-                System.currentTimeMillis(),
-                (favoriteAddedAtById.values.maxOrNull() ?: 0L) + 1L
-            )
-            favoriteAddedAtById = favoriteAddedAtById + (id to addedAt)
-            favoritePerformanceIds + id
-        }
+    val isDebuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    val debugExamples = debugTasteExamples(
+        favoritePerformanceIds,
+        isDebuggable,
+        favoriteAddedAtById.keys
+    )
+    val eraTasteStates = TasteEraGroup.activeEntries.associateWith { era ->
+        val ids = tasteSession.analysisPerformanceIdsFor(era)
+        EraTasteUiState(era, ids,
+            if (isDebuggable) mockTasteAnalysisFor(era, ids) else null)
     }
+    val toggleFavorite: (String) -> Unit = tasteSession::toggleFavorite
 
     CompositionLocalProvider(LocalMiniPlayerHost provides miniPlayerHost) {
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
@@ -265,9 +263,10 @@ fun ClassicFyApp() {
             composable(ClassicFyDestination.LOGIN) {
                 LoginScreen(
                     onLoginClick = {
-                        navController.navigate(ClassicFyDestination.PREFERENCE) {
-                            launchSingleTop = true
-                        }
+                        navController.navigate(
+                            if (tasteSession.isColdStartCompleted) ClassicFyDestination.WORK_SEARCH
+                            else ClassicFyDestination.COLD_START_ERA
+                        ) { launchSingleTop = true }
                     },
                     onSignUpClick = {
                         navController.navigate(ClassicFyDestination.SIGN_UP) {
@@ -275,6 +274,14 @@ fun ClassicFyApp() {
                         }
                     },
                     validPassword = currentMockPassword,
+                    showDebugHomeShortcut = isDebuggable,
+                    onDebugHomeClick = {
+                        if (isDebuggable) {
+                            navController.navigate(ClassicFyDestination.WORK_SEARCH) {
+                                launchSingleTop = true
+                            }
+                        }
+                    },
                     modifier = Modifier.padding(bottom = bottomContentPadding)
                 )
             }
@@ -300,20 +307,88 @@ fun ClassicFyApp() {
                     modifier = Modifier.padding(bottom = bottomContentPadding)
                 )
             }
-            composable(ClassicFyDestination.PREFERENCE) {
-                PreferenceScreen(
-                    onAnalyzeClick = {
-                        navController.navigate(ClassicFyDestination.PREFERENCE_RESULT) {
-                            launchSingleTop = true
-                        }
+            composable(ClassicFyDestination.COLD_START_ERA) {
+                EraSelectionScreen(
+                    onComplete = { choice ->
+                        navController.navigate(
+                            ClassicFyDestination.abComparison(
+                                AbEntrySource.INITIAL, choice,
+                                runCatching { TasteEraGroup.valueOf(choice.name) }.getOrNull()
+                            )
+                        ) { launchSingleTop = true }
                     },
                     modifier = Modifier.padding(bottom = bottomContentPadding)
                 )
             }
-            composable(ClassicFyDestination.PREFERENCE_RESULT) {
-                PreferenceResultScreen(
-                    onSearchClick = {
-                        navController.navigate(ClassicFyDestination.WORK_SEARCH) {
+            composable(
+                route = ClassicFyDestination.AB_COMPARISON,
+                arguments = listOf(
+                    navArgument("source") { type = NavType.StringType },
+                    navArgument("choice") { type = NavType.StringType },
+                    navArgument("eraGroup") { type = NavType.StringType }
+                )
+            ) { backStackEntry ->
+                val source = runCatching {
+                    AbEntrySource.valueOf(backStackEntry.arguments?.getString("source").orEmpty())
+                }.getOrNull()
+                val choice = runCatching {
+                    InitialEraChoice.valueOf(backStackEntry.arguments?.getString("choice").orEmpty())
+                }.getOrNull()
+                if (source != null && choice != null) {
+                    // UNSURE has no default work until a real pair is configured.
+                    val era = runCatching {
+                        TasteEraGroup.valueOf(backStackEntry.arguments?.getString("eraGroup").orEmpty())
+                    }.getOrNull()
+                    val validTarget = if (source == AbEntrySource.MY) {
+                        choice.name == era?.name
+                    } else {
+                        choice == InitialEraChoice.UNSURE || choice.name == era?.name
+                    }
+                    val pair = if (validTarget) comparisonFor(era) else null
+                    val alreadyCompleted = (era != null && era in tasteSession.completedAbByEra) ||
+                        (source == AbEntrySource.INITIAL && tasteSession.isColdStartCompleted) ||
+                        (source == AbEntrySource.MY && era != null && tasteSession.hasTaste(era))
+                    AbComparisonScreen(
+                        choice = choice,
+                        comparison = pair,
+                        alreadyCompleted = alreadyCompleted,
+                        onBackClick = { navController.popBackStack() },
+                        onPlaybackStarted = { playbackController.pause() },
+                        onComplete = { selectedId ->
+                            if (era != null && pair != null &&
+                                selectedId in setOf(pair.performanceAId, pair.performanceBId) &&
+                                era !in tasteSession.completedAbByEra
+                            ) {
+                                if (source == AbEntrySource.INITIAL &&
+                                    !tasteSession.isColdStartCompleted
+                                ) {
+                                    tasteSession.completeColdStart(choice, era, selectedId)
+                                    navController.navigate(ClassicFyDestination.COLD_START_COMPLETE) {
+                                        popUpTo(ClassicFyDestination.LOGIN) { inclusive = true }
+                                        launchSingleTop = true
+                                    }
+                                } else if (source == AbEntrySource.MY && !tasteSession.hasTaste(era)) {
+                                    tasteSession.recordCompletedAb(era, selectedId)
+                                    navController.popBackStack(ClassicFyDestination.MY_PAGE, false)
+                                }
+                            }
+                        },
+                        modifier = Modifier.padding(bottom = bottomContentPadding)
+                    )
+                }
+            }
+            composable(ClassicFyDestination.COLD_START_COMPLETE) {
+                ColdStartCompleteScreen(
+                    onContinue = {
+                        val era = tasteSession.coldStartRecord?.preference?.eraGroup
+                        val firstWork = firstCatalogWork(era)
+                        navController.navigate(
+                            if (firstWork != null) ClassicFyDestination.performanceSelection(
+                                firstWork.id, eraGroup = era,
+                                entrySource = PerformanceEntrySource.COLD_START
+                            ) else ClassicFyDestination.WORK_SEARCH
+                        ) {
+                            popUpTo(ClassicFyDestination.COLD_START_COMPLETE) { inclusive = true }
                             launchSingleTop = true
                         }
                     },
@@ -326,7 +401,9 @@ fun ClassicFyApp() {
                     onTasteTabClick = openTaste,
                     onMyTabClick = openMyPage,
                     onWorkClick = { workId ->
-                        navController.navigate(ClassicFyDestination.performanceSelection(workId)) {
+                        navController.navigate(ClassicFyDestination.performanceSelection(
+                            workId, entrySource = PerformanceEntrySource.SEARCH
+                        )) {
                             launchSingleTop = true
                         }
                     }
@@ -334,62 +411,86 @@ fun ClassicFyApp() {
             }
             composable(
                 route = ClassicFyDestination.PERFORMANCE_SELECTION,
-                arguments = listOf(navArgument("workId") { type = NavType.StringType })
+                arguments = listOf(
+                    navArgument("workId") { type = NavType.StringType },
+                    navArgument("selectedPerformanceId") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument("eraGroup") {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument("entrySource") {
+                        type = NavType.StringType
+                        defaultValue = PerformanceEntrySource.BACK_STACK.name
+                    },
+                    navArgument("depth") {
+                        type = NavType.IntType
+                        defaultValue = 0
+                    }
+                )
             ) { backStackEntry ->
+                val entryEra = runCatching {
+                    TasteEraGroup.valueOf(backStackEntry.arguments?.getString("eraGroup").orEmpty())
+                }.getOrNull()
+                val entrySource = runCatching {
+                    PerformanceEntrySource.valueOf(
+                        backStackEntry.arguments?.getString("entrySource").orEmpty()
+                    )
+                }.getOrDefault(PerformanceEntrySource.BACK_STACK)
+                val depth = backStackEntry.arguments?.getInt("depth") ?: 0
+                val leaveBrowsing: (String) -> Unit = { destination ->
+                    navController.navigate(destination) {
+                        popUpTo(navController.graph.id) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }
                 PerformanceSelectionScreen(
                     workId = requireNotNull(backStackEntry.arguments?.getString("workId")),
                     playbackController = playbackController,
-                    onBackClick = { navController.popBackStack() },
-                    onPerformanceClick = { performanceId ->
-                        navController.navigate(ClassicFyDestination.performanceDetail(performanceId)) {
-                            launchSingleTop = true
+                    onBackClick = {
+                        if (depth > 0 || entrySource != PerformanceEntrySource.COLD_START) {
+                            navController.popBackStack()
+                        } else {
+                            leaveBrowsing(ClassicFyDestination.WORK_SEARCH)
                         }
+                    },
+                    onWorkClick = { nextWorkId ->
+                        navController.navigate(ClassicFyDestination.performanceSelection(
+                            nextWorkId, eraGroup = entryEra,
+                            entrySource = entrySource, depth = depth + 1
+                        ))
                     },
                     onDirectPlay = { id -> playDirect(id, false) },
                     favoriteIds = favoritePerformanceIds,
                     onFavoriteToggle = toggleFavorite,
-                    onSearchTabClick = openEmptyWorkSearch,
-                    onTasteTabClick = openTaste,
-                    onMyTabClick = openMyPage
+                    onSearchTabClick = { leaveBrowsing(ClassicFyDestination.WORK_SEARCH) },
+                    onTasteTabClick = { leaveBrowsing(ClassicFyDestination.TASTE) },
+                    onMyTabClick = { leaveBrowsing(ClassicFyDestination.MY_PAGE) },
+                    initialPerformanceId = backStackEntry.arguments?.getString("selectedPerformanceId")
+                        ?.takeIf { it.isNotBlank() },
+                    browsingEra = entryEra
                 )
             }
             composable(ClassicFyDestination.TASTE) {
-                TasteScreen(
-                    performances = tastePerformances,
-                    onViewAllClick = {
-                        navController.navigate(ClassicFyDestination.TASTE_PERFORMANCE_LIST) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onPerformanceClick = { performanceId ->
-                        navController.navigate(ClassicFyDestination.performanceDetail(performanceId)) {
-                            launchSingleTop = true
-                        }
-                    },
-                    onSearchTabClick = openEmptyWorkSearch,
-                    onMyTabClick = openMyPage
-                )
-            }
-            composable(ClassicFyDestination.TASTE_PERFORMANCE_LIST) {
                 TastePerformanceListScreen(
                     performances = tastePerformances,
+                    examplePerformances = debugExamples,
                     addedAtById = favoriteAddedAtById,
-                    onBackClick = { navController.popBackStack() },
                     onPerformanceClick = { performanceId ->
-                        navController.navigate(ClassicFyDestination.performanceDetail(performanceId)) {
-                            launchSingleTop = true
+                        mockPerformanceById(performanceId)?.let { item ->
+                            navController.navigate(ClassicFyDestination.performanceSelection(
+                                item.workId, selectedPerformanceId = performanceId,
+                                entrySource = PerformanceEntrySource.FAVORITES
+                            )) { launchSingleTop = true }
                         }
                     },
-                    onRemoveFavorite = { id ->
-                        favoritePerformanceIds = favoritePerformanceIds - id
-                    },
-                    onRestoreFavorite = { id ->
-                        favoritePerformanceIds = favoritePerformanceIds + id
-                    },
+                    onRemoveFavorite = tasteSession::removeFavorite,
+                    onRestoreFavorite = tasteSession::restoreFavorite,
+                    onAddFavorite = { id -> tasteSession.addFavorite(id) },
                     onSearchTabClick = openEmptyWorkSearch,
-                    onTasteTabClick = {
-                        navController.popBackStack(ClassicFyDestination.TASTE, false)
-                    },
+                    onTasteTabClick = {},
                     onMyTabClick = openMyPage
                 )
             }
@@ -397,9 +498,27 @@ fun ClassicFyApp() {
                 MyPageScreen(
                     savedNickname = savedNickname,
                     savedId = savedId,
-                    onSave = { nickname, id ->
-                        savedNickname = nickname
-                        savedId = id
+                    eraStates = eraTasteStates,
+                    onCreateTaste = { era ->
+                        if (eraTasteStates[era]?.status == TasteAnalysisStatus.EMPTY) {
+                            navController.navigate(ClassicFyDestination.myAbComparison(era)) {
+                                launchSingleTop = true
+                            }
+                        }
+                    },
+                    onTasteDetail = { era ->
+                        if (eraTasteStates[era]?.status in listOf(
+                                TasteAnalysisStatus.MOCK_READY, TasteAnalysisStatus.REAL_READY
+                            )) {
+                            navController.navigate(ClassicFyDestination.eraTasteDetail(era)) {
+                                launchSingleTop = true
+                            }
+                        }
+                    },
+                    onProfileClick = {
+                        navController.navigate(ClassicFyDestination.ACCOUNT_MANAGEMENT) {
+                            launchSingleTop = true
+                        }
                     },
                     onLogoutClick = {
                         playbackController.release()
@@ -408,15 +527,9 @@ fun ClassicFyApp() {
                         keyboardController?.hide()
                         savedNickname = initialNickname
                         savedId = initialId
-                        favoritePerformanceIds = initialTastePerformanceIds
-                        favoriteAddedAtById = initialFavoriteAddedAt
+                        tasteSession.clearForLogout()
                         navController.navigate(ClassicFyDestination.LOGIN) {
                             popUpTo(ClassicFyDestination.LOGIN) { inclusive = true }
-                            launchSingleTop = true
-                        }
-                    },
-                    onPasswordChangeClick = {
-                        navController.navigate(ClassicFyDestination.PASSWORD_CHANGE) {
                             launchSingleTop = true
                         }
                     },
@@ -424,62 +537,38 @@ fun ClassicFyApp() {
                     onTasteTabClick = openTaste
                 )
             }
-            composable(ClassicFyDestination.PASSWORD_CHANGE) {
-                PasswordChangeScreen(
+            composable(
+                route = ClassicFyDestination.ERA_TASTE_DETAIL,
+                arguments = listOf(navArgument("eraGroup") { type = NavType.StringType })
+            ) { backStackEntry ->
+                val era = runCatching {
+                    TasteEraGroup.valueOf(backStackEntry.arguments?.getString("eraGroup").orEmpty())
+                }.getOrNull()?.takeIf { it in TasteEraGroup.activeEntries }
+                if (era != null) {
+                    val state = requireNotNull(eraTasteStates[era])
+                    EraTasteDetailScreen(
+                        nickname = savedNickname,
+                        eraGroup = era,
+                        state = state,
+                        performances = mockTastePerformances(state.performanceIds),
+                        onBackClick = { navController.popBackStack() },
+                        onSearchTabClick = openEmptyWorkSearch,
+                        onTasteTabClick = openTaste,
+                        onMyTabClick = openMyPage
+                    )
+                }
+            }
+            composable(ClassicFyDestination.ACCOUNT_MANAGEMENT) {
+                AccountManagementScreen(
+                    savedNickname = savedNickname,
+                    savedId = savedId,
                     onBackClick = { navController.popBackStack() },
-                    onSaveClick = { password ->
-                        currentMockPassword = password
+                    onSaveClick = { nickname, password ->
+                        savedNickname = nickname
+                        if (password != null) currentMockPassword = password
                         navController.popBackStack()
                     },
                     modifier = Modifier.padding(bottom = bottomContentPadding)
-                )
-            }
-            composable(
-                route = ClassicFyDestination.PERFORMANCE_DETAIL,
-                arguments = listOf(
-                    navArgument("performanceId") { type = NavType.StringType },
-                    navArgument("tasteContext") {
-                        type = NavType.BoolType
-                        defaultValue = false
-                    }
-                )
-            ) { backStackEntry ->
-                val performanceId = requireNotNull(backStackEntry.arguments?.getString("performanceId"))
-                val openedFromTaste = backStackEntry.arguments?.getBoolean("tasteContext") == true ||
-                    navController.previousBackStackEntry?.destination?.route in setOf(
-                        ClassicFyDestination.TASTE,
-                        ClassicFyDestination.TASTE_PERFORMANCE_LIST
-                    )
-                PerformanceDetailScreen(
-                    performanceId = performanceId,
-                    playbackController = playbackController,
-                    durationRepository = durationRepository,
-                    openedFromTaste = openedFromTaste,
-                    isFavorite = performanceId in favoritePerformanceIds,
-                    showUndoOnRemoval = openedFromTaste,
-                    onFavoriteToggle = { toggleFavorite(performanceId) },
-                    onRestoreFavorite = {
-                        favoritePerformanceIds = favoritePerformanceIds + performanceId
-                    },
-                    onDirectPlay = { playDirect(performanceId, openedFromTaste) },
-                    onBackClick = { navController.popBackStack() },
-                    onSearchClick = openEmptyWorkSearch,
-                    activeBottomDestination = if (openedFromTaste) {
-                        ClassicFyBottomDestination.TASTE
-                    } else {
-                        ClassicFyBottomDestination.SEARCH
-                    },
-                    onTasteClick = if (openedFromTaste) {
-                        {
-                            if (!navController.popBackStack(ClassicFyDestination.TASTE, false)) {
-                                openTaste()
-                            }
-                            Unit
-                        }
-                    } else {
-                        openTaste
-                    },
-                    onMyClick = openMyPage
                 )
             }
             composable(
@@ -506,8 +595,10 @@ fun ClassicFyApp() {
                     },
                     onStartNewRadio = { id -> startNewRadio(id, fromTaste) },
                     onOpenDetail = { id ->
-                        navController.navigate(ClassicFyDestination.performanceDetail(id, fromTaste)) {
-                            launchSingleTop = true
+                        mockPerformanceById(id)?.let { item ->
+                            navController.navigate(ClassicFyDestination.performanceSelection(
+                                item.workId, selectedPerformanceId = id
+                            )) { launchSingleTop = true }
                         }
                     },
                     activeBottomDestination = if (fromTaste) ClassicFyBottomDestination.TASTE
