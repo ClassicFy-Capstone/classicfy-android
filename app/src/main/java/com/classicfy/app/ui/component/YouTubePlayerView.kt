@@ -1,5 +1,6 @@
 package com.classicfy.app.ui.component
 
+import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.util.Log
 import android.view.View
@@ -38,6 +39,11 @@ class YouTubePlayerController {
     private var webView: WebView? = null
     private var releasedView: WeakReference<WebView>? = null
     private var releaseCleanup: (() -> Unit)? = null
+    private var videoId = ""
+    private var debugLogging = false
+    private fun debugEvent(event: String) {
+        if (debugLogging) Log.d("ClassicFyYouTube", "video=$videoId $event")
+    }
     var isReady by mutableStateOf(false)
         private set
     var isPlaying by mutableStateOf(false)
@@ -48,16 +54,26 @@ class YouTubePlayerController {
         private set
     var segmentEnded by mutableStateOf(false)
         private set
+    var autoplayBlocked by mutableStateOf(false)
+        private set
 
-    internal fun attach(view: WebView) {
+    internal fun attach(view: WebView, videoId: String) {
         webView = view
+        this.videoId = videoId
+        debugLogging = view.context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         isReady = false
         isPlaying = false
         rendererGone = false
         currentTimeSeconds = 0f
         segmentEnded = false
+        autoplayBlocked = false
         status = "플레이어 준비 중"
+        debugEvent("webview_attached")
     }
+
+    internal fun onPageFinished() = debugEvent("webview_page_finished")
+
+    fun onHighlightButtonClick() = debugEvent("highlight_button_clicked ready=$isReady playing=$isPlaying")
 
     internal fun isCurrent(view: WebView) = webView === view
 
@@ -69,15 +85,18 @@ class YouTubePlayerController {
         if (releaseCleanup === cleanup) releaseCleanup = null
     }
 
-    fun playSegment(startSeconds: Int, endSeconds: Int) {
-        if (startSeconds < 0 || endSeconds <= startSeconds) {
+    fun playSegment(startSeconds: Double, endSeconds: Double) {
+        if (!startSeconds.isFinite() || !endSeconds.isFinite() ||
+            startSeconds < 0.0 || endSeconds <= startSeconds) {
             status = "종료 지점은 시작 지점보다 커야 합니다."
             return
         }
         if (!isReady) {
             status = "플레이어가 아직 준비되지 않았습니다."
+            debugEvent("highlight_request_before_ready")
             return
         }
+        debugEvent("highlight_play_requested start=$startSeconds end=$endSeconds")
         webView?.evaluateJavascript(
             "window.classicfyPlaySegment($startSeconds, $endSeconds);", null
         )
@@ -86,9 +105,11 @@ class YouTubePlayerController {
     }
 
     /** The IFrame API seeks to keyframes; the reported position remains authoritative. */
-    fun seekTo(seconds: Float, startSeconds: Int, endSeconds: Int) {
-        if (!isReady || !seconds.isFinite() || startSeconds < 0 || endSeconds <= startSeconds) return
+    fun seekTo(seconds: Float, startSeconds: Double, endSeconds: Double) {
+        if (!isReady || !seconds.isFinite() || !startSeconds.isFinite() || !endSeconds.isFinite() ||
+            startSeconds < 0.0 || endSeconds <= startSeconds) return
         segmentEnded = false
+        debugEvent("seek_requested target=$seconds start=$startSeconds end=$endSeconds")
         webView?.evaluateJavascript(
             "window.classicfySeekTo($startSeconds, $endSeconds, $seconds);", null
         )
@@ -115,6 +136,7 @@ class YouTubePlayerController {
             }
             return
         }
+        debugEvent("iframe_$event")
         when (event) {
             "ready" -> {
                 isReady = true
@@ -122,6 +144,7 @@ class YouTubePlayerController {
             }
             "state:1" -> {
                 isPlaying = true
+                autoplayBlocked = false
                 status = "재생 중"
             }
             "state:2" -> {
@@ -138,6 +161,12 @@ class YouTubePlayerController {
                 segmentEnded = true
                 status = "구간 재생 종료"
             }
+            "autoplay_blocked" -> {
+                if (!isPlaying) {
+                    autoplayBlocked = true
+                    status = "영상 안의 재생 버튼을 누르면 하이라이트가 시작됩니다."
+                }
+            }
             "error:2" -> status = "영상 ID 또는 재생 구간이 올바르지 않습니다. (2)"
             "error:5" -> status = "이 기기에서 영상을 재생할 수 없습니다. (5)"
             "error:100" -> status = "영상을 찾을 수 없거나 비공개 상태입니다. (100)"
@@ -146,6 +175,7 @@ class YouTubePlayerController {
             })"
             "error:153" -> status = "앱 식별용 HTTP Referer가 전달되지 않았습니다. (153)"
             "error:api_timeout" -> status = "YouTube API를 불러오지 못했습니다. 네트워크를 확인하세요."
+            "error:cue_timeout" -> status = "영상을 준비하지 못했습니다. 네트워크를 확인하세요."
         }
     }
 
@@ -216,6 +246,10 @@ fun YouTubePlayerView(
                 }
             }
             webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String?) {
+                    if (controller.isCurrent(view)) controller.onPageFinished()
+                }
+
                 override fun onReceivedError(
                     view: WebView,
                     request: WebResourceRequest,
@@ -231,7 +265,7 @@ fun YouTubePlayerView(
                     detail: RenderProcessGoneDetail
                 ): Boolean = controller.onRendererGone(view, detail.didCrash())
             }
-            controller.attach(this)
+            controller.attach(this, videoId)
             // YouTube's WebView guidance uses loadDataWithBaseURL to provide an
             // HTTPS app-ID Referer. The same origin is passed to the IFrame API.
             loadDataWithBaseURL(
@@ -302,6 +336,8 @@ private fun playerHtml(videoId: String) = """
       <script>
         var player = null;
         var ready = false;
+        var initialCuePending = true;
+        var cueTimer = null;
         function report(value) { console.log('CLASSICFY_YT:' + value); }
         window.classicfySizePlayer = function() {
           if (!ready) return;
@@ -328,13 +364,25 @@ private fun playerHtml(videoId: String) = """
                 ready = true;
                 window.classicfySizePlayer();
                 event.target.cueVideoById({videoId: '$videoId', startSeconds: 0});
-                report('ready');
+                cueTimer = setTimeout(function() {
+                  if (initialCuePending) report('error:cue_timeout');
+                }, 15000);
+                report('api_ready');
               },
               onStateChange: function(event) {
                 report(event.data === YT.PlayerState.PAUSED && segmentEnded
                   ? 'segment_end' : 'state:' + event.data);
+                if (event.data === YT.PlayerState.PLAYING) {
+                  report('started_at:' + player.getCurrentTime());
+                }
+                if (initialCuePending && event.data === YT.PlayerState.CUED) {
+                  initialCuePending = false;
+                  clearTimeout(cueTimer);
+                  report('ready');
+                }
               },
-              onError: function(event) { report('error:' + event.data); }
+              onError: function(event) { report('error:' + event.data); },
+              onAutoplayBlocked: function() { report('autoplay_blocked'); }
             }
           });
         }
@@ -345,8 +393,10 @@ private fun playerHtml(videoId: String) = """
             segmentEnded = false;
             // Loading a new range also moves a previously paused player to its new start.
             // Avoid endSeconds: it enters YouTube's ended screen before another range loads.
+            report('seek_play:start=' + start + ',end=' + end);
             player.loadVideoById({videoId: '$videoId', startSeconds: start});
             player.playVideo();
+            report('play_command_sent');
           }
         };
         window.classicfyPause = function() { if (ready) player.pauseVideo(); };

@@ -47,6 +47,35 @@ private val configuredPairIds = mapOf(
     TasteEraGroup.ROMANTIC_IMPRESSIONIST to ("atepp_03104" to "atepp_03108")
 )
 
+// youtube_matches.csv, composition_id 655. Both matches and ranges are automatic,
+// with youtube_human_verified=False. Keep them scoped to Cold Start playback.
+private data class ProvisionalHighlight(
+    val sourcePerfId: String,
+    val videoId: String,
+    val startSeconds: Double,
+    val endSeconds: Double
+)
+
+private val coldStartHighlights = mapOf(
+    "atepp_03104" to ProvisionalHighlight("03104", "-w2XgZpMMwc", 14.8329, 43.4766),
+    "atepp_03108" to ProvisionalHighlight("03108", "5U-SCt8XP5c", 14.9674, 41.3867)
+)
+
+private fun withColdStartHighlight(
+    performanceId: String,
+    video: YouTubeHighlightMetadata
+): YouTubeHighlightMetadata? {
+    val source = coldStartHighlights[performanceId] ?: return null
+    if (video.performanceId != performanceId || video.ateppPerfId != source.sourcePerfId ||
+        video.videoId != source.videoId) return null
+    return video.copy(
+        startSeconds = source.startSeconds,
+        endSeconds = source.endSeconds,
+        matchStatus = "matched_auto",
+        humanVerified = false
+    )
+}
+
 internal fun comparisonFor(eraGroup: TasteEraGroup?): AbComparison? {
     val group = eraGroup ?: return null
     val (aId, bId) = configuredPairIds[group] ?: return null
@@ -56,8 +85,8 @@ internal fun comparisonFor(eraGroup: TasteEraGroup?): AbComparison? {
     if (a.workId != b.workId || tasteEraGroupForPerformance(aId) != group ||
         tasteEraGroupForPerformance(bId) != group
     ) return null
-    val videoA = videoForRecommendation(a) ?: return null
-    val videoB = videoForRecommendation(b) ?: return null
+    val videoA = videoForRecommendation(a)?.let { withColdStartHighlight(aId, it) } ?: return null
+    val videoB = videoForRecommendation(b)?.let { withColdStartHighlight(bId, it) } ?: return null
     if (videoA.performanceId != aId || videoB.performanceId != bId ||
         videoA.videoId == videoB.videoId ||
         !Regex("[A-Za-z0-9_-]{11}").matches(videoA.videoId) ||

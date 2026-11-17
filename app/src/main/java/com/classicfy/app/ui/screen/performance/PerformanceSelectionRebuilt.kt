@@ -374,8 +374,8 @@ private fun PerformancePlayback(
                 if (visibleHeight < minVisible) controller.pause() else playbackController.pause()
             })
         YouTubeHighlightControls(
-            startSeconds = recommendation.highlightStartSeconds,
-            endSeconds = recommendation.highlightEndSeconds,
+            startSeconds = recommendation.highlightStartSeconds?.toDouble(),
+            endSeconds = recommendation.highlightEndSeconds?.toDouble(),
             controller = controller,
             enabled = visibleHeight >= minVisible,
             tagPrefix = "highlight",

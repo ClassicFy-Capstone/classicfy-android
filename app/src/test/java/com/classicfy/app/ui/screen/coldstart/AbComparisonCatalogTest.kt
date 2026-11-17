@@ -1,5 +1,8 @@
 package com.classicfy.app.ui.screen.coldstart
 
+import com.classicfy.app.ui.component.formatHighlightRemaining
+import com.classicfy.app.ui.component.highlightProgress
+import com.classicfy.app.ui.component.highlightSeekSeconds
 import com.classicfy.app.ui.taste.InitialEraChoice
 import com.classicfy.app.ui.taste.TasteEraGroup
 import com.classicfy.app.ui.taste.TasteSessionState
@@ -7,7 +10,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AbComparisonCatalogTest {
-    @Test fun onlyVerifiedImpressionistPairIsAvailable() {
+    @Test fun onlyConfiguredImpressionistPairIsAvailable() {
         assertNull(comparisonFor(TasteEraGroup.BAROQUE))
         assertNull(comparisonFor(TasteEraGroup.CLASSICAL))
         assertNull(comparisonFor(null)) // UNSURE has no confirmed default work.
@@ -21,10 +24,38 @@ class AbComparisonCatalogTest {
         assertEquals(11, pair.videoBId.length)
         assertEquals(pair.performanceAId, pair.videoA.performanceId)
         assertEquals(pair.performanceBId, pair.videoB.performanceId)
-        assertNull(pair.videoA.startSeconds)
-        assertNull(pair.videoA.endSeconds)
-        assertNull(pair.videoB.startSeconds)
-        assertNull(pair.videoB.endSeconds)
+        assertEquals("03104", pair.videoA.ateppPerfId)
+        assertEquals("03108", pair.videoB.ateppPerfId)
+        assertEquals("-w2XgZpMMwc", pair.videoA.videoId)
+        assertEquals("5U-SCt8XP5c", pair.videoB.videoId)
+        assertEquals(14.8329, pair.videoA.startSeconds!!, 0.00001)
+        assertEquals(43.4766, pair.videoA.endSeconds!!, 0.00001)
+        assertEquals(14.9674, pair.videoB.startSeconds!!, 0.00001)
+        assertEquals(41.3867, pair.videoB.endSeconds!!, 0.00001)
+        assertEquals("matched_auto", pair.videoA.matchStatus)
+        assertEquals("matched_auto", pair.videoB.matchStatus)
+        assertEquals(false, pair.videoA.humanVerified)
+        assertEquals(false, pair.videoB.humanVerified)
+        assertTrue(pair.videoA.endSeconds!! > pair.videoA.startSeconds!!)
+        assertTrue(pair.videoB.endSeconds!! > pair.videoB.startSeconds!!)
+    }
+
+    @Test fun actualRangesDriveRelativeProgressAndRemainingTime() {
+        val pair = requireNotNull(comparisonFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
+        val aStart = requireNotNull(pair.videoA.startSeconds)
+        val aEnd = requireNotNull(pair.videoA.endSeconds)
+        val bStart = requireNotNull(pair.videoB.startSeconds)
+        val bEnd = requireNotNull(pair.videoB.endSeconds)
+        assertEquals(28.6437, aEnd - aStart, 0.00001)
+        assertEquals(26.4193, bEnd - bStart, 0.00001)
+        assertEquals(0f, highlightProgress(aStart, aEnd, aStart.toFloat()), 0.00001f)
+        assertEquals(.5f, highlightProgress(aStart, aEnd, ((aStart + aEnd) / 2).toFloat()), 0.00001f)
+        assertEquals(1f, highlightProgress(bStart, bEnd, bEnd.toFloat()), 0.00001f)
+        assertEquals(((aStart + aEnd) / 2).toFloat(),
+            highlightSeekSeconds(aStart, aEnd, .5f), 0.00001f)
+        assertEquals("-0:29", formatHighlightRemaining(aStart, aEnd, 0f, false))
+        assertEquals("-0:27", formatHighlightRemaining(bStart, bEnd, 0f, false))
+        assertEquals("-0:00", formatHighlightRemaining(aStart, aEnd, aEnd.toFloat(), true))
     }
 
     @Test fun bothDistinctPlaybackEventsAndOneSelectionAreRequired() {
