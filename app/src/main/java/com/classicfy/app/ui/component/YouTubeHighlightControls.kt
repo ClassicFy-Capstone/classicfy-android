@@ -26,24 +26,24 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlin.math.ceil
 
-internal fun highlightSeekSeconds(start: Int, end: Int, fraction: Float): Float =
-    start + (end - start) * fraction.coerceIn(0f, 1f)
+internal fun highlightSeekSeconds(start: Double, end: Double, fraction: Float): Float =
+    (start + (end - start) * fraction.coerceIn(0f, 1f)).toFloat()
 
-internal fun highlightProgress(start: Int, end: Int, current: Float): Float =
-    if (end <= start) 0f else ((current - start) / (end - start)).coerceIn(0f, 1f)
+internal fun highlightProgress(start: Double, end: Double, current: Float): Float =
+    if (end <= start) 0f else ((current.toDouble() - start) / (end - start)).coerceIn(0.0, 1.0).toFloat()
 
-internal fun formatHighlightRemaining(start: Int, end: Int, current: Float, segmentEnded: Boolean): String {
+internal fun formatHighlightRemaining(start: Double, end: Double, current: Float, segmentEnded: Boolean): String {
     val remaining = if (segmentEnded || end <= start) 0 else
-        ceil(end - (current.takeIf { it.isFinite() } ?: start.toFloat())
-            .coerceIn(start.toFloat(), end.toFloat())).toInt().coerceAtLeast(0)
+        ceil(end - (current.takeIf { it.isFinite() }?.toDouble() ?: start)
+            .coerceIn(start, end)).toInt().coerceAtLeast(0)
     return "-${remaining / 60}:${(remaining % 60).toString().padStart(2, '0')}"
 }
 
 /** One controller per performance keeps both the highlight state and the IFrame independent. */
 @Composable
 internal fun YouTubeHighlightControls(
-    startSeconds: Int?,
-    endSeconds: Int?,
+    startSeconds: Double?,
+    endSeconds: Double?,
     controller: YouTubePlayerController,
     enabled: Boolean,
     tagPrefix: String,
@@ -74,11 +74,11 @@ internal fun YouTubeHighlightControls(
         if (highlightRequested && validRange) {
             val start = requireNotNull(startSeconds)
             val end = requireNotNull(endSeconds)
-            if (controller.isPlaying && controller.currentTimeSeconds < start && !recoveryIssued) {
+            if (controller.isPlaying && controller.currentTimeSeconds.toDouble() < start && !recoveryIssued) {
                 recoveryIssued = true
                 controller.playSegment(start, end)
-            } else if (controller.currentTimeSeconds > start + .5f &&
-                controller.currentTimeSeconds <= end) {
+            } else if (controller.currentTimeSeconds.toDouble() > start + .5 &&
+                controller.currentTimeSeconds.toDouble() <= end) {
                 highlightRequested = false
             }
         }
@@ -93,6 +93,7 @@ internal fun YouTubeHighlightControls(
             TextButton(
                 onClick = {
                     if (!validRange) return@TextButton
+                    controller.onHighlightButtonClick()
                     val start = requireNotNull(startSeconds)
                     val end = requireNotNull(endSeconds)
                     if (controller.isPlaying) {
@@ -100,8 +101,8 @@ internal fun YouTubeHighlightControls(
                         controller.pause()
                     } else {
                         onPlayRequest()
-                        if (controller.currentTimeSeconds < start ||
-                            controller.currentTimeSeconds >= end || controller.segmentEnded) {
+                        if (controller.currentTimeSeconds.toDouble() < start ||
+                            controller.currentTimeSeconds.toDouble() >= end || controller.segmentEnded) {
                             highlightRequested = true
                             recoveryIssued = false
                             controller.playSegment(start, end)
@@ -148,5 +149,11 @@ internal fun YouTubeHighlightControls(
         }
         if (!validRange) Text("구간 정보 준비 중", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (controller.autoplayBlocked) Text(
+            "자동 재생이 제한되었습니다. 영상 안의 ▶를 누르면 하이라이트 구간으로 이동합니다.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("${tagPrefix}_autoplay_guidance")
+        )
     }
 }

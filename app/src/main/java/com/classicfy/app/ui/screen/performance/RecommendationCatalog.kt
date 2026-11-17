@@ -64,7 +64,7 @@ internal fun recommendationsFor(work: Work): RecommendationTabs {
             item, requireNotNull(MockSimilarityScores.score(item)) {
                 "A fixed demonstration similarity score is required for ${item.id}"
             }, null,
-            video?.videoId, video?.startSeconds, video?.endSeconds
+            video?.videoId, video?.startSeconds?.toInt(), video?.endSeconds?.toInt()
         )
     }.sortedWith(compareByDescending<Pair<Int, PerformanceRecommendation>> { it.second.similarityScore }.thenBy { it.first })
         .map { it.second }

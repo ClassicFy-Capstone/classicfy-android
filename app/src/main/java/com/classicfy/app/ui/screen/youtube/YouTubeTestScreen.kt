@@ -84,7 +84,7 @@ fun YouTubeTestScreen(onBackClick: () -> Unit, modifier: Modifier = Modifier) {
         }
         Row {
             Button(
-                onClick = { controller.playSegment(checkNotNull(start), checkNotNull(end)) },
+                onClick = { controller.playSegment(checkNotNull(start).toDouble(), checkNotNull(end).toDouble()) },
                 enabled = validRange
             ) { Text("구간 재생") }
             Spacer(Modifier.width(8.dp))

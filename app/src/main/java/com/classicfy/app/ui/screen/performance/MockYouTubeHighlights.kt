@@ -35,7 +35,7 @@ internal fun videoForRecommendation(performance: PerformanceItem): YouTubeHighli
     return YouTubeHighlightMetadata(
         performanceId = performance.id,
         videoId = mock.videoId,
-        startSeconds = mock.startSeconds,
-        endSeconds = mock.endSeconds
+        startSeconds = mock.startSeconds.toDouble(),
+        endSeconds = mock.endSeconds.toDouble()
     )
 }

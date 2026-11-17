@@ -43,21 +43,21 @@ class RecommendationCatalogTest {
     }
 
     @Test fun highlightSliderUsesOnlySelectedRange() {
-        assertEquals(70f, highlightSeekSeconds(70, 100, -1f))
-        assertEquals(85f, highlightSeekSeconds(70, 100, .5f))
-        assertEquals(100f, highlightSeekSeconds(70, 100, 2f))
-        assertEquals(.5f, highlightProgress(70, 100, 85f))
-        assertEquals(0f, highlightProgress(70, 100, 0f))
-        assertEquals(1f, highlightProgress(70, 100, 130f))
+        assertEquals(70f, highlightSeekSeconds(70.0, 100.0, -1f))
+        assertEquals(85f, highlightSeekSeconds(70.0, 100.0, .5f))
+        assertEquals(100f, highlightSeekSeconds(70.0, 100.0, 2f))
+        assertEquals(.5f, highlightProgress(70.0, 100.0, 85f))
+        assertEquals(0f, highlightProgress(70.0, 100.0, 0f))
+        assertEquals(1f, highlightProgress(70.0, 100.0, 130f))
     }
 
     @Test fun highlightRemainingTracksReportedPlaybackTimeAndSegmentEnd() {
-        assertEquals("-0:30", formatHighlightRemaining(70, 100, 0f, false))
-        assertEquals("-0:18", formatHighlightRemaining(70, 100, 82f, false))
-        assertEquals("-0:01", formatHighlightRemaining(70, 100, 99.5f, false))
-        assertEquals("-0:00", formatHighlightRemaining(70, 100, 100f, false))
-        assertEquals("-0:00", formatHighlightRemaining(70, 100, 99f, true))
-        assertEquals("-1:05", formatHighlightRemaining(0, 65, 0f, false))
+        assertEquals("-0:30", formatHighlightRemaining(70.0, 100.0, 0f, false))
+        assertEquals("-0:18", formatHighlightRemaining(70.0, 100.0, 82f, false))
+        assertEquals("-0:01", formatHighlightRemaining(70.0, 100.0, 99.5f, false))
+        assertEquals("-0:00", formatHighlightRemaining(70.0, 100.0, 100f, false))
+        assertEquals("-0:00", formatHighlightRemaining(70.0, 100.0, 99f, true))
+        assertEquals("-1:05", formatHighlightRemaining(0.0, 65.0, 0f, false))
     }
 
     @Test fun nextWorkFollowsDeterministicCatalogAndStopsAtEnd() {
