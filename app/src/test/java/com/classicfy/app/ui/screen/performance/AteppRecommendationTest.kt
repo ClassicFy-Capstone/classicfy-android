@@ -2,8 +2,10 @@ package com.classicfy.app.ui.screen.performance
 
 import com.classicfy.app.data.atepp.AteppCatalog
 import com.classicfy.app.ui.screen.search.mockWorks
+import com.classicfy.app.ui.screen.search.matchesSearch
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -14,56 +16,108 @@ class AteppRecommendationTest {
         .use(AteppCatalog::fromCsv)
 
     @Test
-    fun serviceCardsUseOnlyReviewedIdsAndPreciseSourceMetadata() {
+    fun fullCatalogIsIndexedWithoutDuplicateWorksOrPerformances() {
         val service = AteppServiceCatalog(source())
-        val work = requireNotNull(service.works.find { it.id == AteppServiceAllowlist.workId })
+        assertEquals(479, service.catalogWorks.size)
+        assertEquals(479, service.catalogWorks.map { it.id }.toSet().size)
+        assertEquals(4619, service.catalogPerformances.size)
+        assertEquals(4619, service.catalogPerformances.map { it.androidPerformanceId }.toSet().size)
+        assertEquals(4619, service.catalogWorks.sumOf { service.performancesFor(it.id).size })
+        assertTrue(service.catalogPerformances.all {
+            service.performanceByAndroidId(it.androidPerformanceId) != null
+        })
+        assertEquals(4120, service.catalogPerformances.count {
+            service.playbackFor(it.androidPerformanceId)?.metadata != null
+        })
+        assertEquals(443, service.catalogPerformances.count {
+            service.playbackFor(it.androidPerformanceId)?.state == AteppPlaybackState.REVIEW_REQUIRED
+        })
+        assertEquals(56, service.catalogPerformances.count {
+            service.playbackFor(it.androidPerformanceId)?.state == AteppPlaybackState.UNAVAILABLE
+        })
+        assertEquals(0, service.catalogPerformances.count {
+            service.playbackFor(it.androidPerformanceId)?.state == AteppPlaybackState.INVALID_METADATA
+        })
+    }
+
+    @Test
+    fun debussyKeepsExistingWorkIdAndReviewedRangesWithoutHumanVerification() {
+        val service = AteppServiceCatalog(source())
+        val work = requireNotNull(service.catalogWorks.find { it.id == "debussy_clair_de_lune" })
         assertEquals("Claude Debussy", work.composer)
         assertEquals("Suite bergamasque: III. Clair de lune", work.title)
         val tabs = recommendationsFor(work, service)
-        assertEquals(listOf("atepp_03104", "atepp_03108"), tabs.all.map { it.performance.id })
+        assertEquals(service.performancesFor(work.id).size, tabs.all.size)
         assertTrue(tabs.myStyle.isEmpty())
         assertTrue(tabs.differentStyle.isEmpty())
         assertTrue(tabs.all.all { it.similarityScore == null && it.category == null })
         val expected = listOf(
-            Triple("Emil Gilels", "-w2XgZpMMwc", 14.8329 to 43.4766),
-            Triple("Daniel Barenboim", "5U-SCt8XP5c", 14.9674 to 41.3867)
+            Triple("atepp_03104", "-w2XgZpMMwc", 14.8329 to 43.4766),
+            Triple("atepp_03108", "5U-SCt8XP5c", 14.9674 to 41.3867)
         )
-        tabs.all.zip(expected).forEach { (card, checked) ->
-            val item = card.performance
-            val video = requireNotNull(service.metadataFor(item.id))
-            assertEquals(checked.first, item.performer)
-            assertEquals(checked.second, card.videoId)
-            assertEquals(checked.third.first, card.highlightStartSeconds)
-            assertEquals(checked.third.second, card.highlightEndSeconds)
-            assertEquals(checked.third.first, video.startSeconds)
-            assertEquals(checked.third.second, video.endSeconds)
-            assertEquals(false, video.humanVerified)
-            assertEquals("matched_auto", video.matchStatus)
-            assertEquals(item.id, service.performanceByAndroidId(item.id)?.id)
-            assertEquals(item.ateppPerfId, video.ateppPerfId)
+        expected.forEach { (id, videoId, range) ->
+            val card = requireNotNull(tabs.all.find { it.performance.id == id })
+            val metadata = requireNotNull(service.metadataFor(id))
+            assertEquals(AteppPlaybackState.SERVICE_REVIEWED, card.playbackState)
+            assertEquals(videoId, card.videoId)
+            assertEquals(range.first, card.highlightStartSeconds)
+            assertEquals(range.second, card.highlightEndSeconds)
+            assertEquals(false, metadata.humanVerified)
+            assertEquals("matched_auto", metadata.matchStatus)
         }
-        assertNull(service.performanceByAndroidId("atepp_03117"))
+        assertNotNull(service.performanceByAndroidId("atepp_03117"))
         assertNull(mockPerformanceById("atepp_03117"))
     }
 
     @Test
-    fun emptyAndUnapprovedCatalogsHaveNoVisibleCandidates() {
+    fun reviewAndUnavailableCandidatesStayVisibleButCannotPlay() {
+        val service = AteppServiceCatalog(source())
+        assertTrue(service.catalogPerformances.any { it.compositionId == "580" })
+        assertEquals(1, service.performancesFor("atepp_composition_580").size)
+        val noPlayable = service.performancesFor("atepp_composition_1163")
+        assertTrue(noPlayable.isNotEmpty())
+        assertTrue(noPlayable.all { service.playbackFor(it.id)?.metadata == null })
         val lines = File("src/main/assets/atepp_catalog.csv").readLines()
+        val row = lines.first { it.startsWith("03104,") }
+        val review = AteppServiceCatalog(AteppCatalog.fromCsv(
+            (lines.first() + "\n" + row.replace(",matched_auto,", ",review_required,") + "\n")
+                .byteInputStream()
+        ))
+        val item = review.performancesFor("debussy_clair_de_lune").single()
+        assertEquals(AteppPlaybackState.REVIEW_REQUIRED, review.playbackFor(item.id)?.state)
+        assertNull(review.playbackFor(item.id)?.metadata)
+        val wrongVideo = AteppServiceCatalog(AteppCatalog.fromCsv(
+            (lines.first() + "\n" + row.replace("-w2XgZpMMwc", "jINSPfJ6-Yc") + "\n")
+                .byteInputStream()
+        ))
+        assertEquals(AteppPlaybackState.AUTO_CANDIDATE,
+            wrongVideo.playbackFor("atepp_03104")?.state)
         val empty = AteppServiceCatalog(AteppCatalog.fromCsv((lines.first() + "\n").byteInputStream()))
-        assertTrue(empty.performancesFor(AteppServiceAllowlist.workId).isEmpty())
-        val sourceRow = lines.first { it.startsWith("03104,") }
-        val reviewRow = sourceRow.replace(",matched_auto,", ",review_required,")
-        val reviewOnly = AteppServiceCatalog(AteppCatalog.fromCsv(
-            (lines.first() + "\n" + reviewRow + "\n").byteInputStream()
-        ))
-        assertTrue(reviewOnly.performancesFor(AteppServiceAllowlist.workId).isEmpty())
-        val wrongVideo = sourceRow.replace("-w2XgZpMMwc", "jINSPfJ6-Yc")
-        val changed = AteppServiceCatalog(AteppCatalog.fromCsv(
-            (lines.first() + "\n" + wrongVideo + "\n").byteInputStream()
-        ))
-        assertTrue(changed.performancesFor(AteppServiceAllowlist.workId).isEmpty())
+        assertTrue(empty.catalogWorks.isEmpty())
+        assertTrue(empty.performancesFor("debussy_clair_de_lune").isEmpty())
     }
 
+    @Test
+    fun compositionSearchAndDefaultOrderingAreStable() {
+        val source = source()
+        val service = AteppServiceCatalog(source)
+        val debussy = requireNotNull(service.catalogWorks.find { it.id == "debussy_clair_de_lune" })
+        assertEquals(11, service.performancesFor(debussy.id).size)
+        assertEquals(source.performancesForComposition("655").map { it.androidPerformanceId },
+            recommendationsFor(debussy, service).all.map { it.performance.id })
+        assertEquals(1, service.works.count { it.id == debussy.id })
+        assertEquals(1, service.catalogWorks.count { it.matchesSearch("Clair de lune") &&
+            it.id == debussy.id })
+        val alternateTitle = debussy.searchAliases.first()
+        assertTrue(debussy.matchesSearch(alternateTitle))
+        val newWork = requireNotNull(service.catalogWorks.find { it.id == "atepp_composition_580" })
+        assertNull(newWork.era)
+        assertEquals(1, recommendationsFor(newWork, service).all.size)
+        val many = requireNotNull(service.catalogWorks.find { it.id == "atepp_composition_1222" })
+        assertEquals(60, recommendationsFor(many, service).all.size)
+        assertEquals(source.performancesForComposition("1222").map { it.androidPerformanceId },
+            recommendationsFor(many, service).all.map { it.performance.id })
+    }
     @Test
     fun otherMockVideosAndDemoAudioRemainAvailable() {
         val mockWork = requireNotNull(mockWorks.find { it.id == "beethoven_moonlight" })

@@ -1,78 +1,94 @@
 package com.classicfy.app.ui.screen.performance
 
 import com.classicfy.app.data.atepp.AteppCatalog
-import com.classicfy.app.data.atepp.AteppIds
 import com.classicfy.app.data.atepp.AteppPerformance
 import com.classicfy.app.ui.component.YouTubeHighlightMetadata
 import com.classicfy.app.ui.screen.search.Work
 import com.classicfy.app.ui.screen.search.mockWorks
 
-/** Manual service release approval, distinct from the source CSV's humanVerified flag. */
-internal object AteppServiceAllowlist {
-    const val workId = "debussy_clair_de_lune"
-
-    private data class ReviewedHighlight(val videoId: String, val start: Double, val end: Double)
-    private data class ApprovedWork(
-        val compositionId: String,
-        val performances: Map<String, ReviewedHighlight>
-    )
-    private val approvedWorks = mapOf(
-        workId to ApprovedWork("655", linkedMapOf(
-            "03104" to ReviewedHighlight("-w2XgZpMMwc", 14.8329, 43.4766),
-            "03108" to ReviewedHighlight("5U-SCt8XP5c", 14.9674, 41.3867)
-        ))
+/** A separate record of the two ranges checked for the initial service release. */
+internal object AteppReviewedHighlights {
+    private data class Range(val videoId: String, val start: Double, val end: Double)
+    private val ranges = mapOf(
+        "03104" to Range("-w2XgZpMMwc", 14.8329, 43.4766),
+        "03108" to Range("5U-SCt8XP5c", 14.9674, 41.3867)
     )
 
-    val workIds: Set<String> get() = approvedWorks.keys
-    fun supports(androidWorkId: String): Boolean = androidWorkId in approvedWorks
-
-    fun visible(catalog: AteppCatalog, androidWorkId: String): List<AteppPerformance> {
-        val approved = approvedWorks[androidWorkId] ?: return emptyList()
-        if (AteppIds.compositionId(androidWorkId) != approved.compositionId) return emptyList()
-        return approved.performances.mapNotNull { (id, expected) ->
-            catalog.performanceBySourceId(id)?.takeIf { performance ->
-                performance.compositionId == approved.compositionId &&
-                    performance.youtube.matchStatus == "matched_auto" &&
-                    performance.youtube.videoId == expected.videoId &&
-                    performance.youtube.startSeconds == expected.start &&
-                    performance.youtube.endSeconds == expected.end &&
-                    performance.youtube.url != null
-            }
-        }
+    fun contains(performance: AteppPerformance): Boolean {
+        if (performance.compositionId != "655") return false
+        val expected = ranges[performance.perfId] ?: return false
+        return performance.youtube.videoId == expected.videoId &&
+            performance.youtube.startSeconds == expected.start &&
+            performance.youtube.endSeconds == expected.end
     }
 }
 
-/** Bridges the full private Catalog to recordings approved for initial UI release. */
+internal enum class AteppPlaybackState {
+    SERVICE_REVIEWED, AUTO_CANDIDATE, REVIEW_REQUIRED, UNAVAILABLE, INVALID_METADATA
+}
+
+internal data class AteppPlaybackOption(
+    val state: AteppPlaybackState,
+    val metadata: YouTubeHighlightMetadata?
+)
+
+/** One index for all ATEPP works, recordings, and playback eligibility. */
 internal class AteppServiceCatalog(private val source: AteppCatalog) {
-    private val visibleByWorkId = AteppServiceAllowlist.workIds.associateWith { workId ->
-        AteppServiceAllowlist.visible(source, workId)
+    private val mockById = mockWorks.associateBy(Work::id)
+    val catalogWorks: List<Work> = source.compositions.map { composition ->
+        val existing = mockById[composition.androidWorkId]
+        val aliases = composition.titleVariants.filter { it != composition.title }
+        existing?.copy(composer = composition.composer, title = composition.title,
+            listenCount = null, searchAliases = aliases)
+            ?: Work(composition.androidWorkId, composition.composer, composition.title,
+                listenCount = null, searchAliases = aliases)
     }
-    val visiblePerformances: List<AteppPerformance> = visibleByWorkId.values.flatten()
-    private val byAndroidId = visiblePerformances.associateBy { it.androidPerformanceId }
+    private val catalogWorkIds = catalogWorks.mapTo(HashSet()) { it.id }
+    private val catalogById = catalogWorks.associateBy(Work::id)
+    val works: List<Work> = mockWorks.map { catalogById[it.id] ?: it } +
+        catalogWorks.filter { it.id !in mockById }
 
-    val works: List<Work> = mockWorks.map { work ->
-        val first = visibleByWorkId[work.id]?.firstOrNull()
-        if (first != null) work.copy(composer = first.composer, title = first.track, listenCount = null)
-        else work
+    val catalogPerformances: List<AteppPerformance> = source.performances
+    private val byAndroidId = source.performances.associateBy(AteppPerformance::androidPerformanceId)
+    private val itemsByWorkId = source.compositions.associate { composition ->
+        composition.androidWorkId to source.performancesForComposition(composition.compositionId).map(::toItem)
+    }
+    private val playbackById = source.performances.associate { performance ->
+        performance.androidPerformanceId to playbackOption(performance)
     }
 
-    fun performancesFor(workId: String): List<PerformanceItem> =
-        visibleByWorkId[workId].orEmpty().map(::toItem)
-
+    fun isCatalogWork(workId: String): Boolean = workId in catalogWorkIds
+    fun performancesFor(workId: String): List<PerformanceItem> = itemsByWorkId[workId].orEmpty()
     fun performanceByAndroidId(id: String): PerformanceItem? = byAndroidId[id]?.let(::toItem)
+    fun playbackFor(id: String): AteppPlaybackOption? = playbackById[id]
+    fun metadataFor(id: String): YouTubeHighlightMetadata? = playbackFor(id)?.metadata
 
-    fun metadataFor(id: String): YouTubeHighlightMetadata? {
-        val performance = byAndroidId[id] ?: return null
+    private fun playbackOption(performance: AteppPerformance): AteppPlaybackOption {
         val youtube = performance.youtube
-        return YouTubeHighlightMetadata(
+        if (youtube.matchStatus == "review_required") {
+            return AteppPlaybackOption(AteppPlaybackState.REVIEW_REQUIRED, null)
+        }
+        if (youtube.matchStatus != "matched_auto") {
+            return AteppPlaybackOption(AteppPlaybackState.UNAVAILABLE, null)
+        }
+        val start = youtube.startSeconds
+        val end = youtube.endSeconds
+        val videoId = youtube.videoId
+        if (videoId == null || start == null || end == null ||
+            !start.isFinite() || !end.isFinite() || start < 0.0 || end <= start) {
+            return AteppPlaybackOption(AteppPlaybackState.INVALID_METADATA, null)
+        }
+        val state = if (AteppReviewedHighlights.contains(performance))
+            AteppPlaybackState.SERVICE_REVIEWED else AteppPlaybackState.AUTO_CANDIDATE
+        return AteppPlaybackOption(state, YouTubeHighlightMetadata(
             performanceId = performance.androidPerformanceId,
-            videoId = requireNotNull(youtube.videoId),
-            startSeconds = youtube.startSeconds,
-            endSeconds = youtube.endSeconds,
+            videoId = videoId,
+            startSeconds = start,
+            endSeconds = end,
             ateppPerfId = performance.perfId,
             matchStatus = youtube.matchStatus,
             humanVerified = youtube.humanVerified
-        )
+        ))
     }
 
     private fun toItem(performance: AteppPerformance) = PerformanceItem(

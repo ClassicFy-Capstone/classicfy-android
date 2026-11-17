@@ -114,7 +114,8 @@ class PerformanceSelectionRebuildTest {
         compose.onNodeWithText("내 스타일 1").assertExists()
         compose.onNodeWithText("내 스타일 2").assertDoesNotExist()
         compose.onNodeWithText("다른 스타일 1").assertDoesNotExist()
-        compose.onNodeWithText("이 연주에는 YouTube 영상이 없습니다.").assertExists()
+        compose.onNodeWithText("영상 재생 대상이 아닙니다", substring = true).assertExists()
+        compose.onNodeWithTag("youtube_player").assertDoesNotExist()
         capture("performance_one_candidate_no_video.png")
         compose.runOnIdle { playback.release() }
     }

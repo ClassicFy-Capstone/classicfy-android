@@ -149,6 +149,11 @@ internal fun YouTubeHighlightControls(
         }
         if (!validRange) Text("구간 정보 준비 중", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
+        controller.failureMessage?.let { message ->
+            Text(message, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.testTag("${tagPrefix}_error"))
+        }
         if (controller.autoplayBlocked) Text(
             "자동 재생이 제한되었습니다. 영상 안의 ▶를 누르면 하이라이트 구간으로 이동합니다.",
             style = MaterialTheme.typography.bodySmall,

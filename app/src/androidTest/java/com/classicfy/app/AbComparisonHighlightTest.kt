@@ -66,7 +66,12 @@ class AbComparisonHighlightTest {
     }
 
     private fun assertFirstButtonPlayback(side: String) {
-        compose.waitUntil(25_000) { status(side).contains("준비 완료") }
+        compose.waitUntil(25_000) {
+            status(side).contains("준비 완료") ||
+                compose.onAllNodesWithTag("ab_${side}_highlight_error").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue("IFrame must finish cueing before first playback; status=${status(side)}",
+            status(side).contains("준비 완료"))
         val initialRemaining = remaining(side)
         var sawPlaying = false
         var sawEnded = false

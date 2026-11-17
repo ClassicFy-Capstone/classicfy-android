@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -60,6 +63,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.classicfy.app.R
+import com.classicfy.app.data.atepp.AteppIds
 import com.classicfy.app.ui.audio.PlaybackController
 import com.classicfy.app.ui.component.YouTubePlayerController
 import com.classicfy.app.ui.component.YouTubePlayerView
@@ -91,7 +95,7 @@ internal fun PerformanceSelectionScreen(
     serviceCatalog: AteppServiceCatalog? = null
 ) {
     val work = works.find { it.id == workId } ?: return
-    val isServiceWork = AteppServiceAllowlist.supports(work.id)
+    val isServiceWork = AteppIds.compositionId(work.id) != null
     val tabs = remember(workId, serviceCatalog) { recommendationsFor(work, serviceCatalog) }
     val recommendations = if (isServiceWork) {
         tabs.all.mapIndexed { index, item -> "연주 ${index + 1}" to item }
@@ -132,7 +136,9 @@ internal fun PerformanceSelectionScreen(
         playbackController.pause()
         onWorkClick(it.id)
     }
-    val next = nextCatalogWork(workId, browsingEra)
+    val next = if (isServiceWork && browsingEra == null)
+        works.getOrNull(works.indexOfFirst { it.id == workId } + 1)
+    else nextCatalogWork(workId, browsingEra)
     val goBack = {
         if (allMode) {
             allMode = false
@@ -181,7 +187,9 @@ internal fun PerformanceSelectionScreen(
             )
         }
         Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+            Modifier.weight(1f).fillMaxWidth()
+                .then(if (isServiceWork && allMode) Modifier
+                    else Modifier.verticalScroll(rememberScrollState()))
                 .padding(top = 20.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -211,7 +219,11 @@ internal fun PerformanceSelectionScreen(
                     .padding(horizontal = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                recommendations.forEach { (label, recommendation) ->
+                val displayedTabs = if (isServiceWork)
+                    recommendations.filter { it.second.performance.id == selectedId }
+                        .ifEmpty { recommendations.take(1) }
+                else recommendations
+                displayedTabs.forEach { (label, recommendation) ->
                     SelectionTab(label, !allMode && selectedId == recommendation.performance.id) {
                         selectedId = recommendation.performance.id
                         expandedId = null
@@ -225,7 +237,45 @@ internal fun PerformanceSelectionScreen(
                     playbackController.pause()
                 }
             }
-            if (allMode) {
+            if (allMode && isServiceWork) {
+                if (sortedAll.isEmpty()) {
+                    Text("이 작품의 연주가 없습니다.", Modifier.padding(horizontal = 24.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    TextButton(
+                        onClick = { sort = if (sort == RecommendationSort.NEAR) RecommendationSort.FAR else RecommendationSort.NEAR },
+                        modifier = Modifier.align(Alignment.End).padding(end = 24.dp)
+                    ) {
+                        Text(if (sort == RecommendationSort.NEAR) "기본 순서" else "역순",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth().testTag("atepp_performance_list"),
+                        contentPadding = PaddingValues(horizontal = 24.dp)
+                    ) {
+                        items(sortedAll, key = { it.performance.id }) { recommendation ->
+                            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                                PerformerHeader(recommendation, favoriteIds, onFavoriteToggle,
+                                    expanded = expandedId == recommendation.performance.id,
+                                    onExpand = {
+                                        expandedId = if (expandedId == recommendation.performance.id) null
+                                            else recommendation.performance.id
+                                        playbackController.pause()
+                                    })
+                                if (expandedId == recommendation.performance.id) {
+                                    Spacer(Modifier.height(12.dp))
+                                    PerformancePlayback(recommendation, playbackController,
+                                        onDirectPlay, onVideoPlaybackStarted)
+                                }
+                                HorizontalDivider(Modifier.padding(top = 8.dp),
+                                    thickness = 1.dp,
+                                    color = MaterialTheme.colorScheme.outline.copy(alpha = .35f))
+                            }
+                        }
+                    }
+                }
+            } else if (allMode) {
                 Column(Modifier.padding(horizontal = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (sortedAll.isEmpty()) {
@@ -339,9 +389,25 @@ private fun PerformerHeader(
             Text(performance.performer, style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (recommendation.playbackState != null) {
+                Text(performance.work, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            recommendation.playbackState?.let { state ->
+                Text(when (state) {
+                    AteppPlaybackState.SERVICE_REVIEWED -> "초기 서비스 구간 확인"
+                    AteppPlaybackState.AUTO_CANDIDATE -> "YouTube 자동 매칭 · 사람 검증 전"
+                    AteppPlaybackState.REVIEW_REQUIRED -> "영상 매칭 검토 필요"
+                    AteppPlaybackState.UNAVAILABLE -> "영상 재생 불가"
+                    AteppPlaybackState.INVALID_METADATA -> "영상 구간 정보 부족"
+                }, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         val isFavorite = performance.id in favoriteIds
-        IconButton(onClick = { onFavoriteToggle(performance.id) }) {
+        IconButton(onClick = { onFavoriteToggle(performance.id) },
+            modifier = Modifier.testTag("favorite_" + performance.id)) {
             Icon(painterResource(if (isFavorite) R.drawable.ic_favorite_filled else R.drawable.ic_taste),
                 stringResource(if (isFavorite) R.string.performance_remove_favorite
                     else R.string.performance_add_favorite),
@@ -398,8 +464,12 @@ private fun PerformancePlayback(
             tagPrefix = "highlight",
             onPlayRequest = { playbackController.pause() }
         )
+        if (controller.failureMessage != null) {
+            Text("다른 연주를 선택해 주세요.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     } else {
-        Text("이 연주에는 YouTube 영상이 없습니다.",
+        Text("이 연주는 현재 영상 재생 대상이 아닙니다. 다른 연주를 선택해 주세요.",
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     if (performance.audioAssetPath != null) {

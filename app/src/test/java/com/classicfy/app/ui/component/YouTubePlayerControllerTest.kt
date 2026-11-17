@@ -20,6 +20,28 @@ class YouTubePlayerControllerTest {
         assertFalse(controller.autoplayBlocked)
         assertTrue(controller.isPlaying)
     }
+    @Test fun iframeFailureDisablesPlaybackAndRecoversOnlyAfterARealPlayerEvent() {
+        val controller = YouTubePlayerController()
+        controller.onPlayerEvent("ready")
+        controller.onPlayerEvent("state:1")
+        controller.onPlayerEvent("error:150")
+        assertFalse(controller.isReady)
+        assertFalse(controller.isPlaying)
+        assertTrue(requireNotNull(controller.failureMessage).contains("임베드"))
+        controller.onPlayerEvent("state:2")
+        assertTrue(requireNotNull(controller.failureMessage).contains("임베드"))
+        assertTrue(controller.status.contains("임베드"))
+        controller.onPlayerEvent("ready")
+        assertTrue(controller.isReady)
+        assertEquals(null, controller.failureMessage)
+        controller.onPlayerEvent("error:unknown")
+        assertFalse(controller.isReady)
+        assertTrue(requireNotNull(controller.failureMessage).contains("unknown"))
+        controller.onPlayerEvent("state:1")
+        assertTrue(controller.isReady)
+        assertTrue(controller.isPlaying)
+        assertEquals(null, controller.failureMessage)
+    }
     @Test fun startedAtUpdatesPositionBeforePlayingState() {
         val controller = YouTubePlayerController()
         controller.onPlayerEvent("time:0")

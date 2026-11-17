@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.mapSaver
 import androidx.compose.runtime.setValue
+import com.classicfy.app.ui.screen.performance.PerformanceItem
 import com.classicfy.app.ui.screen.performance.mockPerformanceById
 import com.classicfy.app.ui.screen.search.mockWorks
 
@@ -53,6 +54,9 @@ internal class TasteSessionState(
     abRecords: Map<TasteEraGroup, AbPreferenceRecord> = emptyMap(),
     coldStart: ColdStartRecord? = null
 ) {
+    var performanceResolver: (String) -> PerformanceItem? = ::mockPerformanceById
+    var eraResolver: (String) -> TasteEraGroup? = ::tasteEraGroupForPerformance
+
     var favoritePerformanceIds by mutableStateOf(favoriteIds)
         private set
     var favoriteAddedAtById by mutableStateOf(addedAtById)
@@ -67,7 +71,7 @@ internal class TasteSessionState(
 
     fun addFavorite(performanceId: String, nowMs: Long = System.currentTimeMillis()) {
         if (performanceId in favoritePerformanceIds) return
-        requireNotNull(mockPerformanceById(performanceId)) { "Unknown performance: $performanceId" }
+        requireNotNull(performanceResolver(performanceId)) { "Unknown performance: $performanceId" }
         val addedAt = maxOf(nowMs, (favoriteAddedAtById.values.maxOrNull() ?: 0L) + 1L)
         favoriteAddedAtById = favoriteAddedAtById + (performanceId to addedAt)
         favoritePerformanceIds = favoritePerformanceIds + performanceId
@@ -79,7 +83,7 @@ internal class TasteSessionState(
 
     fun restoreFavorite(performanceId: String) {
         if (performanceId in favoritePerformanceIds) return
-        requireNotNull(mockPerformanceById(performanceId)) { "Unknown performance: $performanceId" }
+        requireNotNull(performanceResolver(performanceId)) { "Unknown performance: $performanceId" }
         if (performanceId !in favoriteAddedAtById) {
             addFavorite(performanceId)
         } else {
@@ -94,27 +98,27 @@ internal class TasteSessionState(
 
     fun favoritesFor(eraGroup: TasteEraGroup): Set<String> =
         favoritePerformanceIds.filterTo(mutableSetOf()) {
-            tasteEraGroupForPerformance(it) == eraGroup
+            eraResolver(it) == eraGroup
         }
 
     /** The selected side of each A/B comparison and favorites are one deduplicated input set.
      * Historical group labels never classify a performance: its work metadata does. */
     fun analysisPerformanceIdsFor(eraGroup: TasteEraGroup): Set<String> =
         (completedAbByEra.values.map { it.performanceId } + favoritePerformanceIds)
-            .filterTo(linkedSetOf()) { tasteEraGroupForPerformance(it) == eraGroup }
+            .filterTo(linkedSetOf()) { eraResolver(it) == eraGroup }
 
     fun hasTaste(eraGroup: TasteEraGroup): Boolean =
         analysisPerformanceIdsFor(eraGroup).isNotEmpty()
 
     fun hasCompletedAbForEra(eraGroup: TasteEraGroup): Boolean =
         completedAbByEra.values.any {
-            tasteEraGroupForPerformance(it.performanceId) == eraGroup
+            eraResolver(it.performanceId) == eraGroup
         }
 
     fun recordCompletedAb(eraGroup: TasteEraGroup, performanceId: String) {
         require(eraGroup in TasteEraGroup.activeEntries) { "Legacy group cannot receive a new A/B record" }
         require(!hasCompletedAbForEra(eraGroup)) { "A/B already completed for $eraGroup" }
-        require(tasteEraGroupForPerformance(performanceId) == eraGroup) {
+        require(eraResolver(performanceId) == eraGroup) {
             "Performance does not belong to $eraGroup"
         }
         completedAbByEra = completedAbByEra +

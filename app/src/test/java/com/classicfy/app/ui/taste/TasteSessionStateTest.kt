@@ -1,5 +1,9 @@
 package com.classicfy.app.ui.taste
 
+import com.classicfy.app.data.atepp.AteppCatalog
+import com.classicfy.app.ui.screen.performance.AteppServiceCatalog
+import com.classicfy.app.ui.screen.performance.mockPerformanceById
+import java.io.File
 import com.classicfy.app.ui.screen.performance.allMockPerformances
 import com.classicfy.app.ui.screen.performance.mockPerformancesFor
 import com.classicfy.app.ui.screen.search.mockWorks
@@ -36,6 +40,31 @@ class TasteSessionStateTest {
             mockWorks.first { it.id == "debussy_clair_de_lune" }.tasteEraGroup)
     }
 
+    @Test fun fullCatalogFavoritesResolveWithoutInventingAnEra() {
+        val source = File("src/main/assets/atepp_catalog.csv").inputStream()
+            .use(AteppCatalog::fromCsv)
+        val service = AteppServiceCatalog(source)
+        val state = TasteSessionState()
+        state.performanceResolver = { id ->
+            service.performanceByAndroidId(id) ?: mockPerformanceById(id)
+        }
+        state.eraResolver = { id ->
+            state.performanceResolver(id)?.workId?.let { workId ->
+                service.works.find { it.id == workId }?.tasteEraGroup
+            }
+        }
+        val singleId = service.performancesFor("atepp_composition_580").single().id
+        state.addFavorite(singleId, nowMs = 10L)
+        state.addFavorite("atepp_03117", nowMs = 20L)
+        assertEquals(setOf(singleId, "atepp_03117"), state.favoritePerformanceIds)
+        assertTrue(TasteEraGroup.activeEntries.all { singleId !in state.favoritesFor(it) })
+        assertEquals(setOf("atepp_03117"),
+            state.favoritesFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
+        state.removeFavorite(singleId)
+        state.restoreFavorite(singleId)
+        assertTrue(singleId in state.favoritePerformanceIds)
+        assertEquals(10L, state.favoriteAddedAtById[singleId])
+    }
     @Test fun favoritesStartEmptyAndUseOneSourceForTabsAndEraProjection() {
         val state = TasteSessionState()
         assertTrue(state.favoritePerformanceIds.isEmpty())

@@ -58,7 +58,8 @@ internal fun WorkSearchScreen(
     onTasteTabClick: () -> Unit,
     onMyTabClick: () -> Unit,
     modifier: Modifier = Modifier,
-    works: List<Work> = mockWorks
+    works: List<Work> = mockWorks,
+    catalogWorks: List<Work> = emptyList()
 ) {
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(""))
@@ -74,11 +75,12 @@ internal fun WorkSearchScreen(
     }
     val searchTerm = (submittedQuery ?: query.text).trim()
     val matchingWorks = remember(searchTerm, works) { works.filter { it.matchesSearch(searchTerm) } }
-    val suggestions = remember(query.text, works) {
+    val allSuggestions = remember(works) {
+        works.flatMap(Work::searchTerms).distinctBy { it.lowercase() }
+    }
+    val suggestions = remember(query.text, allSuggestions) {
         val term = query.text.trim()
-        if (term.isEmpty()) emptyList() else works
-            .flatMap(Work::searchTerms)
-            .distinctBy { it.lowercase() }
+        if (term.isEmpty()) emptyList() else allSuggestions
             .filter { it.contains(term, ignoreCase = true) }
             .sortedBy { suggestion ->
                 when {
@@ -177,6 +179,21 @@ internal fun WorkSearchScreen(
         ) {
             if (showPreview) {
                 item(key = "search_preview") { WorkSearchPreviewSections() }
+                if (catalogWorks.isNotEmpty()) {
+                    item(key = "catalog_heading") {
+                        Text(
+                            text = "ATEPP 작품 " + catalogWorks.size + "개",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.padding(start = 24.dp, top = 28.dp, bottom = 12.dp)
+                        )
+                    }
+                    items(catalogWorks, key = { "catalog_" + it.id }) { work ->
+                        Box(Modifier.padding(horizontal = 24.dp)) {
+                            WorkSearchRow(work = work, onClick = { onWorkClick(work.id) })
+                        }
+                    }
+                }
             } else if (isTyping) {
                 if (suggestions.isEmpty()) {
                     item {

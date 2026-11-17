@@ -63,6 +63,7 @@ import com.classicfy.app.ui.taste.TasteSessionState
 import com.classicfy.app.ui.taste.EraTasteUiState
 import com.classicfy.app.ui.taste.TasteAnalysisStatus
 import com.classicfy.app.ui.taste.mockTasteAnalysisFor
+import com.classicfy.app.ui.taste.tasteEraGroupForPerformance
 import com.classicfy.app.ui.screen.radio.RadioQueueScreen
 import com.classicfy.app.ui.screen.performance.mockPerformanceById
 import com.classicfy.app.ui.screen.performance.audioAssetPathFor
@@ -232,6 +233,12 @@ fun ClassicFyApp() {
     var savedId by rememberSaveable { mutableStateOf(initialId) }
     var currentMockPassword by remember { mutableStateOf(MOCK_LOGIN_PASSWORD) }
     val tasteSession = rememberSaveable(saver = TasteSessionState.Saver) { TasteSessionState() }
+    tasteSession.performanceResolver = resolvePerformance
+    tasteSession.eraResolver = { id ->
+        resolvePerformance(id)?.workId?.let { workId ->
+            searchableWorks.find { it.id == workId }?.tasteEraGroup
+        }
+    }
     val favoritePerformanceIds = tasteSession.favoritePerformanceIds
     val favoriteAddedAtById = tasteSession.favoriteAddedAtById
     val tastePerformances = favoritePerformanceIds.mapNotNull(resolvePerformance)
@@ -244,7 +251,8 @@ fun ClassicFyApp() {
     val eraTasteStates = TasteEraGroup.activeEntries.associateWith { era ->
         val ids = tasteSession.analysisPerformanceIdsFor(era)
         EraTasteUiState(era, ids,
-            if (isDebuggable) mockTasteAnalysisFor(era, ids) else null)
+            if (isDebuggable && ids.all { tasteEraGroupForPerformance(it) == era })
+                mockTasteAnalysisFor(era, ids) else null)
     }
     val toggleFavorite: (String) -> Unit = tasteSession::toggleFavorite
 
@@ -411,6 +419,7 @@ fun ClassicFyApp() {
             composable(ClassicFyDestination.WORK_SEARCH) {
                 WorkSearchScreen(
                     works = searchableWorks,
+                    catalogWorks = serviceCatalog?.catalogWorks.orEmpty(),
                     onSearchTabClick = openEmptyWorkSearch,
                     onTasteTabClick = openTaste,
                     onMyTabClick = openMyPage,
@@ -515,6 +524,8 @@ fun ClassicFyApp() {
                     savedNickname = savedNickname,
                     savedId = savedId,
                     eraStates = eraTasteStates,
+                    favoritePerformances = tastePerformances,
+                    onFavoritesClick = openTaste,
                     onCreateTaste = { era ->
                         if (eraTasteStates[era]?.status == TasteAnalysisStatus.EMPTY) {
                             navController.navigate(ClassicFyDestination.myAbComparison(era)) {

@@ -55,6 +55,16 @@ data class AteppPerformance(
     val androidWorkId: String get() = AteppIds.androidWorkId(compositionId)
 }
 
+data class AteppComposition(
+    val compositionId: String,
+    val composer: String,
+    val title: String,
+    val titleVariants: List<String>,
+    val performanceCount: Int
+) {
+    val androidWorkId: String get() = AteppIds.androidWorkId(compositionId)
+}
+
 /** Explicitly reviewed bridge to existing UI IDs. All other works stay namespaced. */
 object AteppIds {
     private val existingWorkIds = mapOf("655" to "debussy_clair_de_lune")
@@ -71,7 +81,14 @@ object AteppIds {
 class AteppCatalog private constructor(val performances: List<AteppPerformance>) {
     private val byPerfId = performances.associateBy { it.perfId }
     private val byCompositionId = performances.groupBy { it.compositionId }
+    val compositions: List<AteppComposition> = byCompositionId.map { (id, candidates) ->
+        val first = candidates.first()
+        AteppComposition(id, first.composer, first.track,
+            candidates.map { it.track }.distinct(), candidates.size)
+    }
+    private val compositionIndex = compositions.associateBy { it.compositionId }
 
+    fun compositionById(compositionId: String): AteppComposition? = compositionIndex[compositionId]
     fun performanceBySourceId(perfId: String): AteppPerformance? = byPerfId[perfId]
 
     fun performanceByAndroidId(androidId: String): AteppPerformance? =
