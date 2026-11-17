@@ -58,7 +58,7 @@ internal fun WorkSearchScreen(
     onTasteTabClick: () -> Unit,
     onMyTabClick: () -> Unit,
     modifier: Modifier = Modifier,
-    works: List<Work> = mockWorks,
+    works: List<Work> = emptyList(),
     catalogWorks: List<Work> = emptyList()
 ) {
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
@@ -178,21 +178,8 @@ internal fun WorkSearchScreen(
                 else PaddingValues(horizontal = 24.dp, vertical = 16.dp)
         ) {
             if (showPreview) {
-                item(key = "search_preview") { WorkSearchPreviewSections() }
-                if (catalogWorks.isNotEmpty()) {
-                    item(key = "catalog_heading") {
-                        Text(
-                            text = "ATEPP 작품 " + catalogWorks.size + "개",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.padding(start = 24.dp, top = 28.dp, bottom = 12.dp)
-                        )
-                    }
-                    items(catalogWorks, key = { "catalog_" + it.id }) { work ->
-                        Box(Modifier.padding(horizontal = 24.dp)) {
-                            WorkSearchRow(work = work, onClick = { onWorkClick(work.id) })
-                        }
-                    }
+                item(key = "search_preview") {
+                    WorkSearchPreviewSections(catalogWorks, onWorkClick)
                 }
             } else if (isTyping) {
                 if (suggestions.isEmpty()) {

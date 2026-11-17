@@ -46,6 +46,17 @@ class AteppRecommendationTest {
         val work = requireNotNull(service.catalogWorks.find { it.id == "debussy_clair_de_lune" })
         assertEquals("Claude Debussy", work.composer)
         assertEquals("Suite bergamasque: III. Clair de lune", work.title)
+        assertTrue(work.matchesSearch("Suite bergamasque: III. Clair de lune"))
+        assertTrue(work.matchesSearch("Claude Debussy"))
+        assertTrue(work.matchesSearch("드뷔시"))
+        assertTrue(work.matchesSearch("달빛"))
+        listOf("atepp_03104", "atepp_03108").forEach { id ->
+            val item = requireNotNull(service.performanceByAndroidId(id))
+            assertEquals(work.composer, item.composer)
+            assertEquals(work.title, item.work)
+        }
+        assertEquals("Suite bergamasque, L. 75: III. Clair de lune",
+            source().performanceBySourceId("03108")?.track)
         val tabs = recommendationsFor(work, service)
         assertEquals(service.performancesFor(work.id).size, tabs.all.size)
         assertTrue(tabs.myStyle.isEmpty())

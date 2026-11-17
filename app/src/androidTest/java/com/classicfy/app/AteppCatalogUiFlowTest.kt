@@ -40,11 +40,27 @@ class AteppCatalogUiFlowTest {
         compose.onNode(hasSetTextAction()).performImeAction()
         compose.onNodeWithText("Claude Debussy: Suite bergamasque: III. Clair de lune").performClick()
 
-        compose.onNodeWithText("연주 1").assertExists()
+        compose.onNodeWithText("선택한 연주").assertExists()
+        compose.onAllNodesWithText("Suite bergamasque: III. Clair de lune").assertCountEquals(1)
         compose.onNodeWithText("Emil Gilels").assertExists()
+        val density = InstrumentationRegistry.getInstrumentation().targetContext
+            .resources.displayMetrics.density
+        val selectedTab = compose.onNodeWithText("선택한 연주").fetchSemanticsNode().boundsInRoot
+        val allTab = compose.onNodeWithText("전체 보기").fetchSemanticsNode().boundsInRoot
+        assertTrue(allTab.left >= selectedTab.right)
+        assertTrue(allTab.left - selectedTab.right <= 16f * density)
+        val player = compose.onNodeWithTag("youtube_player").fetchSemanticsNode().boundsInRoot
+        val highlightTitle = compose.onNodeWithText("하이라이트 구간")
+            .fetchSemanticsNode().boundsInRoot
+        val highlightBar = compose.onNodeWithTag("highlight_playback_state")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(highlightTitle.top - player.bottom > highlightBar.top - highlightTitle.bottom)
         compose.onNodeWithTag("favorite_atepp_03104").performClick()
         compose.onNodeWithText("전체 보기").performClick()
         compose.onNodeWithText("기본 순서").assertExists()
+        val sortButton = compose.onNodeWithText("기본 순서").fetchSemanticsNode().boundsInRoot
+        assertTrue(sortButton.left > allTab.right)
+        compose.onAllNodesWithText("Suite bergamasque: III. Clair de lune").assertCountEquals(1)
         compose.onNodeWithTag("atepp_performance_list")
             .performScrollToNode(hasText("Daniel Barenboim"))
         compose.onNodeWithText("Daniel Barenboim").assertExists()
@@ -52,12 +68,17 @@ class AteppCatalogUiFlowTest {
 
         compose.onNodeWithText("취향").performClick()
         compose.onNodeWithText("찜한 연주 2개").assertExists()
+        compose.onAllNodesWithText("Claude Debussy: Suite bergamasque: III. Clair de lune")
+            .assertCountEquals(2)
         compose.onNodeWithText("Emil Gilels").assertExists()
         compose.onNodeWithText("Daniel Barenboim").assertExists()
         compose.onNodeWithText("MY").performClick()
-        compose.onNodeWithText("개발용 예시 · 실제 AI 취향 분석이 아닙니다.").assertExists()
+        compose.onAllNodesWithText("취향 예시").assertCountEquals(0)
         compose.onNodeWithTag("my_taste_ROMANTIC_IMPRESSIONIST").performClick()
-        compose.onNodeWithText("개발용 예시 · 실제 AI 취향 분석이 아닙니다.").assertExists()
+        compose.onAllNodesWithText("취향 예시 · 아래 특징과 연주 개수는 설명을 위한 예시예요.")
+            .assertCountEquals(0)
+        compose.onAllNodesWithText("님이 선택한 연주로 살펴보는", substring = true)
+            .assertCountEquals(1)
         compose.onNodeWithTag("taste_performance_atepp_03104").assertExists()
         compose.onNodeWithTag("taste_performance_atepp_03108").assertExists()
         compose.onNodeWithText("취향").performClick()
@@ -74,7 +95,7 @@ class AteppCatalogUiFlowTest {
             ClassicFyTheme {
                 if (selectedWork.value == null) {
                     WorkSearchScreen(
-                        works = service.works, catalogWorks = service.catalogWorks,
+                        works = service.catalogWorks, catalogWorks = service.catalogWorks,
                         onWorkClick = { selectedWork.value = it },
                         onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
                     )
@@ -91,10 +112,14 @@ class AteppCatalogUiFlowTest {
             }
         }
         assertEquals(479, service.catalogWorks.size)
+        compose.onNodeWithText("추천 작품").assertExists()
+        compose.onNodeWithText("바로크 시대").assertExists()
+        compose.onNodeWithText("ATEPP 작품 479개").assertDoesNotExist()
+        compose.onNodeWithText("베토벤: 교향곡 5번 운명").assertDoesNotExist()
         compose.onNode(hasSetTextAction()).performTextInput(work.title)
         compose.onNode(hasSetTextAction()).performImeAction()
         compose.onNodeWithText(work.composer + ": " + work.title).performClick()
-        compose.onNodeWithText("연주 1").assertExists()
+        compose.onNodeWithText("선택한 연주").assertExists()
         compose.onNodeWithText("연주 2").assertDoesNotExist()
         compose.onNodeWithText("전체 보기").performClick()
         compose.onNodeWithTag("atepp_performance_list").performScrollToIndex(0)
@@ -139,7 +164,7 @@ class AteppCatalogUiFlowTest {
         compose.onNode(hasSetTextAction()).performTextInput(work.title)
         compose.onNode(hasSetTextAction()).performImeAction()
         compose.onNodeWithText(work.composer + ": " + work.title).performClick()
-        compose.onNodeWithText("영상 매칭 검토 필요").assertExists()
+        compose.onAllNodesWithText("현재 이 연주는 재생할 수 없습니다.").onFirst().assertExists()
         compose.onNodeWithTag("youtube_player").assertDoesNotExist()
         compose.onNodeWithTag("favorite_" + performance.id).performClick()
         compose.onNodeWithText("취향").performClick()
@@ -147,13 +172,37 @@ class AteppCatalogUiFlowTest {
         compose.onNodeWithText(performance.composer + ": " + performance.work).assertExists()
         compose.onNodeWithText(performance.performer).assertExists()
         compose.onNodeWithText("MY").performClick()
-        compose.onNodeWithTag("my_favorites").assertExists().performClick()
+        compose.onNodeWithTag("my_favorites").assertDoesNotExist()
+        compose.onNodeWithText("취향").performClick()
         compose.onNodeWithText("찜한 연주 1개").assertExists()
         compose.onNodeWithText(performance.composer + ": " + performance.work).performClick()
         compose.onNodeWithTag("favorite_" + performance.id).assertExists()
         compose.onNodeWithTag("favorite_" + performance.id).performClick()
         compose.onNodeWithText("취향").performClick()
         compose.onNodeWithText("찜한 연주 0개").assertExists()
+    }
+
+    @Test fun nonCatalogMockWorkNeverShowsExampleVideoAsARecording() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val playback = PlaybackController(context)
+        compose.setContent {
+            ClassicFyTheme {
+                PerformanceSelectionScreen(
+                    workId = "beethoven_symphony_5",
+                    works = service.works, serviceCatalog = service, serviceOnly = true,
+                    playbackController = playback,
+                    onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
+                    favoriteIds = emptySet(), onFavoriteToggle = {},
+                    onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
+                )
+            }
+        }
+        compose.onNodeWithText("이 작품의 연주가 없습니다.").assertExists()
+        compose.onNodeWithTag("youtube_player").assertDoesNotExist()
+        compose.onAllNodesWithContentDescription("좋아하는 연주로 표시").assertCountEquals(0)
+        compose.onNodeWithText("내 스타일 1").assertDoesNotExist()
+        compose.runOnIdle { playback.release() }
     }
 
     @Test fun iframeErrorIsVisibleAndDisablesHighlightPlayback() {
@@ -197,7 +246,7 @@ class AteppCatalogUiFlowTest {
                 )
             }
         }
-        compose.onNodeWithText("YouTube 자동 매칭 · 사람 검증 전").assertExists()
+        compose.onNodeWithText("YouTube 자동 매칭 · 사람 검증 전").assertDoesNotExist()
         compose.onNodeWithTag("youtube_player").assertExists()
         compose.onNodeWithTag("highlight_toggle").assertExists()
         compose.runOnIdle { playback.release() }

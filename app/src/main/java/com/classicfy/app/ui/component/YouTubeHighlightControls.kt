@@ -84,7 +84,7 @@ internal fun YouTubeHighlightControls(
         }
     }
 
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("하이라이트 구간", style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurface)
         Row(Modifier.fillMaxWidth().testTag("${tagPrefix}_playback_state")

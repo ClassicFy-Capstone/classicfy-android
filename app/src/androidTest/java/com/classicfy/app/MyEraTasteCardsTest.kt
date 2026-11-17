@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import com.classicfy.app.ui.screen.my.MyEraTasteCards
 import com.classicfy.app.ui.screen.my.MyPageScreen
 import com.classicfy.app.ui.taste.EraTasteUiState
+import com.classicfy.app.ui.taste.InitialEraChoice
 import com.classicfy.app.ui.taste.TasteEraGroup
 import com.classicfy.app.ui.taste.TasteSessionState
 import com.classicfy.app.ui.taste.mockTasteAnalysisFor
@@ -86,12 +87,19 @@ class MyEraTasteCardsTest {
             .assertCountEquals(0)
         compose.onAllNodesWithText("역동적인", useUnmergedTree = true)
             .assertCountEquals(1)
+        compose.onAllNodesWithText("취향 예시", useUnmergedTree = true)
+            .assertCountEquals(0)
         compose.runOnIdle { session.removeFavorite("beethoven_moonlight_0") }
         compose.onAllNodesWithText("연주 취향 찾기", useUnmergedTree = true)
             .assertCountEquals(3)
         compose.runOnIdle {
-            session.recordCompletedAb(TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_03104")
+            session.completeColdStart(InitialEraChoice.ROMANTIC_IMPRESSIONIST,
+                TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_03104")
         }
+        compose.onAllNodesWithText("차분한", useUnmergedTree = true)
+            .assertCountEquals(1)
+        compose.onAllNodesWithText("취향 예시", useUnmergedTree = true)
+            .assertCountEquals(0)
         compose.onNodeWithTag("my_taste_ROMANTIC_IMPRESSIONIST").performClick()
         compose.runOnIdle { assertEquals(TasteEraGroup.ROMANTIC_IMPRESSIONIST, detail) }
     }

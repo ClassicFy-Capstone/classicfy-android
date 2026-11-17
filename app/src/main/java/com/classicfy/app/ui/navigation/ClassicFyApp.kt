@@ -55,7 +55,6 @@ import com.classicfy.app.ui.screen.my.AccountManagementScreen
 import com.classicfy.app.ui.screen.my.EraTasteDetailScreen
 import com.classicfy.app.ui.screen.performance.AteppServiceCatalog
 import com.classicfy.app.ui.screen.performance.PerformanceSelectionScreen
-import com.classicfy.app.ui.screen.performance.firstCatalogWork
 import com.classicfy.app.ui.screen.search.mockWorks
 import com.classicfy.app.ui.taste.InitialEraChoice
 import com.classicfy.app.ui.taste.TasteEraGroup
@@ -72,7 +71,6 @@ import com.classicfy.app.ui.screen.signup.SignUpScreen
 import com.classicfy.app.ui.screen.signup.SignUpCompleteScreen
 import com.classicfy.app.ui.screen.splash.SplashScreen
 import com.classicfy.app.ui.screen.taste.TastePerformanceListScreen
-import com.classicfy.app.ui.screen.taste.debugTasteExamples
 import kotlinx.coroutines.delay
 
 @Composable
@@ -84,7 +82,8 @@ fun ClassicFyApp() {
             .onFailure { Log.e("ClassicFy", "ATEPP catalog asset could not be loaded", it) }
             .getOrNull()
     }
-    val searchableWorks = remember(serviceCatalog) { serviceCatalog?.works ?: mockWorks }
+    val searchableWorks = remember(serviceCatalog) { serviceCatalog?.catalogWorks.orEmpty() }
+    val selectionWorks = remember(serviceCatalog) { serviceCatalog?.works ?: mockWorks }
     val resolvePerformance = { id: String ->
         if (id.startsWith("atepp_")) serviceCatalog?.performanceByAndroidId(id)
         else mockPerformanceById(id)
@@ -236,18 +235,15 @@ fun ClassicFyApp() {
     tasteSession.performanceResolver = resolvePerformance
     tasteSession.eraResolver = { id ->
         resolvePerformance(id)?.workId?.let { workId ->
-            searchableWorks.find { it.id == workId }?.tasteEraGroup
+            selectionWorks.find { it.id == workId }?.tasteEraGroup
         }
     }
     val favoritePerformanceIds = tasteSession.favoritePerformanceIds
     val favoriteAddedAtById = tasteSession.favoriteAddedAtById
-    val tastePerformances = favoritePerformanceIds.mapNotNull(resolvePerformance)
+    val tastePerformances = favoritePerformanceIds.mapNotNull { id ->
+        serviceCatalog?.performanceByAndroidId(id)
+    }
     val isDebuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-    val debugExamples = debugTasteExamples(
-        favoritePerformanceIds,
-        isDebuggable,
-        favoriteAddedAtById.keys
-    )
     val eraTasteStates = TasteEraGroup.activeEntries.associateWith { era ->
         val ids = tasteSession.analysisPerformanceIdsFor(era)
         EraTasteUiState(era, ids,
@@ -402,7 +398,8 @@ fun ClassicFyApp() {
                 ColdStartCompleteScreen(
                     onContinue = {
                         val era = tasteSession.coldStartRecord?.preference?.eraGroup
-                        val firstWork = firstCatalogWork(era)
+                        val firstWork = serviceCatalog?.catalogWorks
+                            ?.firstOrNull { it.tasteEraGroup == era }
                         navController.navigate(
                             if (firstWork != null) ClassicFyDestination.performanceSelection(
                                 firstWork.id, eraGroup = era,
@@ -470,8 +467,9 @@ fun ClassicFyApp() {
                     }
                 }
                 PerformanceSelectionScreen(
-                    works = searchableWorks,
+                    works = selectionWorks,
                     serviceCatalog = serviceCatalog,
+                    serviceOnly = true,
                     workId = requireNotNull(backStackEntry.arguments?.getString("workId")),
                     playbackController = playbackController,
                     onBackClick = {
@@ -501,7 +499,6 @@ fun ClassicFyApp() {
             composable(ClassicFyDestination.TASTE) {
                 TastePerformanceListScreen(
                     performances = tastePerformances,
-                    examplePerformances = debugExamples,
                     addedAtById = favoriteAddedAtById,
                     onPerformanceClick = { performanceId ->
                         resolvePerformance(performanceId)?.let { item ->
@@ -513,7 +510,6 @@ fun ClassicFyApp() {
                     },
                     onRemoveFavorite = tasteSession::removeFavorite,
                     onRestoreFavorite = tasteSession::restoreFavorite,
-                    onAddFavorite = { id -> tasteSession.addFavorite(id) },
                     onSearchTabClick = openEmptyWorkSearch,
                     onTasteTabClick = {},
                     onMyTabClick = openMyPage
@@ -524,8 +520,6 @@ fun ClassicFyApp() {
                     savedNickname = savedNickname,
                     savedId = savedId,
                     eraStates = eraTasteStates,
-                    favoritePerformances = tastePerformances,
-                    onFavoritesClick = openTaste,
                     onCreateTaste = { era ->
                         if (eraTasteStates[era]?.status == TasteAnalysisStatus.EMPTY) {
                             navController.navigate(ClassicFyDestination.myAbComparison(era)) {

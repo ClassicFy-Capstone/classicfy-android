@@ -39,7 +39,8 @@ internal class AteppServiceCatalog(private val source: AteppCatalog) {
         val existing = mockById[composition.androidWorkId]
         val aliases = composition.titleVariants.filter { it != composition.title }
         existing?.copy(composer = composition.composer, title = composition.title,
-            listenCount = null, searchAliases = aliases)
+            listenCount = null,
+            searchAliases = (listOf(existing.composer, existing.title) + aliases).distinct())
             ?: Work(composition.androidWorkId, composition.composer, composition.title,
                 listenCount = null, searchAliases = aliases)
     }
@@ -94,8 +95,8 @@ internal class AteppServiceCatalog(private val source: AteppCatalog) {
     private fun toItem(performance: AteppPerformance) = PerformanceItem(
         id = performance.androidPerformanceId,
         workId = performance.androidWorkId,
-        composer = performance.composer,
-        work = performance.track,
+        composer = catalogById[performance.androidWorkId]?.composer ?: performance.composer,
+        work = catalogById[performance.androidWorkId]?.title ?: performance.track,
         performer = performance.artist,
         ateppPerfId = performance.perfId
     )

@@ -148,6 +148,12 @@ class TasteSessionStateTest {
         assertEquals(TasteEraGroup.ROMANTIC_IMPRESSIONIST, state.coldStartRecord?.preference?.eraGroup)
         assertTrue(state.hasTaste(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
         assertTrue(state.favoritePerformanceIds.isEmpty())
+        val ids = state.analysisPerformanceIdsFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST)
+        assertEquals(setOf("atepp_03104"), ids)
+        val result = requireNotNull(mockTasteAnalysisFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST, ids))
+        assertEquals(TasteAnalysisSource.MOCK, result.source)
+        assertEquals(TasteAnalysisStatus.MOCK_READY,
+            EraTasteUiState(TasteEraGroup.ROMANTIC_IMPRESSIONIST, ids, result).status)
     }
 
     @Test fun removingAndRestoringFavoriteKeepsOneEntryAndLogoutStartsEmpty() {

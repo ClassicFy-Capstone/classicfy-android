@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import com.classicfy.app.R
 import com.classicfy.app.ui.navigation.ClassicFyBottomBar
 import com.classicfy.app.ui.navigation.ClassicFyBottomDestination
-import com.classicfy.app.ui.screen.performance.PerformanceItem
 import com.classicfy.app.ui.taste.TasteEraGroup
 import com.classicfy.app.ui.taste.EraTasteUiState
 import com.classicfy.app.ui.taste.TasteAnalysisStatus
@@ -57,8 +56,6 @@ internal fun MyPageScreen(
     eraStates: Map<TasteEraGroup, EraTasteUiState>,
     onCreateTaste: (TasteEraGroup) -> Unit,
     onTasteDetail: (TasteEraGroup) -> Unit,
-    favoritePerformances: List<PerformanceItem> = emptyList(),
-    onFavoritesClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -126,39 +123,12 @@ internal fun MyPageScreen(
                 Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null,
                     modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (favoritePerformances.isNotEmpty()) {
-                Spacer(Modifier.height(20.dp))
-                Column(
-                    Modifier.padding(horizontal = 24.dp).fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .clickable(role = Role.Button, onClick = onFavoritesClick)
-                        .testTag("my_favorites")
-                        .padding(16.dp)
-                ) {
-                    Text("찜한 연주 ${favoritePerformances.size}개 · 전체 보기",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface)
-                    favoritePerformances.lastOrNull()?.let { latest ->
-                        Text("${latest.composer}: ${latest.work} · ${latest.performer}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-            }
             Spacer(Modifier.height(32.dp))
             Text("나의 연주 취향", style = MaterialTheme.typography.titleLarge.copy(
                 fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold
             ),
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.padding(horizontal = 24.dp))
-            if (eraStates.values.any { it.status == TasteAnalysisStatus.MOCK_READY }) {
-                Text("개발용 예시 · 실제 AI 취향 분석이 아닙니다.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
-            }
             Spacer(Modifier.height(10.dp))
             MyEraTasteCards(
                 eraStates = eraStates,
