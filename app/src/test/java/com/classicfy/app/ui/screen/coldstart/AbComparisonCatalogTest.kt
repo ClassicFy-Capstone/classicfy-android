@@ -1,11 +1,13 @@
 package com.classicfy.app.ui.screen.coldstart
 
+import com.classicfy.app.data.atepp.AteppCatalog
 import com.classicfy.app.ui.component.formatHighlightRemaining
 import com.classicfy.app.ui.component.highlightProgress
 import com.classicfy.app.ui.component.highlightSeekSeconds
 import com.classicfy.app.ui.taste.InitialEraChoice
 import com.classicfy.app.ui.taste.TasteEraGroup
 import com.classicfy.app.ui.taste.TasteSessionState
+import java.io.File
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -38,6 +40,23 @@ class AbComparisonCatalogTest {
         assertEquals(false, pair.videoB.humanVerified)
         assertTrue(pair.videoA.endSeconds!! > pair.videoA.startSeconds!!)
         assertTrue(pair.videoB.endSeconds!! > pair.videoB.startSeconds!!)
+    }
+
+    @Test fun coldStartRangesMatchProjectedAteppSource() {
+        val source = File("src/main/assets/atepp_catalog.csv").inputStream()
+            .use(AteppCatalog::fromCsv)
+        val pair = requireNotNull(comparisonFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
+        listOf(pair.videoA, pair.videoB).forEach { video ->
+            val performance = requireNotNull(source.performanceBySourceId(
+                requireNotNull(video.ateppPerfId)))
+            assertEquals("655", performance.compositionId)
+            assertEquals(performance.androidPerformanceId, video.performanceId)
+            assertEquals(performance.youtube.videoId, video.videoId)
+            assertEquals(performance.youtube.startSeconds, video.startSeconds)
+            assertEquals(performance.youtube.endSeconds, video.endSeconds)
+            assertEquals(performance.youtube.matchStatus, video.matchStatus)
+            assertEquals(performance.youtube.humanVerified, video.humanVerified)
+        }
     }
 
     @Test fun actualRangesDriveRelativeProgressAndRemainingTime() {
