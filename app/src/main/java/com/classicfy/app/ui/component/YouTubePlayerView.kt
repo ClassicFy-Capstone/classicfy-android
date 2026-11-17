@@ -130,7 +130,9 @@ class YouTubePlayerController {
     }
 
     internal fun onPlayerEvent(event: String) {
-        if (event.startsWith("time:") || event.startsWith("seeked:")) {
+        if (event.startsWith("time:") || event.startsWith("seeked:") ||
+            event.startsWith("started_at:")) {
+            if (event.startsWith("started_at:")) debugEvent("iframe_$event")
             event.substringAfter(':').toFloatOrNull()?.takeIf { it.isFinite() }?.let {
                 currentTimeSeconds = it
             }
@@ -370,11 +372,13 @@ private fun playerHtml(videoId: String) = """
                 report('api_ready');
               },
               onStateChange: function(event) {
-                report(event.data === YT.PlayerState.PAUSED && segmentEnded
-                  ? 'segment_end' : 'state:' + event.data);
+                // Publish the actual seek position before PLAYING. Compose recovery
+                // must not interpret a stale pre-cue time as a failed highlight seek.
                 if (event.data === YT.PlayerState.PLAYING) {
                   report('started_at:' + player.getCurrentTime());
                 }
+                report(event.data === YT.PlayerState.PAUSED && segmentEnded
+                  ? 'segment_end' : 'state:' + event.data);
                 if (initialCuePending && event.data === YT.PlayerState.CUED) {
                   initialCuePending = false;
                   clearTimeout(cueTimer);

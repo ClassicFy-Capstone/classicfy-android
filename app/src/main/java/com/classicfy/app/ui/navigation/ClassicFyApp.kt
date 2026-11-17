@@ -1,6 +1,7 @@
 package com.classicfy.app.ui.navigation
 
 import android.content.pm.ApplicationInfo
+import android.util.Log
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.classicfy.app.R
+import com.classicfy.app.data.atepp.AteppCatalogAssets
 import com.classicfy.app.ui.audio.LocalMiniPlayerHost
 import com.classicfy.app.ui.audio.MiniPlayerHost
 import com.classicfy.app.ui.audio.PlaybackController
@@ -51,9 +53,10 @@ import com.classicfy.app.ui.screen.login.MOCK_LOGIN_PASSWORD
 import com.classicfy.app.ui.screen.my.MyPageScreen
 import com.classicfy.app.ui.screen.my.AccountManagementScreen
 import com.classicfy.app.ui.screen.my.EraTasteDetailScreen
+import com.classicfy.app.ui.screen.performance.AteppServiceCatalog
 import com.classicfy.app.ui.screen.performance.PerformanceSelectionScreen
 import com.classicfy.app.ui.screen.performance.firstCatalogWork
-import com.classicfy.app.ui.screen.performance.mockTastePerformances
+import com.classicfy.app.ui.screen.search.mockWorks
 import com.classicfy.app.ui.taste.InitialEraChoice
 import com.classicfy.app.ui.taste.TasteEraGroup
 import com.classicfy.app.ui.taste.TasteSessionState
@@ -75,6 +78,16 @@ import kotlinx.coroutines.delay
 fun ClassicFyApp() {
     val navController = rememberNavController()
     val context = LocalContext.current
+    val serviceCatalog = remember(context) {
+        runCatching { AteppServiceCatalog(AteppCatalogAssets.load(context)) }
+            .onFailure { Log.e("ClassicFy", "ATEPP catalog asset could not be loaded", it) }
+            .getOrNull()
+    }
+    val searchableWorks = remember(serviceCatalog) { serviceCatalog?.works ?: mockWorks }
+    val resolvePerformance = { id: String ->
+        if (id.startsWith("atepp_")) serviceCatalog?.performanceByAndroidId(id)
+        else mockPerformanceById(id)
+    }
     val playbackController = remember(context) { PlaybackController(context) }
     val radioSession = remember { RadioSessionState(MockRadioRecommendationProvider) }
     val playAndConfirm: (String, Boolean) -> Boolean = { id, fromTaste ->
@@ -221,7 +234,7 @@ fun ClassicFyApp() {
     val tasteSession = rememberSaveable(saver = TasteSessionState.Saver) { TasteSessionState() }
     val favoritePerformanceIds = tasteSession.favoritePerformanceIds
     val favoriteAddedAtById = tasteSession.favoriteAddedAtById
-    val tastePerformances = mockTastePerformances(favoritePerformanceIds)
+    val tastePerformances = favoritePerformanceIds.mapNotNull(resolvePerformance)
     val isDebuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     val debugExamples = debugTasteExamples(
         favoritePerformanceIds,
@@ -397,6 +410,7 @@ fun ClassicFyApp() {
             }
             composable(ClassicFyDestination.WORK_SEARCH) {
                 WorkSearchScreen(
+                    works = searchableWorks,
                     onSearchTabClick = openEmptyWorkSearch,
                     onTasteTabClick = openTaste,
                     onMyTabClick = openMyPage,
@@ -447,6 +461,8 @@ fun ClassicFyApp() {
                     }
                 }
                 PerformanceSelectionScreen(
+                    works = searchableWorks,
+                    serviceCatalog = serviceCatalog,
                     workId = requireNotNull(backStackEntry.arguments?.getString("workId")),
                     playbackController = playbackController,
                     onBackClick = {
@@ -479,7 +495,7 @@ fun ClassicFyApp() {
                     examplePerformances = debugExamples,
                     addedAtById = favoriteAddedAtById,
                     onPerformanceClick = { performanceId ->
-                        mockPerformanceById(performanceId)?.let { item ->
+                        resolvePerformance(performanceId)?.let { item ->
                             navController.navigate(ClassicFyDestination.performanceSelection(
                                 item.workId, selectedPerformanceId = performanceId,
                                 entrySource = PerformanceEntrySource.FAVORITES
@@ -550,7 +566,7 @@ fun ClassicFyApp() {
                         nickname = savedNickname,
                         eraGroup = era,
                         state = state,
-                        performances = mockTastePerformances(state.performanceIds),
+                        performances = state.performanceIds.mapNotNull(resolvePerformance),
                         onBackClick = { navController.popBackStack() },
                         onSearchTabClick = openEmptyWorkSearch,
                         onTasteTabClick = openTaste,

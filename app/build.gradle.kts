@@ -20,6 +20,10 @@ android {
     }
 
     buildTypes {
+        create("deviceRegression") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".testdebug"
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -27,6 +31,10 @@ android {
                 "proguard-rules.pro"
             )
         }
+    }
+    // Keep the normal debug test target unchanged unless device regression is requested.
+    if (providers.gradleProperty("classicfy.deviceRegression").orNull == "true") {
+        testBuildType = "deviceRegression"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
@@ -52,6 +60,7 @@ dependencies {
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
+    add("deviceRegressionImplementation", libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

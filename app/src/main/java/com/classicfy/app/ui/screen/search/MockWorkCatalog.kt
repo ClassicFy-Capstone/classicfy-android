@@ -20,6 +20,15 @@ internal fun MusicEra.tasteGroup(): TasteEraGroup = when (this) {
     MusicEra.ROMANTIC, MusicEra.IMPRESSIONIST -> TasteEraGroup.ROMANTIC_IMPRESSIONIST
 }
 
+/** Preserve Korean search aliases while the supported card displays the source CSV title. */
+internal fun Work.matchesSearch(term: String): Boolean = searchTerms().any {
+    it.contains(term, ignoreCase = true)
+}
+
+internal fun Work.searchTerms(): List<String> = listOf(composer, title) +
+    if (id == "debussy_clair_de_lune") listOf("드뷔시", "달빛", "Debussy", "Clair de lune")
+    else emptyList()
+
 internal val mockWorks = listOf(
     Work("bach_goldberg", "바흐", "골드베르크 변주곡", 127, MusicEra.BAROQUE),
     Work("bach_cello_suites", "바흐", "무반주 첼로 모음곡", 72, MusicEra.BAROQUE),

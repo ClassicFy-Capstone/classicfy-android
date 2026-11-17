@@ -17,7 +17,7 @@ class TasteSessionStateTest {
         assertNull(tasteEraGroupForPerformance("asap_MaslovV02M"))
         assertEquals(TasteEraGroup.ROMANTIC_IMPRESSIONIST, tasteEraGroupForPerformance("atepp_03104"))
         assertEquals(TasteEraGroup.ROMANTIC_IMPRESSIONIST, tasteEraGroupForPerformance("atepp_03108"))
-        assertEquals(TasteEraGroup.ROMANTIC_IMPRESSIONIST, tasteEraGroupForPerformance("atepp_03117"))
+        assertNull(tasteEraGroupForPerformance("atepp_03117"))
         val unclassifiedWork = requireNotNull(mockWorks.find { it.id == "beethoven_sonata_op109_movement1" })
         assertNull(unclassifiedWork.tasteEraGroup)
         assertEquals(1, mockPerformancesFor(unclassifiedWork).size)

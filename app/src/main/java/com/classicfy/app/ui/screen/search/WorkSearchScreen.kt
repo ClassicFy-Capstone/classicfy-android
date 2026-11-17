@@ -52,12 +52,13 @@ import com.classicfy.app.ui.navigation.ClassicFyBottomBar
 import com.classicfy.app.ui.navigation.ClassicFyBottomDestination
 
 @Composable
-fun WorkSearchScreen(
+internal fun WorkSearchScreen(
     onWorkClick: (String) -> Unit,
     onSearchTabClick: () -> Unit,
     onTasteTabClick: () -> Unit,
     onMyTabClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    works: List<Work> = mockWorks
 ) {
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(""))
@@ -72,16 +73,11 @@ fun WorkSearchScreen(
         submittedQuery = query.text.trim().takeIf { it.isNotEmpty() }
     }
     val searchTerm = (submittedQuery ?: query.text).trim()
-    val matchingWorks = remember(searchTerm) {
-        mockWorks.filter { work ->
-            work.composer.contains(searchTerm, ignoreCase = true) ||
-                work.title.contains(searchTerm, ignoreCase = true)
-        }
-    }
-    val suggestions = remember(query.text) {
+    val matchingWorks = remember(searchTerm, works) { works.filter { it.matchesSearch(searchTerm) } }
+    val suggestions = remember(query.text, works) {
         val term = query.text.trim()
-        if (term.isEmpty()) emptyList() else mockWorks
-            .flatMap { work -> listOf(work.composer, work.title) }
+        if (term.isEmpty()) emptyList() else works
+            .flatMap(Work::searchTerms)
             .distinctBy { it.lowercase() }
             .filter { it.contains(term, ignoreCase = true) }
             .sortedBy { suggestion ->

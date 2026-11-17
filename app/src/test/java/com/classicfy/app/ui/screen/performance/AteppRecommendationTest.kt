@@ -1,6 +1,8 @@
 package com.classicfy.app.ui.screen.performance
 
+import com.classicfy.app.data.atepp.AteppCatalog
 import com.classicfy.app.ui.screen.search.mockWorks
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -8,38 +10,58 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AteppRecommendationTest {
-    @Test
-    fun debussyCardsKeepSourceIdentityAndTheirOwnVideo() {
-        val work = requireNotNull(mockWorks.find { it.id == "debussy_clair_de_lune" })
-        val expected = mapOf(
-            "03104" to ("Emil Gilels" to "-w2XgZpMMwc"),
-            "03108" to ("Daniel Barenboim" to "5U-SCt8XP5c"),
-            "03117" to ("Alice Sara Ott" to "jINSPfJ6-Yc")
-        )
-        val cards = mockPerformancesFor(work)
+    private fun source() = File("src/main/assets/atepp_catalog.csv").inputStream()
+        .use(AteppCatalog::fromCsv)
 
-        assertEquals(expected.keys, cards.mapNotNull { it.ateppPerfId }.toSet())
-        assertEquals(3, cards.size)
-        cards.forEach { card ->
-            val sourceId = requireNotNull(card.ateppPerfId)
-            val source = requireNotNull(expected[sourceId])
-            val video = requireNotNull(videoForRecommendation(card))
-            assertEquals("atepp_$sourceId", card.id)
-            assertEquals(card.id, mockPerformanceById(card.id)?.id)
-            assertEquals(work.id, card.workId)
-            assertEquals(work.title, card.work)
-            assertEquals(source.first, card.performer)
-            assertEquals(source.second, video.videoId)
-            assertEquals(sourceId, video.ateppPerfId)
-            assertEquals(card.id, video.performanceId)
-            assertNull(video.startSeconds)
-            assertNull(video.endSeconds)
-            assertNull(card.rank)
-            assertNull(card.shortReason)
-            assertNull(card.detailedReason)
-            assertNull(audioAssetPathFor(card.id))
-            assertEquals(video, videoForRecommendation(card.copy(rank = 99)))
+    @Test
+    fun serviceCardsUseOnlyReviewedIdsAndPreciseSourceMetadata() {
+        val service = AteppServiceCatalog(source())
+        val work = requireNotNull(service.works.find { it.id == AteppServiceAllowlist.workId })
+        assertEquals("Claude Debussy", work.composer)
+        assertEquals("Suite bergamasque: III. Clair de lune", work.title)
+        val tabs = recommendationsFor(work, service)
+        assertEquals(listOf("atepp_03104", "atepp_03108"), tabs.all.map { it.performance.id })
+        assertTrue(tabs.myStyle.isEmpty())
+        assertTrue(tabs.differentStyle.isEmpty())
+        assertTrue(tabs.all.all { it.similarityScore == null && it.category == null })
+        val expected = listOf(
+            Triple("Emil Gilels", "-w2XgZpMMwc", 14.8329 to 43.4766),
+            Triple("Daniel Barenboim", "5U-SCt8XP5c", 14.9674 to 41.3867)
+        )
+        tabs.all.zip(expected).forEach { (card, checked) ->
+            val item = card.performance
+            val video = requireNotNull(service.metadataFor(item.id))
+            assertEquals(checked.first, item.performer)
+            assertEquals(checked.second, card.videoId)
+            assertEquals(checked.third.first, card.highlightStartSeconds)
+            assertEquals(checked.third.second, card.highlightEndSeconds)
+            assertEquals(checked.third.first, video.startSeconds)
+            assertEquals(checked.third.second, video.endSeconds)
+            assertEquals(false, video.humanVerified)
+            assertEquals("matched_auto", video.matchStatus)
+            assertEquals(item.id, service.performanceByAndroidId(item.id)?.id)
+            assertEquals(item.ateppPerfId, video.ateppPerfId)
         }
+        assertNull(service.performanceByAndroidId("atepp_03117"))
+        assertNull(mockPerformanceById("atepp_03117"))
+    }
+
+    @Test
+    fun emptyAndUnapprovedCatalogsHaveNoVisibleCandidates() {
+        val lines = File("src/main/assets/atepp_catalog.csv").readLines()
+        val empty = AteppServiceCatalog(AteppCatalog.fromCsv((lines.first() + "\n").byteInputStream()))
+        assertTrue(empty.performancesFor(AteppServiceAllowlist.workId).isEmpty())
+        val sourceRow = lines.first { it.startsWith("03104,") }
+        val reviewRow = sourceRow.replace(",matched_auto,", ",review_required,")
+        val reviewOnly = AteppServiceCatalog(AteppCatalog.fromCsv(
+            (lines.first() + "\n" + reviewRow + "\n").byteInputStream()
+        ))
+        assertTrue(reviewOnly.performancesFor(AteppServiceAllowlist.workId).isEmpty())
+        val wrongVideo = sourceRow.replace("-w2XgZpMMwc", "jINSPfJ6-Yc")
+        val changed = AteppServiceCatalog(AteppCatalog.fromCsv(
+            (lines.first() + "\n" + wrongVideo + "\n").byteInputStream()
+        ))
+        assertTrue(changed.performancesFor(AteppServiceAllowlist.workId).isEmpty())
     }
 
     @Test

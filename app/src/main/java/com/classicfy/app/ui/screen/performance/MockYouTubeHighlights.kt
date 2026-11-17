@@ -3,12 +3,10 @@ package com.classicfy.app.ui.screen.performance
 import com.classicfy.app.ui.component.YouTubeHighlightMetadata
 import com.classicfy.app.ui.screen.search.mockWorks
 
-// ATEPP 1.2 metadata CSV, composition_id 655. These IDs match the offline
-// ATEPP verification index; no highlight ranges have been checked yet.
+// Cold Start bootstrap IDs only. Service selection gets precise ranges from the CSV.
 private val ateppVideoIdsByPerfId = mapOf(
     "03104" to "-w2XgZpMMwc",
-    "03108" to "5U-SCt8XP5c",
-    "03117" to "jINSPfJ6-Yc"
+    "03108" to "5U-SCt8XP5c"
 )
 
 // Keep existing playback examples for other mock works, keyed by stable
