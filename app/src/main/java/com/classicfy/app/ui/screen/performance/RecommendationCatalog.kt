@@ -19,7 +19,6 @@ internal object MockSimilarityScores {
         "vivaldi_four_seasons" to listOf(.89f, .76f, .35f, .17f),
         "rachmaninoff_piano_concerto_2" to listOf(.93f, .82f, .30f, .13f),
         "tchaikovsky_swan_lake" to listOf(.90f, .78f, .27f, .15f),
-        "debussy_clair_de_lune" to listOf(.91f, .62f, .22f),
         "chopin_etude_op10_no2" to listOf(.80f, .20f),
         "liszt_feux_follets_s139_no5" to listOf(.80f, .20f),
         "beethoven_sonata_op109_movement1" to listOf(.50f)
@@ -27,7 +26,6 @@ internal object MockSimilarityScores {
 
     fun score(performance: PerformanceItem): Float? {
         val index = when {
-            performance.id.startsWith("atepp_") -> listOf("atepp_03104", "atepp_03108", "atepp_03117").indexOf(performance.id)
             performance.id.startsWith("asap_") -> when (performance.id) {
                 "asap_Hebert03M", "asap_Huang16M", "asap_MaslovV02M" -> 0
                 "asap_JeonH02M", "asap_LiuY06M" -> 1
@@ -41,11 +39,11 @@ internal object MockSimilarityScores {
 
 internal data class PerformanceRecommendation(
     val performance: PerformanceItem,
-    val similarityScore: Float,
+    val similarityScore: Float?,
     val category: RecommendationCategory?,
     val videoId: String?,
-    val highlightStartSeconds: Int?,
-    val highlightEndSeconds: Int?
+    val highlightStartSeconds: Double?,
+    val highlightEndSeconds: Double?
 )
 
 internal data class RecommendationTabs(
@@ -54,7 +52,18 @@ internal data class RecommendationTabs(
     val differentStyle: List<PerformanceRecommendation>
 )
 
-internal fun recommendationsFor(work: Work): RecommendationTabs {
+internal fun recommendationsFor(
+    work: Work,
+    serviceCatalog: AteppServiceCatalog? = null
+): RecommendationTabs {
+    if (AteppServiceAllowlist.supports(work.id)) {
+        val all = serviceCatalog?.performancesFor(work.id).orEmpty().map { item ->
+            val video = serviceCatalog?.metadataFor(item.id)
+            PerformanceRecommendation(item, null, null, video?.videoId,
+                video?.startSeconds, video?.endSeconds)
+        }
+        return RecommendationTabs(all, emptyList(), emptyList())
+    }
     val unique = mockPerformancesFor(work).distinctBy { it.id }
     val sorted = unique.mapIndexed { index, item ->
         val video = videoForRecommendation(item)
@@ -64,7 +73,7 @@ internal fun recommendationsFor(work: Work): RecommendationTabs {
             item, requireNotNull(MockSimilarityScores.score(item)) {
                 "A fixed demonstration similarity score is required for ${item.id}"
             }, null,
-            video?.videoId, video?.startSeconds?.toInt(), video?.endSeconds?.toInt()
+            video?.videoId, video?.startSeconds, video?.endSeconds
         )
     }.sortedWith(compareByDescending<Pair<Int, PerformanceRecommendation>> { it.second.similarityScore }.thenBy { it.first })
         .map { it.second }

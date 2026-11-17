@@ -47,6 +47,7 @@ import com.classicfy.app.ui.navigation.ClassicFyBottomBar
 import com.classicfy.app.ui.navigation.ClassicFyBottomDestination
 import com.classicfy.app.ui.screen.performance.PerformanceItem
 import com.classicfy.app.ui.taste.EraTasteUiState
+import com.classicfy.app.ui.taste.TasteAnalysisSource
 import com.classicfy.app.ui.taste.TasteAxis
 import com.classicfy.app.ui.taste.TasteAxisResult
 import com.classicfy.app.ui.taste.TasteEraGroup
@@ -90,6 +91,12 @@ internal fun EraTasteDetailScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
+                if (result.source == TasteAnalysisSource.MOCK) {
+                    Text("개발용 예시 · 실제 AI 취향 분석이 아닙니다.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.height(8.dp))
+                }
                 val summary = buildAnnotatedString {
                     val emphasis = SpanStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     withStyle(emphasis) { append(nickname) }

@@ -69,12 +69,11 @@ private val mockPerformances = mockWorks.filter { it.id in mockPerformersByWork 
     }
 }
 
-// ATEPP 1.2 metadata: composition_id 655, Suite bergamasque: III. Clair de lune.
-// Service IDs remain separate from the source perf_id used for video lookup.
+// Cold Start keeps these stable IDs even before the service Asset is loaded.
+// General search and selection use AteppServiceCatalog instead.
 private val ateppDebussyPerformances = listOf(
     "03104" to "Emil Gilels",
-    "03108" to "Daniel Barenboim",
-    "03117" to "Alice Sara Ott"
+    "03108" to "Daniel Barenboim"
 ).map { (perfId, artist) ->
     val work = requireNotNull(mockWorks.find { it.id == "debussy_clair_de_lune" })
     PerformanceItem(

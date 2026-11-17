@@ -68,6 +68,7 @@ import com.classicfy.app.ui.navigation.ClassicFyBottomBar
 import com.classicfy.app.ui.navigation.ClassicFyBottomDestination
 import com.classicfy.app.ui.screen.search.Work
 import com.classicfy.app.ui.screen.search.mockWorks
+import com.classicfy.app.ui.screen.search.matchesSearch
 import com.classicfy.app.ui.taste.TasteEraGroup
 
 /** Search and Cold Start share this screen; only the optional work browsing scope differs. */
@@ -85,12 +86,19 @@ internal fun PerformanceSelectionScreen(
     onMyTabClick: () -> Unit,
     modifier: Modifier = Modifier,
     initialPerformanceId: String? = null,
-    browsingEra: TasteEraGroup? = null
+    browsingEra: TasteEraGroup? = null,
+    works: List<Work> = mockWorks,
+    serviceCatalog: AteppServiceCatalog? = null
 ) {
-    val work = mockWorks.find { it.id == workId } ?: return
-    val tabs = remember(workId) { recommendationsFor(work) }
-    val recommendations = tabs.myStyle.mapIndexed { index, item -> "내 스타일 ${index + 1}" to item } +
-        tabs.differentStyle.mapIndexed { index, item -> "다른 스타일 ${index + 1}" to item }
+    val work = works.find { it.id == workId } ?: return
+    val isServiceWork = AteppServiceAllowlist.supports(work.id)
+    val tabs = remember(workId, serviceCatalog) { recommendationsFor(work, serviceCatalog) }
+    val recommendations = if (isServiceWork) {
+        tabs.all.mapIndexed { index, item -> "연주 ${index + 1}" to item }
+    } else {
+        tabs.myStyle.mapIndexed { index, item -> "내 스타일 ${index + 1}" to item } +
+            tabs.differentStyle.mapIndexed { index, item -> "다른 스타일 ${index + 1}" to item }
+    }
     val initialInTabs = recommendations.any { it.second.performance.id == initialPerformanceId }
     var selectedId by rememberSaveable(workId) {
         mutableStateOf(initialPerformanceId?.takeIf { initialInTabs }
@@ -105,12 +113,15 @@ internal fun PerformanceSelectionScreen(
     var sort by rememberSaveable(workId) { mutableStateOf(RecommendationSort.NEAR) }
     val selected = recommendations.firstOrNull { it.second.performance.id == selectedId }?.second
     val sortedAll = if (sort == RecommendationSort.NEAR) tabs.all else tabs.all.asReversed()
+    var activeVideoController by remember(workId) { mutableStateOf<YouTubePlayerController?>(null) }
+    val onVideoPlaybackStarted: (YouTubePlayerController) -> Unit = { started ->
+        if (activeVideoController !== started) activeVideoController?.stop()
+        activeVideoController = started
+    }
     var query by rememberSaveable { mutableStateOf("") }
-    val suggestions = remember(query) {
+    val suggestions = remember(query, works) {
         val term = query.trim()
-        if (term.isEmpty()) emptyList() else mockWorks.filter {
-            it.title.contains(term, true) || it.composer.contains(term, true)
-        }.take(3)
+        if (term.isEmpty()) emptyList() else works.filter { it.matchesSearch(term) }.take(3)
     }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -225,7 +236,9 @@ internal fun PerformanceSelectionScreen(
                             onClick = { sort = if (sort == RecommendationSort.NEAR) RecommendationSort.FAR else RecommendationSort.NEAR },
                             modifier = Modifier.align(Alignment.End)
                         ) {
-                            Text(if (sort == RecommendationSort.NEAR) "내 스타일과 가까운 순"
+                            Text(if (isServiceWork) {
+                                if (sort == RecommendationSort.NEAR) "기본 순서" else "역순"
+                            } else if (sort == RecommendationSort.NEAR) "내 스타일과 가까운 순"
                                 else "내 스타일과 먼 순",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -244,7 +257,7 @@ internal fun PerformanceSelectionScreen(
                                 if (expandedId == recommendation.performance.id) {
                                     Spacer(Modifier.height(12.dp))
                                     PerformancePlayback(recommendation, playbackController,
-                                        onDirectPlay)
+                                        onDirectPlay, onVideoPlaybackStarted)
                                 }
                                 HorizontalDivider(
                                     Modifier.padding(top = 8.dp),
@@ -260,7 +273,7 @@ internal fun PerformanceSelectionScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     PerformerHeader(selected, favoriteIds, onFavoriteToggle)
                     key(selected.performance.id) {
-                        PerformancePlayback(selected, playbackController, onDirectPlay)
+                        PerformancePlayback(selected, playbackController, onDirectPlay, onVideoPlaybackStarted)
                     }
                 }
             } else {
@@ -351,7 +364,8 @@ private fun PerformerHeader(
 private fun PerformancePlayback(
     recommendation: PerformanceRecommendation,
     playbackController: PlaybackController,
-    onDirectPlay: (String) -> Unit
+    onDirectPlay: (String) -> Unit,
+    onVideoPlaybackStarted: (YouTubePlayerController) -> Unit
 ) {
     val performance = recommendation.performance
     val videoId = recommendation.videoId
@@ -371,11 +385,14 @@ private fun PerformancePlayback(
                 visibleHeight = it.boundsInWindow().height
             },
             onPlaybackStarted = {
-                if (visibleHeight < minVisible) controller.pause() else playbackController.pause()
+                if (visibleHeight < minVisible) controller.pause() else {
+                    onVideoPlaybackStarted(controller)
+                    playbackController.pause()
+                }
             })
         YouTubeHighlightControls(
-            startSeconds = recommendation.highlightStartSeconds?.toDouble(),
-            endSeconds = recommendation.highlightEndSeconds?.toDouble(),
+            startSeconds = recommendation.highlightStartSeconds,
+            endSeconds = recommendation.highlightEndSeconds,
             controller = controller,
             enabled = visibleHeight >= minVisible,
             tagPrefix = "highlight",

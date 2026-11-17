@@ -12,7 +12,6 @@ import java.io.File
 import java.io.FileOutputStream
 import kotlin.math.abs
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -57,22 +56,53 @@ class AbComparisonHighlightTest {
         compose.onNodeWithTag("ab_${side}_highlight_playback_state")
             .fetchSemanticsNode().config[SemanticsProperties.StateDescription]
 
-    private fun attemptFirstButtonPlayback(side: String) {
-        openComparison()
+    private fun remaining(side: String): String =
+        compose.onNodeWithTag("ab_${side}_highlight_remaining")
+            .fetchSemanticsNode().config[SemanticsProperties.Text].single().text
+
+    private fun remainingSeconds(text: String): Int {
+        val parts = text.removePrefix("-").split(":")
+        return parts[0].toInt() * 60 + parts[1].toInt()
+    }
+
+    private fun assertFirstButtonPlayback(side: String) {
         compose.waitUntil(25_000) { status(side).contains("준비 완료") }
+        val initialRemaining = remaining(side)
+        var sawPlaying = false
+        var sawEnded = false
+        var maxProgressSeconds = 0
+        var lastObservedRemaining = initialRemaining
         compose.onNodeWithTag("ab_${side}_highlight_toggle").performScrollTo().performClick()
-        runCatching {
-            compose.waitUntil(12_000) {
-                status(side) == "재생 중" || status(side) == "구간 재생 종료" ||
-                    status(side).contains("영상 안의 재생 버튼")
+        val playbackObserved = runCatching {
+            compose.waitUntil(30_000) {
+                val currentStatus = status(side)
+                if (currentStatus == "재생 중") sawPlaying = true
+                if (currentStatus == "구간 재생 종료") sawEnded = true
+                val currentRemaining = remaining(side)
+                if (currentRemaining != lastObservedRemaining) {
+                    Log.i("ClassicFyInitialPlayTest", "side=$side remaining=$currentRemaining status=$currentStatus")
+                    lastObservedRemaining = currentRemaining
+                }
+                if (currentRemaining != "--:--") {
+                    maxProgressSeconds = maxOf(maxProgressSeconds,
+                        remainingSeconds(initialRemaining) - remainingSeconds(currentRemaining))
+                }
+                (sawPlaying || sawEnded) && maxProgressSeconds >= 2
             }
-        }
-        Log.i("ClassicFyInitialPlayTest", "side=$side result=${status(side)}")
-        if (status(side).contains("영상 안의 재생 버튼")) {
+        }.isSuccess
+        val finalStatus = status(side)
+        Log.i("ClassicFyInitialPlayTest",
+            "side=$side playing=$sawPlaying ended=$sawEnded progressSeconds=$maxProgressSeconds result=$finalStatus")
+        if (!playbackObserved && finalStatus.contains("영상 안의 재생 버튼")) {
             compose.onNodeWithTag("ab_${side}_highlight_autoplay_guidance").assertIsDisplayed()
         }
-        assertTrue("First app-button playback should reach IFrame playback or segment end",
-            status(side) == "재생 중" || status(side) == "구간 재생 종료")
+        assertTrue("First app-button playback must reach PLAYING or segment end and advance the highlight",
+            playbackObserved)
+    }
+
+    private fun attemptFirstButtonPlayback(side: String) {
+        openComparison()
+        assertFirstButtonPlayback(side)
     }
 
     @Test fun firstButtonPlaybackA() = attemptFirstButtonPlayback("a")
@@ -127,50 +157,21 @@ class AbComparisonHighlightTest {
         openComparison()
         compose.onNodeWithText("연주 A").performClick()
         compose.onNodeWithText("선택 완료").assertIsNotEnabled()
-        runCatching {
-            compose.waitUntil(25_000) { status("a").contains("준비 완료") }
-        }
-        if (!status("a").contains("준비 완료")) capture("ab_highlight_a_load_unavailable.png")
-        assumeTrue("A YouTube IFrame did not become ready", status("a").contains("준비 완료"))
-        compose.onNodeWithTag("ab_a_highlight_toggle").performScrollTo().performClick()
-        runCatching { compose.waitUntil(15_000) { status("a") == "재생 중" } }
-        if (status("a") != "재생 중") {
-            // This emulator may require a direct gesture inside YouTube before API playback.
-            compose.onNodeWithTag("ab_a_highlight_player").performTouchInput { click() }
-            runCatching { compose.waitUntil(15_000) { status("a") == "재생 중" } }
-            assumeTrue("A IFrame did not report PLAYING after a direct tap", status("a") == "재생 중")
-            compose.onNodeWithTag("ab_a_highlight_toggle").performClick() // pause native playback
-            compose.waitUntil(5_000) { status("a") != "재생 중" }
-            compose.onNodeWithTag("ab_a_highlight_toggle").performClick() // seek to the highlight
-            runCatching { compose.waitUntil(15_000) { status("a") == "재생 중" } }
-        }
-        if (status("a") != "재생 중") capture("ab_highlight_a_play_unavailable.png")
-        assumeTrue("A highlight did not report PLAYING", status("a") == "재생 중")
+
+        assertFirstButtonPlayback("a")
         capture("ab_highlight_a_playing.png")
         compose.onNodeWithText("선택 완료").assertIsNotEnabled()
 
         compose.onNodeWithTag("ab_b_highlight_player").performScrollTo()
-        runCatching { compose.waitUntil(25_000) { status("b").contains("준비 완료") } }
-        if (!status("b").contains("준비 완료")) capture("ab_highlight_b_load_unavailable.png")
-        assumeTrue("B YouTube IFrame did not become ready", status("b").contains("준비 완료"))
-        compose.onNodeWithTag("ab_b_highlight_toggle").performScrollTo().performClick()
-        runCatching { compose.waitUntil(15_000) { status("b") == "재생 중" } }
-        if (status("b") != "재생 중") {
-            compose.onNodeWithTag("ab_b_highlight_player").performTouchInput { click() }
-            runCatching { compose.waitUntil(15_000) { status("b") == "재생 중" } }
-            assumeTrue("B IFrame did not report PLAYING after a direct tap", status("b") == "재생 중")
-            compose.onNodeWithTag("ab_b_highlight_toggle").performClick()
-            compose.waitUntil(5_000) { status("b") != "재생 중" }
-            compose.onNodeWithTag("ab_b_highlight_toggle").performClick()
-            runCatching { compose.waitUntil(15_000) { status("b") == "재생 중" } }
-        }
-        if (status("b") != "재생 중") capture("ab_highlight_b_play_unavailable.png")
-        assumeTrue("B highlight did not report PLAYING", status("b") == "재생 중")
+        assertFirstButtonPlayback("b")
         capture("ab_highlight_b_playing.png")
         compose.waitUntil(5_000) { status("a") != "재생 중" }
+
         compose.onNodeWithTag("ab_a_highlight_toggle").performScrollTo().performClick()
-        runCatching { compose.waitUntil(15_000) { status("a") == "재생 중" } }
-        assumeTrue("A did not resume playback", status("a") == "재생 중")
+        val aResumed = runCatching {
+            compose.waitUntil(15_000) { status("a") == "재생 중" }
+        }.isSuccess
+        assertTrue("A must resume after B, using a real IFrame PLAYING event", aResumed)
         compose.waitUntil(5_000) { status("b") != "재생 중" }
         compose.onNodeWithText("연주 A").performScrollTo().performClick()
         compose.onNodeWithText("선택 완료").performScrollTo().assertIsEnabled()
