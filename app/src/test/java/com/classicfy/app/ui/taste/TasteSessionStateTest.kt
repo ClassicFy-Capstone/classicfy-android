@@ -65,6 +65,26 @@ class TasteSessionStateTest {
         assertTrue(singleId in state.favoritePerformanceIds)
         assertEquals(10L, state.favoriteAddedAtById[singleId])
     }
+
+    @Test fun savedReviewFavoriteRemainsStoredButDoesNotEnterServiceOrTaste() {
+        val source = File("src/main/assets/atepp_catalog.csv").inputStream()
+            .use(AteppCatalog::fromCsv)
+        val service = AteppServiceCatalog(source)
+        val state = TasteSessionState(favoriteIds = setOf("atepp_05798", "atepp_03104"))
+        state.performanceResolver = service::performanceByAndroidId
+        state.eraResolver = { id ->
+            state.performanceResolver(id)?.workId?.let { workId ->
+                service.works.find { it.id == workId }?.tasteEraGroup
+            }
+        }
+        assertEquals(setOf("atepp_05798", "atepp_03104"), state.favoritePerformanceIds)
+        assertEquals(listOf("atepp_03104"), state.favoritePerformanceIds.mapNotNull(
+            service::performanceByAndroidId).map { it.id })
+        assertEquals(setOf("atepp_03104"),
+            state.analysisPerformanceIdsFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
+        assertNull(state.performanceResolver("atepp_05798"))
+    }
+
     @Test fun favoritesStartEmptyAndUseOneSourceForTabsAndEraProjection() {
         val state = TasteSessionState()
         assertTrue(state.favoritePerformanceIds.isEmpty())

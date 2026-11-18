@@ -32,10 +32,18 @@ internal data class AteppPlaybackOption(
     val metadata: YouTubeHighlightMetadata?
 )
 
-/** One index for all ATEPP works, recordings, and playback eligibility. */
+/** Keeps the complete source catalog while exposing playable matches to service screens. */
 internal class AteppServiceCatalog(private val source: AteppCatalog) {
     private val mockById = mockWorks.associateBy(Work::id)
-    val catalogWorks: List<Work> = source.compositions.map { composition ->
+    val catalogPerformances: List<AteppPerformance> = source.performances
+    private val playbackById = source.performances.associate { performance ->
+        performance.androidPerformanceId to playbackOption(performance)
+    }
+    private val servicePerformances = source.performances.filter { performance ->
+        playbackById[performance.androidPerformanceId]?.metadata != null
+    }
+    private val serviceWorkIds = servicePerformances.mapTo(HashSet()) { it.androidWorkId }
+    private val allCatalogWorks: List<Work> = source.compositions.map { composition ->
         val existing = mockById[composition.androidWorkId]
         val aliases = composition.titleVariants.filter { it != composition.title }
         existing?.copy(composer = composition.composer, title = composition.title,
@@ -44,19 +52,15 @@ internal class AteppServiceCatalog(private val source: AteppCatalog) {
             ?: Work(composition.androidWorkId, composition.composer, composition.title,
                 listenCount = null, searchAliases = aliases)
     }
+    val catalogWorks: List<Work> = allCatalogWorks.filter { it.id in serviceWorkIds }
     private val catalogWorkIds = catalogWorks.mapTo(HashSet()) { it.id }
-    private val catalogById = catalogWorks.associateBy(Work::id)
+    private val catalogById = allCatalogWorks.associateBy(Work::id)
     val works: List<Work> = mockWorks.map { catalogById[it.id] ?: it } +
-        catalogWorks.filter { it.id !in mockById }
+        allCatalogWorks.filter { it.id !in mockById }
 
-    val catalogPerformances: List<AteppPerformance> = source.performances
-    private val byAndroidId = source.performances.associateBy(AteppPerformance::androidPerformanceId)
-    private val itemsByWorkId = source.compositions.associate { composition ->
-        composition.androidWorkId to source.performancesForComposition(composition.compositionId).map(::toItem)
-    }
-    private val playbackById = source.performances.associate { performance ->
-        performance.androidPerformanceId to playbackOption(performance)
-    }
+    private val byAndroidId = servicePerformances.associateBy(AteppPerformance::androidPerformanceId)
+    private val itemsByWorkId = servicePerformances.groupBy(AteppPerformance::androidWorkId)
+        .mapValues { (_, performances) -> performances.map(::toItem) }
 
     fun isCatalogWork(workId: String): Boolean = workId in catalogWorkIds
     fun performancesFor(workId: String): List<PerformanceItem> = itemsByWorkId[workId].orEmpty()

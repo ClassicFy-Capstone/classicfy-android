@@ -119,13 +119,14 @@ internal fun PerformanceSelectionScreen(
             ?: recommendations.firstOrNull()?.second?.performance?.id)
     }
     var allMode by rememberSaveable(workId) {
-        mutableStateOf(initialPerformanceId != null && !initialInTabs)
+        mutableStateOf(false)
     }
     var expandedId by rememberSaveable(workId) {
-        mutableStateOf(initialPerformanceId?.takeIf { !initialInTabs })
+        mutableStateOf<String?>(null)
     }
     var sort by rememberSaveable(workId) { mutableStateOf(RecommendationSort.NEAR) }
     val selected = recommendations.firstOrNull { it.second.performance.id == selectedId }?.second
+        ?: recommendations.firstOrNull()?.second
     val sortedAll = if (sort == RecommendationSort.NEAR) tabs.all else tabs.all.asReversed()
     var activeVideoController by remember(workId) { mutableStateOf<YouTubePlayerController?>(null) }
     val onVideoPlaybackStarted: (YouTubePlayerController) -> Unit = { started ->

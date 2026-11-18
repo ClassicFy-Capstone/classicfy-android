@@ -136,10 +136,15 @@ internal fun AbComparisonScreen(
                         bController.pause()
                     },
                     onPlaybackStarted = {
-                        activeSide = AbSide.A
-                        bController.pause()
-                        onPlaybackStarted()
-                        attempt = attempt.playbackStarted(AbSide.A)
+                        if (activeSide == AbSide.B) {
+                            // A late IFrame event must not undo the newer B play request.
+                            aController.pause()
+                        } else {
+                            activeSide = AbSide.A
+                            bController.pause()
+                            onPlaybackStarted()
+                            attempt = attempt.playbackStarted(AbSide.A)
+                        }
                     },
                     onSelect = { attempt = attempt.select(AbSide.A) }
                 )
@@ -153,10 +158,15 @@ internal fun AbComparisonScreen(
                         aController.pause()
                     },
                     onPlaybackStarted = {
-                        activeSide = AbSide.B
-                        aController.pause()
-                        onPlaybackStarted()
-                        attempt = attempt.playbackStarted(AbSide.B)
+                        if (activeSide == AbSide.A) {
+                            // B may report PLAYING after A has already been requested.
+                            bController.pause()
+                        } else {
+                            activeSide = AbSide.B
+                            aController.pause()
+                            onPlaybackStarted()
+                            attempt = attempt.playbackStarted(AbSide.B)
+                        }
                     },
                     onSelect = { attempt = attempt.select(AbSide.B) }
                 )
