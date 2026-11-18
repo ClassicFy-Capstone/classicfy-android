@@ -7,7 +7,8 @@ internal data class Work(
     val composer: String,
     val title: String,
     val listenCount: Int?,
-    val era: MusicEra? = null
+    val era: MusicEra? = null,
+    val searchAliases: List<String> = emptyList()
 ) {
     val tasteEraGroup: TasteEraGroup? get() = era?.tasteGroup()
 }
@@ -25,7 +26,7 @@ internal fun Work.matchesSearch(term: String): Boolean = searchTerms().any {
     it.contains(term, ignoreCase = true)
 }
 
-internal fun Work.searchTerms(): List<String> = listOf(composer, title) +
+internal fun Work.searchTerms(): List<String> = listOf(composer, title) + searchAliases +
     if (id == "debussy_clair_de_lune") listOf("드뷔시", "달빛", "Debussy", "Clair de lune")
     else emptyList()
 

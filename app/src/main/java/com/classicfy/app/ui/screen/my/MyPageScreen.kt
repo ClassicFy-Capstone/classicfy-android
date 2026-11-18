@@ -129,12 +129,6 @@ internal fun MyPageScreen(
             ),
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.padding(horizontal = 24.dp))
-            if (eraStates.values.any { it.status == TasteAnalysisStatus.MOCK_READY }) {
-                Text("개발용 예시 · 실제 AI 취향 분석이 아닙니다.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp))
-            }
             Spacer(Modifier.height(10.dp))
             MyEraTasteCards(
                 eraStates = eraStates,

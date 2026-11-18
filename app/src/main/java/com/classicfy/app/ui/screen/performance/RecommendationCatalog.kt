@@ -1,5 +1,6 @@
 package com.classicfy.app.ui.screen.performance
 
+import com.classicfy.app.data.atepp.AteppIds
 import com.classicfy.app.ui.screen.search.Work
 import com.classicfy.app.ui.screen.search.mockWorks
 import com.classicfy.app.ui.taste.TasteEraGroup
@@ -43,7 +44,8 @@ internal data class PerformanceRecommendation(
     val category: RecommendationCategory?,
     val videoId: String?,
     val highlightStartSeconds: Double?,
-    val highlightEndSeconds: Double?
+    val highlightEndSeconds: Double?,
+    val playbackState: AteppPlaybackState? = null
 )
 
 internal data class RecommendationTabs(
@@ -56,11 +58,12 @@ internal fun recommendationsFor(
     work: Work,
     serviceCatalog: AteppServiceCatalog? = null
 ): RecommendationTabs {
-    if (AteppServiceAllowlist.supports(work.id)) {
+    if (AteppIds.compositionId(work.id) != null) {
         val all = serviceCatalog?.performancesFor(work.id).orEmpty().map { item ->
-            val video = serviceCatalog?.metadataFor(item.id)
+            val playback = serviceCatalog?.playbackFor(item.id)
+            val video = playback?.metadata
             PerformanceRecommendation(item, null, null, video?.videoId,
-                video?.startSeconds, video?.endSeconds)
+                video?.startSeconds, video?.endSeconds, playback?.state)
         }
         return RecommendationTabs(all, emptyList(), emptyList())
     }

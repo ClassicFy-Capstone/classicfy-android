@@ -1,5 +1,9 @@
 package com.classicfy.app.ui.taste
 
+import com.classicfy.app.data.atepp.AteppCatalog
+import com.classicfy.app.ui.screen.performance.AteppServiceCatalog
+import com.classicfy.app.ui.screen.performance.mockPerformanceById
+import java.io.File
 import com.classicfy.app.ui.screen.performance.allMockPerformances
 import com.classicfy.app.ui.screen.performance.mockPerformancesFor
 import com.classicfy.app.ui.screen.search.mockWorks
@@ -34,6 +38,51 @@ class TasteSessionStateTest {
             mockWorks.first { it.id == "tchaikovsky_swan_lake" }.tasteEraGroup)
         assertEquals(TasteEraGroup.ROMANTIC_IMPRESSIONIST,
             mockWorks.first { it.id == "debussy_clair_de_lune" }.tasteEraGroup)
+    }
+
+    @Test fun fullCatalogFavoritesResolveWithoutInventingAnEra() {
+        val source = File("src/main/assets/atepp_catalog.csv").inputStream()
+            .use(AteppCatalog::fromCsv)
+        val service = AteppServiceCatalog(source)
+        val state = TasteSessionState()
+        state.performanceResolver = { id ->
+            service.performanceByAndroidId(id) ?: mockPerformanceById(id)
+        }
+        state.eraResolver = { id ->
+            state.performanceResolver(id)?.workId?.let { workId ->
+                service.works.find { it.id == workId }?.tasteEraGroup
+            }
+        }
+        val singleId = service.performancesFor("atepp_composition_580").single().id
+        state.addFavorite(singleId, nowMs = 10L)
+        state.addFavorite("atepp_03117", nowMs = 20L)
+        assertEquals(setOf(singleId, "atepp_03117"), state.favoritePerformanceIds)
+        assertTrue(TasteEraGroup.activeEntries.all { singleId !in state.favoritesFor(it) })
+        assertEquals(setOf("atepp_03117"),
+            state.favoritesFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
+        state.removeFavorite(singleId)
+        state.restoreFavorite(singleId)
+        assertTrue(singleId in state.favoritePerformanceIds)
+        assertEquals(10L, state.favoriteAddedAtById[singleId])
+    }
+
+    @Test fun savedReviewFavoriteRemainsStoredButDoesNotEnterServiceOrTaste() {
+        val source = File("src/main/assets/atepp_catalog.csv").inputStream()
+            .use(AteppCatalog::fromCsv)
+        val service = AteppServiceCatalog(source)
+        val state = TasteSessionState(favoriteIds = setOf("atepp_05798", "atepp_03104"))
+        state.performanceResolver = service::performanceByAndroidId
+        state.eraResolver = { id ->
+            state.performanceResolver(id)?.workId?.let { workId ->
+                service.works.find { it.id == workId }?.tasteEraGroup
+            }
+        }
+        assertEquals(setOf("atepp_05798", "atepp_03104"), state.favoritePerformanceIds)
+        assertEquals(listOf("atepp_03104"), state.favoritePerformanceIds.mapNotNull(
+            service::performanceByAndroidId).map { it.id })
+        assertEquals(setOf("atepp_03104"),
+            state.analysisPerformanceIdsFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
+        assertNull(state.performanceResolver("atepp_05798"))
     }
 
     @Test fun favoritesStartEmptyAndUseOneSourceForTabsAndEraProjection() {
@@ -119,6 +168,12 @@ class TasteSessionStateTest {
         assertEquals(TasteEraGroup.ROMANTIC_IMPRESSIONIST, state.coldStartRecord?.preference?.eraGroup)
         assertTrue(state.hasTaste(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
         assertTrue(state.favoritePerformanceIds.isEmpty())
+        val ids = state.analysisPerformanceIdsFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST)
+        assertEquals(setOf("atepp_03104"), ids)
+        val result = requireNotNull(mockTasteAnalysisFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST, ids))
+        assertEquals(TasteAnalysisSource.MOCK, result.source)
+        assertEquals(TasteAnalysisStatus.MOCK_READY,
+            EraTasteUiState(TasteEraGroup.ROMANTIC_IMPRESSIONIST, ids, result).status)
     }
 
     @Test fun removingAndRestoringFavoriteKeepsOneEntryAndLogoutStartsEmpty() {

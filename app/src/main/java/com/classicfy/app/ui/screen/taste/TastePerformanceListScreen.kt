@@ -52,7 +52,6 @@ import com.classicfy.app.ui.component.FavoriteRemovalNotice
 import com.classicfy.app.ui.navigation.ClassicFyBottomBar
 import com.classicfy.app.ui.navigation.ClassicFyBottomDestination
 import com.classicfy.app.ui.screen.performance.PerformanceItem
-import com.classicfy.app.ui.screen.search.mockWorks
 import java.text.Collator
 import java.util.Locale
 
@@ -61,20 +60,17 @@ private fun PerformanceItem.matchesTasteQuery(term: String): Boolean =
         work.contains(term, ignoreCase = true) ||
         performer.contains(term, ignoreCase = true)
 
-private enum class TasteSortCriterion { ADDED_DATE, COMPOSER, WORK_TITLE, MOST_LISTENED_WORKS }
+private enum class TasteSortCriterion { ADDED_DATE, COMPOSER, WORK_TITLE }
 private enum class TasteSortDirection { ASCENDING, DESCENDING }
-private val mockListenCountByWorkId = mockWorks.associate { it.id to it.listenCount }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TastePerformanceListScreen(
     performances: List<PerformanceItem>,
-    examplePerformances: List<PerformanceItem>,
     addedAtById: Map<String, Long>,
     onPerformanceClick: (String) -> Unit,
     onRemoveFavorite: (String) -> Unit,
     onRestoreFavorite: (String) -> Unit,
-    onAddFavorite: (String) -> Unit,
     onSearchTabClick: () -> Unit,
     onTasteTabClick: () -> Unit,
     onMyTabClick: () -> Unit,
@@ -88,14 +84,6 @@ internal fun TastePerformanceListScreen(
     val filteredPerformances = remember(query, performances) {
         val term = query.trim()
         if (term.isEmpty()) performances else performances.filter { it.matchesTasteQuery(term) }
-    }
-    val filteredExamples = remember(query, examplePerformances, performances) {
-        val term = query.trim()
-        val realFavoriteIds = performances.mapTo(mutableSetOf()) { it.id }
-        examplePerformances.filter { example ->
-            example.id !in realFavoriteIds &&
-                (term.isEmpty() || example.matchesTasteQuery(term))
-        }
     }
     val sortedPerformances = remember(filteredPerformances, addedAtById, sortCriterion, sortDirection) {
         val collator = Collator.getInstance(Locale.KOREAN)
@@ -114,9 +102,6 @@ internal fun TastePerformanceListScreen(
                 else workOrder
                 if (composerOrder == 0) first.id.compareTo(second.id) else composerOrder
             }
-            TasteSortCriterion.MOST_LISTENED_WORKS -> compareBy<PerformanceItem>(
-                { mockListenCountByWorkId[it.workId] ?: 0 }, { it.workId }, { it.id }
-            )
         }
         filteredPerformances.sortedWith(
             if (sortDirection == TasteSortDirection.ASCENDING) ascending else ascending.reversed()
@@ -132,9 +117,6 @@ internal fun TastePerformanceListScreen(
         TasteSortCriterion.WORK_TITLE -> if (sortDirection == TasteSortDirection.ASCENDING) {
             R.string.taste_sort_work_ascending
         } else R.string.taste_sort_work_descending
-        TasteSortCriterion.MOST_LISTENED_WORKS -> if (sortDirection == TasteSortDirection.DESCENDING) {
-            R.string.taste_sort_most_listened
-        } else R.string.taste_sort_least_listened
     }
     val undoRemoval = {
         pendingRemovedId?.let(onRestoreFavorite)
@@ -219,25 +201,6 @@ internal fun TastePerformanceListScreen(
                     )
                 }
             }
-            if (filteredExamples.isNotEmpty()) {
-                item {
-                    Spacer(Modifier.height(20.dp))
-                    Text(
-                        text = stringResource(R.string.taste_debug_examples_title),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(Modifier.height(8.dp))
-                }
-                items(filteredExamples, key = { "example_${it.id}" }) { performance ->
-                    TastePerformanceRow(
-                        performance = performance,
-                        isExample = true,
-                        onClick = { onPerformanceClick(performance.id) },
-                        onFavoriteClick = { onAddFavorite(performance.id) }
-                    )
-                }
-            }
         }
         ClassicFyBottomBar(
             activeDestination = ClassicFyBottomDestination.TASTE,
@@ -268,8 +231,7 @@ internal fun TastePerformanceListScreen(
                 listOf(
                     TasteSortCriterion.ADDED_DATE to R.string.taste_sort_added_date,
                     TasteSortCriterion.COMPOSER to R.string.taste_sort_composer,
-                    TasteSortCriterion.WORK_TITLE to R.string.taste_sort_work,
-                    TasteSortCriterion.MOST_LISTENED_WORKS to R.string.taste_sort_most_listened_works
+                    TasteSortCriterion.WORK_TITLE to R.string.taste_sort_work
                 ).forEach { (criterion, labelRes) ->
                     TasteSortOption(
                         label = stringResource(labelRes),
@@ -277,9 +239,7 @@ internal fun TastePerformanceListScreen(
                         onClick = {
                             if (sortCriterion != criterion) {
                                 sortCriterion = criterion
-                                sortDirection = if (criterion == TasteSortCriterion.ADDED_DATE ||
-                                    criterion == TasteSortCriterion.MOST_LISTENED_WORKS
-                                ) {
+                                sortDirection = if (criterion == TasteSortCriterion.ADDED_DATE) {
                                     TasteSortDirection.DESCENDING
                                 } else TasteSortDirection.ASCENDING
                             }
@@ -302,10 +262,6 @@ internal fun TastePerformanceListScreen(
                     TasteSortCriterion.ADDED_DATE -> listOf(
                         TasteSortDirection.DESCENDING to R.string.taste_sort_recent,
                         TasteSortDirection.ASCENDING to R.string.taste_sort_oldest
-                    )
-                    TasteSortCriterion.MOST_LISTENED_WORKS -> listOf(
-                        TasteSortDirection.DESCENDING to R.string.taste_sort_most_listened,
-                        TasteSortDirection.ASCENDING to R.string.taste_sort_least_listened
                     )
                     else -> listOf(
                         TasteSortDirection.ASCENDING to R.string.taste_sort_ascending,
@@ -410,8 +366,7 @@ private fun TasteSearchField(
 private fun TastePerformanceRow(
     performance: PerformanceItem,
     onClick: () -> Unit,
-    onFavoriteClick: () -> Unit,
-    isExample: Boolean = false
+    onFavoriteClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -444,13 +399,8 @@ private fun TastePerformanceRow(
         }
         IconButton(onClick = onFavoriteClick) {
             Icon(
-                painter = painterResource(
-                    if (isExample) R.drawable.ic_taste else R.drawable.ic_favorite_filled
-                ),
-                contentDescription = stringResource(
-                    if (isExample) R.string.performance_add_favorite
-                    else R.string.performance_remove_favorite
-                ),
+                painter = painterResource(R.drawable.ic_favorite_filled),
+                contentDescription = stringResource(R.string.performance_remove_favorite),
                 tint = MaterialTheme.colorScheme.primary
             )
         }

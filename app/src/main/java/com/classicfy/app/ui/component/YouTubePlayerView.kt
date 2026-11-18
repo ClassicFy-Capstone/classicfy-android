@@ -56,6 +56,8 @@ class YouTubePlayerController {
         private set
     var autoplayBlocked by mutableStateOf(false)
         private set
+    var failureMessage by mutableStateOf<String?>(null)
+        private set
 
     internal fun attach(view: WebView, videoId: String) {
         webView = view
@@ -67,6 +69,7 @@ class YouTubePlayerController {
         currentTimeSeconds = 0f
         segmentEnded = false
         autoplayBlocked = false
+        failureMessage = null
         status = "플레이어 준비 중"
         debugEvent("webview_attached")
     }
@@ -139,14 +142,18 @@ class YouTubePlayerController {
             return
         }
         debugEvent("iframe_$event")
+        if (failureMessage != null && event.startsWith("state:") && event != "state:1") return
         when (event) {
             "ready" -> {
                 isReady = true
+                failureMessage = null
                 status = "준비 완료 · 재생 버튼을 누르세요."
             }
             "state:1" -> {
+                isReady = true
                 isPlaying = true
                 autoplayBlocked = false
+                failureMessage = null
                 status = "재생 중"
             }
             "state:2" -> {
@@ -178,6 +185,13 @@ class YouTubePlayerController {
             "error:153" -> status = "앱 식별용 HTTP Referer가 전달되지 않았습니다. (153)"
             "error:api_timeout" -> status = "YouTube API를 불러오지 못했습니다. 네트워크를 확인하세요."
             "error:cue_timeout" -> status = "영상을 준비하지 못했습니다. 네트워크를 확인하세요."
+            else -> if (event.startsWith("error:")) status = "영상을 재생할 수 없습니다. (${event.substringAfter(':')})"
+        }
+        if (event.startsWith("error:")) {
+            isReady = false
+            isPlaying = false
+            autoplayBlocked = false
+            failureMessage = status
         }
     }
 
@@ -185,6 +199,7 @@ class YouTubePlayerController {
         isReady = false
         isPlaying = false
         status = "플레이어를 불러오지 못했습니다. 네트워크를 확인하세요."
+        failureMessage = status
     }
 
     private fun releaseView(view: WebView): Boolean {
@@ -209,6 +224,7 @@ class YouTubePlayerController {
         if (!releaseView(view)) return false
         rendererGone = true
         status = "영상 처리 프로세스가 종료되었습니다. 화면을 다시 열어주세요."
+        failureMessage = status
         Log.e("ClassicFyYouTube", "WebView renderer exited (didCrash=$didCrash)")
         return true
     }

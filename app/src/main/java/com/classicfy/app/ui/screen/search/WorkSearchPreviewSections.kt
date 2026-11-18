@@ -1,6 +1,7 @@
 package com.classicfy.app.ui.screen.search
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,34 +30,31 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classicfy.app.R
 
-// Presentation-only copy. These names do not identify the recordings in PerformanceCatalog.
-private data class PreviewMusicCardData(val work: String, val performer: String)
-
-private val tastePreviewCards = listOf(
-    PreviewMusicCardData("쇼팽: 연습곡 Op.10 No.2", "마우리치오 폴리니"),
-    PreviewMusicCardData("리스트: 초절기교 연습곡 5번", "다닐 트리포노프"),
-    PreviewMusicCardData("베토벤: 피아노 소나타 30번 Op.109 1악장", "이반 소콜로프")
+// These exact composition IDs are curated from the bundled ATEPP Catalog.
+private val previewWorkIds = listOf(
+    "debussy_clair_de_lune", "atepp_composition_123", "atepp_composition_1656"
 )
-
-private val baroquePreviewCards = listOf(
-    PreviewMusicCardData("바흐: 평균율 클라비어곡집 1권 1번 전주곡", "글렌 굴드"),
-    PreviewMusicCardData("비발디: 사계 중 봄", "안네 소피 무터"),
-    PreviewMusicCardData("헨델: 수상 음악", "트레버 피녹 · 잉글리시 콘서트")
+private val baroquePreviewWorkIds = listOf(
+    "atepp_composition_546", "atepp_composition_526", "atepp_composition_465"
 )
 
 @Composable
-internal fun WorkSearchPreviewSections() {
+internal fun WorkSearchPreviewSections(works: List<Work>, onWorkClick: (String) -> Unit) {
+    val byId = works.associateBy(Work::id)
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        PreviewMusicSection("취향 맞춤 추천", tastePreviewCards, baroqueArtwork = false)
-        PreviewMusicSection("바로크 시대", baroquePreviewCards, baroqueArtwork = true)
+        PreviewMusicSection("추천 작품", previewWorkIds.mapNotNull(byId::get),
+            baroqueArtwork = false, onWorkClick = onWorkClick)
+        PreviewMusicSection("바로크 시대", baroquePreviewWorkIds.mapNotNull(byId::get),
+            baroqueArtwork = true, onWorkClick = onWorkClick)
     }
 }
 
 @Composable
 private fun PreviewMusicSection(
     title: String,
-    cards: List<PreviewMusicCardData>,
-    baroqueArtwork: Boolean
+    cards: List<Work>,
+    baroqueArtwork: Boolean,
+    onWorkClick: (String) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -80,16 +78,16 @@ private fun PreviewMusicSection(
             contentPadding = PaddingValues(horizontal = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(cards, key = { it.work }) { card ->
-                PreviewMusicCard(card, baroqueArtwork)
+            items(cards, key = Work::id) { work ->
+                PreviewMusicCard(work, baroqueArtwork) { onWorkClick(work.id) }
             }
         }
     }
 }
 
 @Composable
-private fun PreviewMusicCard(card: PreviewMusicCardData, baroqueArtwork: Boolean) {
-    Column(modifier = Modifier.width(144.dp)) {
+private fun PreviewMusicCard(work: Work, baroqueArtwork: Boolean, onClick: () -> Unit) {
+    Column(modifier = Modifier.width(144.dp).clickable(onClick = onClick)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -102,7 +100,7 @@ private fun PreviewMusicCard(card: PreviewMusicCardData, baroqueArtwork: Boolean
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            text = card.work,
+            text = work.title,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onBackground,
             minLines = 2,
@@ -111,7 +109,7 @@ private fun PreviewMusicCard(card: PreviewMusicCardData, baroqueArtwork: Boolean
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = card.performer,
+            text = work.composer,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

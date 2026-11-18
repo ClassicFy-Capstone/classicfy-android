@@ -8,13 +8,19 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import androidx.compose.ui.test.*
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.test.platform.app.InstrumentationRegistry
 import com.classicfy.app.data.atepp.AteppCatalogAssets
 import com.classicfy.app.ui.audio.PlaybackController
+import com.classicfy.app.ui.component.YouTubeHighlightControls
+import com.classicfy.app.ui.component.YouTubePlayerController
 import com.classicfy.app.ui.screen.performance.AteppServiceCatalog
 import com.classicfy.app.ui.screen.performance.PerformanceSelectionScreen
+import com.classicfy.app.ui.screen.search.WorkSearchScreen
+import com.classicfy.app.ui.screen.taste.TastePerformanceListScreen
+import com.classicfy.app.ui.taste.TasteSessionState
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -36,29 +42,265 @@ class AteppCatalogUiFlowTest {
         compose.onNode(hasSetTextAction()).performImeAction()
         compose.onNodeWithText("Claude Debussy: Suite bergamasque: III. Clair de lune").performClick()
 
-        compose.onNodeWithText("연주 1").assertExists()
-        compose.onNodeWithText("연주 2").assertExists()
-        compose.onNodeWithText("연주 3").assertDoesNotExist()
+        compose.onNodeWithText("선택한 연주").assertExists()
+        compose.onAllNodesWithText("Suite bergamasque: III. Clair de lune").assertCountEquals(1)
         compose.onNodeWithText("Emil Gilels").assertExists()
-        compose.onNodeWithText("기본 순서").assertDoesNotExist()
-        compose.onNodeWithContentDescription("좋아하는 연주로 표시").performClick()
-        compose.onNodeWithText("연주 2").performClick()
+        val density = InstrumentationRegistry.getInstrumentation().targetContext
+            .resources.displayMetrics.density
+        val selectedTab = compose.onNodeWithText("선택한 연주").fetchSemanticsNode().boundsInRoot
+        val allTab = compose.onNodeWithText("전체 보기").fetchSemanticsNode().boundsInRoot
+        assertTrue(allTab.left >= selectedTab.right)
+        assertTrue(allTab.left - selectedTab.right <= 16f * density)
+        val player = compose.onNodeWithTag("youtube_player").fetchSemanticsNode().boundsInRoot
+        val highlightTitle = compose.onNodeWithText("하이라이트 구간")
+            .fetchSemanticsNode().boundsInRoot
+        val highlightBar = compose.onNodeWithTag("highlight_playback_state")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(highlightTitle.top - player.bottom > highlightBar.top - highlightTitle.bottom)
+        compose.onNodeWithTag("favorite_atepp_03104").performClick()
+        compose.onNodeWithText("전체 보기").performClick()
+        compose.onNodeWithText("기본 순서").assertExists()
+        val sortButton = compose.onNodeWithText("기본 순서").fetchSemanticsNode().boundsInRoot
+        assertTrue(sortButton.left > allTab.right)
+        compose.onAllNodesWithText("Suite bergamasque: III. Clair de lune").assertCountEquals(1)
+        compose.onNodeWithTag("atepp_performance_list")
+            .performScrollToNode(hasText("Daniel Barenboim"))
         compose.onNodeWithText("Daniel Barenboim").assertExists()
-        compose.onNodeWithContentDescription("좋아하는 연주로 표시").performClick()
+        compose.onNodeWithTag("favorite_atepp_03108").performClick()
 
         compose.onNodeWithText("취향").performClick()
         compose.onNodeWithText("찜한 연주 2개").assertExists()
+        compose.onAllNodesWithText("Claude Debussy: Suite bergamasque: III. Clair de lune")
+            .assertCountEquals(2)
         compose.onNodeWithText("Emil Gilels").assertExists()
         compose.onNodeWithText("Daniel Barenboim").assertExists()
         compose.onNodeWithText("MY").performClick()
-        compose.onNodeWithText("개발용 예시 · 실제 AI 취향 분석이 아닙니다.").assertExists()
+        compose.onAllNodesWithText("취향 예시").assertCountEquals(0)
         compose.onNodeWithTag("my_taste_ROMANTIC_IMPRESSIONIST").performClick()
-        compose.onNodeWithText("개발용 예시 · 실제 AI 취향 분석이 아닙니다.").assertExists()
+        compose.onAllNodesWithText("취향 예시 · 아래 특징과 연주 개수는 설명을 위한 예시예요.")
+            .assertCountEquals(0)
+        compose.onAllNodesWithText("님이 선택한 연주로 살펴보는", substring = true)
+            .assertCountEquals(1)
         compose.onNodeWithTag("taste_performance_atepp_03104").assertExists()
         compose.onNodeWithTag("taste_performance_atepp_03108").assertExists()
         compose.onNodeWithText("취향").performClick()
         compose.onAllNodesWithContentDescription("좋아하는 연주 표시 해제").onFirst().performClick()
         compose.onNodeWithText("찜한 연주 1개").assertExists()
+    }
+    @Test fun fullSearchOpensSingleCandidateComposition() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val work = requireNotNull(service.catalogWorks.find { it.id == "atepp_composition_580" })
+        val playback = PlaybackController(context)
+        val selectedWork = mutableStateOf<String?>(null)
+        compose.setContent {
+            ClassicFyTheme {
+                if (selectedWork.value == null) {
+                    WorkSearchScreen(
+                        works = service.catalogWorks, catalogWorks = service.catalogWorks,
+                        onWorkClick = { selectedWork.value = it },
+                        onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
+                    )
+                } else {
+                    PerformanceSelectionScreen(
+                        workId = requireNotNull(selectedWork.value),
+                        works = service.works, serviceCatalog = service,
+                        playbackController = playback,
+                        onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
+                        favoriteIds = emptySet(), onFavoriteToggle = {},
+                        onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
+                    )
+                }
+            }
+        }
+        assertEquals(471, service.catalogWorks.size)
+        compose.onNodeWithText("추천 작품").assertExists()
+        compose.onNodeWithText("바로크 시대").assertExists()
+        compose.onNodeWithText("ATEPP 작품 479개").assertDoesNotExist()
+        compose.onNodeWithText("베토벤: 교향곡 5번 운명").assertDoesNotExist()
+        compose.onNode(hasSetTextAction()).performTextInput(work.title)
+        compose.onNode(hasSetTextAction()).performImeAction()
+        compose.onNodeWithText(work.composer + ": " + work.title).performClick()
+        compose.onNodeWithText("선택한 연주").assertExists()
+        compose.onNodeWithText("연주 2").assertDoesNotExist()
+        compose.onNodeWithText("전체 보기").performClick()
+        compose.onNodeWithTag("atepp_performance_list").performScrollToIndex(0)
+        compose.runOnIdle { playback.release() }
+    }
+
+    @Test fun unavailableDirectRouteIsEmptyAndLargeCompositionListRenders() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val playback = PlaybackController(context)
+        val selectedWork = mutableStateOf("atepp_composition_1163")
+        val firstVisibleId = service.performancesFor("atepp_composition_1222").first().id
+        compose.setContent {
+            ClassicFyTheme {
+                PerformanceSelectionScreen(
+                    workId = selectedWork.value,
+                    initialPerformanceId = "atepp_05798",
+                    works = service.works, serviceCatalog = service,
+                    playbackController = playback,
+                    onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
+                    favoriteIds = emptySet(), onFavoriteToggle = {},
+                    onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
+                )
+            }
+        }
+        compose.onNodeWithTag("youtube_player").assertDoesNotExist()
+        compose.onNodeWithText("이 작품의 연주가 없습니다.").assertExists()
+        compose.onNodeWithTag("favorite_atepp_05798").assertDoesNotExist()
+        compose.runOnIdle { selectedWork.value = "atepp_composition_1222" }
+        compose.onNodeWithTag("favorite_$firstVisibleId").assertExists()
+        compose.onNodeWithText("전체 보기").performClick()
+        compose.onNodeWithTag("atepp_performance_list").performScrollToIndex(54)
+        compose.runOnIdle { playback.release() }
+    }
+    @Test fun compositionWithNoPlayableMatchesIsAbsentFromSearch() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val work = requireNotNull(service.works.find { it.id == "atepp_composition_1163" })
+        assertFalse(service.catalogWorks.any { it.id == work.id })
+        compose.setContent {
+            ClassicFyTheme {
+                WorkSearchScreen(
+                    works = service.catalogWorks, catalogWorks = service.catalogWorks,
+                    onWorkClick = {}, onSearchTabClick = {}, onTasteTabClick = {},
+                    onMyTabClick = {}
+                )
+            }
+        }
+        compose.onNode(hasSetTextAction()).performTextInput(work.title)
+        compose.onNode(hasSetTextAction()).performImeAction()
+        compose.onNodeWithText(work.composer + ": " + work.title).assertDoesNotExist()
+    }
+
+    @Test fun mozartK576ShowsOnlyFiveServiceCandidatesAndSortToggles() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val ids = listOf("atepp_05165", "atepp_05192", "atepp_05221",
+            "atepp_05226", "atepp_05232")
+        assertEquals(ids, service.performancesFor("atepp_composition_1115").map { it.id })
+        val playback = PlaybackController(context)
+        compose.setContent {
+            ClassicFyTheme {
+                PerformanceSelectionScreen(
+                    workId = "atepp_composition_1115",
+                    initialPerformanceId = "atepp_05167",
+                    works = service.works, serviceCatalog = service, serviceOnly = true,
+                    playbackController = playback,
+                    onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
+                    favoriteIds = emptySet(), onFavoriteToggle = {},
+                    onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
+                )
+            }
+        }
+        compose.onNodeWithTag("favorite_atepp_05165").assertExists()
+        compose.onNodeWithTag("favorite_atepp_05167").assertDoesNotExist()
+        compose.onNodeWithText("전체 보기").performClick()
+        ids.forEach { id ->
+            compose.onNodeWithTag("atepp_performance_list")
+                .performScrollToNode(hasTestTag("favorite_$id"))
+            compose.onNodeWithTag("favorite_$id").assertExists()
+        }
+        compose.onNodeWithText("기본 순서").performClick()
+        compose.onNodeWithText("역순").assertExists()
+        compose.onNodeWithText("역순").performClick()
+        compose.onNodeWithText("기본 순서").assertExists()
+        compose.runOnIdle { playback.release() }
+    }
+
+    @Test fun savedReviewFavoriteIsPreservedButHiddenFromFavorites() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val saved = TasteSessionState(favoriteIds = setOf("atepp_05798", "atepp_03104"))
+        val visible = saved.favoritePerformanceIds.mapNotNull(service::performanceByAndroidId)
+        val hiddenArtist = requireNotNull(service.catalogPerformances.find { it.perfId == "05798" }).artist
+        assertEquals(setOf("atepp_05798", "atepp_03104"), saved.favoritePerformanceIds)
+        assertEquals(listOf("atepp_03104"), visible.map { it.id })
+        compose.setContent {
+            ClassicFyTheme {
+                TastePerformanceListScreen(
+                    performances = visible, addedAtById = emptyMap(),
+                    onPerformanceClick = {}, onRemoveFavorite = {}, onRestoreFavorite = {},
+                    onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
+                )
+            }
+        }
+        compose.onNodeWithText("찜한 연주 1개").assertExists()
+        compose.onNodeWithText("Emil Gilels").assertExists()
+        compose.onNodeWithText(hiddenArtist).assertDoesNotExist()
+        assertTrue("Stored favorite ID must remain untouched", "atepp_05798" in saved.favoritePerformanceIds)
+    }
+
+    @Test fun nonCatalogMockWorkNeverShowsExampleVideoAsARecording() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val playback = PlaybackController(context)
+        compose.setContent {
+            ClassicFyTheme {
+                PerformanceSelectionScreen(
+                    workId = "beethoven_symphony_5",
+                    works = service.works, serviceCatalog = service, serviceOnly = true,
+                    playbackController = playback,
+                    onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
+                    favoriteIds = emptySet(), onFavoriteToggle = {},
+                    onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
+                )
+            }
+        }
+        compose.onNodeWithText("이 작품의 연주가 없습니다.").assertExists()
+        compose.onNodeWithTag("youtube_player").assertDoesNotExist()
+        compose.onAllNodesWithContentDescription("좋아하는 연주로 표시").assertCountEquals(0)
+        compose.onNodeWithText("내 스타일 1").assertDoesNotExist()
+        compose.runOnIdle { playback.release() }
+    }
+
+    @Test fun iframeErrorIsVisibleAndDisablesHighlightPlayback() {
+        val controller = YouTubePlayerController()
+        compose.setContent {
+            ClassicFyTheme {
+                YouTubeHighlightControls(
+                    startSeconds = 1.25, endSeconds = 9.75,
+                    controller = controller, enabled = true,
+                    tagPrefix = "highlight", onPlayRequest = {}
+                )
+            }
+        }
+        compose.runOnIdle {
+            controller.onPlayerEvent("ready")
+            controller.onPlayerEvent("error:150")
+        }
+        compose.onNodeWithTag("highlight_error").assertTextContains("임베드", substring = true)
+        compose.onNodeWithTag("highlight_toggle").assertIsNotEnabled()
+    }
+    @Test fun automaticCandidateOutsideDebussyUsesItsOwnVideoAndPreciseRange() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val id = "atepp_06611"
+        val metadata = requireNotNull(service.playbackFor(id)?.metadata)
+        assertEquals("UvhQ_WNEiyY", metadata.videoId)
+        assertEquals(13.6566, metadata.startSeconds)
+        assertEquals(23.9367, metadata.endSeconds)
+        assertEquals(false, metadata.humanVerified)
+        val playback = PlaybackController(context)
+        compose.setContent {
+            ClassicFyTheme {
+                PerformanceSelectionScreen(
+                    workId = "atepp_composition_1194",
+                    initialPerformanceId = id,
+                    works = service.works, serviceCatalog = service,
+                    playbackController = playback,
+                    onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
+                    favoriteIds = emptySet(), onFavoriteToggle = {},
+                    onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
+                )
+            }
+        }
+        compose.onNodeWithText("YouTube 자동 매칭 · 사람 검증 전").assertDoesNotExist()
+        compose.onNodeWithTag("youtube_player").assertExists()
+        compose.onNodeWithTag("highlight_toggle").assertExists()
+        compose.runOnIdle { playback.release() }
     }
     @Test fun releasedHighlightStartsAndStopsAtCatalogRange() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -91,6 +333,48 @@ class AteppCatalogUiFlowTest {
         }
         assertTrue("ATEPP highlight never reported PLAYING", playing)
         compose.waitUntil(50_000) { status() == "구간 재생 종료" }
+        compose.runOnIdle { playback.release() }
+    }
+    @Test fun changingCompositionStopsOldVideoAndReturnDoesNotAutoplay() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val audio = context.getSystemService(AudioManager::class.java)
+        fun mediaPlaying(): Boolean = audio.activePlaybackConfigurations.any {
+            it.audioAttributes.usage == AudioAttributes.USAGE_MEDIA
+        }
+        assertFalse("Other media must be stopped before this audio test", mediaPlaying())
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val playback = PlaybackController(context)
+        val selectedWork = mutableStateOf("debussy_clair_de_lune")
+        compose.setContent {
+            ClassicFyTheme {
+                PerformanceSelectionScreen(
+                    workId = selectedWork.value,
+                    works = service.works, serviceCatalog = service,
+                    playbackController = playback,
+                    onBackClick = {}, onWorkClick = { selectedWork.value = it },
+                    onDirectPlay = {}, favoriteIds = emptySet(), onFavoriteToggle = {},
+                    onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
+                )
+            }
+        }
+        fun status(): String = compose.onNodeWithTag("highlight_playback_state")
+            .fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        compose.waitUntil(30_000) { status().contains("준비 완료") }
+        compose.onNodeWithTag("highlight_toggle").performClick()
+        compose.waitUntil(20_000) { status() == "재생 중" }
+        compose.waitUntil(10_000) { mediaPlaying() }
+        compose.runOnIdle { selectedWork.value = "atepp_composition_1163" }
+        compose.onNodeWithTag("youtube_player").assertDoesNotExist()
+        compose.waitUntil(10_000) { !mediaPlaying() }
+        compose.runOnIdle { selectedWork.value = "debussy_clair_de_lune" }
+        compose.waitUntil(30_000) { status().contains("준비 완료") }
+        var resumedUnexpectedly = false
+        val observationStart = SystemClock.elapsedRealtime()
+        compose.waitUntil(4_000) {
+            resumedUnexpectedly = resumedUnexpectedly || status() == "재생 중" || mediaPlaying()
+            SystemClock.elapsedRealtime() - observationStart >= 2_000
+        }
+        assertFalse("Changing works must not resume the previous video", resumedUnexpectedly)
         compose.runOnIdle { playback.release() }
     }
     @Test fun navigatingAwayStopsAudioAndReturnDoesNotAutoplay() {

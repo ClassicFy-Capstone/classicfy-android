@@ -58,7 +58,8 @@ internal fun WorkSearchScreen(
     onTasteTabClick: () -> Unit,
     onMyTabClick: () -> Unit,
     modifier: Modifier = Modifier,
-    works: List<Work> = mockWorks
+    works: List<Work> = emptyList(),
+    catalogWorks: List<Work> = emptyList()
 ) {
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(""))
@@ -74,11 +75,12 @@ internal fun WorkSearchScreen(
     }
     val searchTerm = (submittedQuery ?: query.text).trim()
     val matchingWorks = remember(searchTerm, works) { works.filter { it.matchesSearch(searchTerm) } }
-    val suggestions = remember(query.text, works) {
+    val allSuggestions = remember(works) {
+        works.flatMap(Work::searchTerms).distinctBy { it.lowercase() }
+    }
+    val suggestions = remember(query.text, allSuggestions) {
         val term = query.text.trim()
-        if (term.isEmpty()) emptyList() else works
-            .flatMap(Work::searchTerms)
-            .distinctBy { it.lowercase() }
+        if (term.isEmpty()) emptyList() else allSuggestions
             .filter { it.contains(term, ignoreCase = true) }
             .sortedBy { suggestion ->
                 when {
@@ -176,7 +178,9 @@ internal fun WorkSearchScreen(
                 else PaddingValues(horizontal = 24.dp, vertical = 16.dp)
         ) {
             if (showPreview) {
-                item(key = "search_preview") { WorkSearchPreviewSections() }
+                item(key = "search_preview") {
+                    WorkSearchPreviewSections(catalogWorks, onWorkClick)
+                }
             } else if (isTyping) {
                 if (suggestions.isEmpty()) {
                     item {

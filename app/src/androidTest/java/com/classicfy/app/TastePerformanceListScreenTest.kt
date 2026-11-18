@@ -11,8 +11,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.classicfy.app.ui.screen.performance.mockTastePerformances
 import com.classicfy.app.ui.screen.taste.TastePerformanceListScreen
-import com.classicfy.app.ui.screen.taste.debugTasteExamples
-import com.classicfy.app.ui.taste.TasteEraGroup
 import com.classicfy.app.ui.taste.TasteSessionState
 import com.classicfy.app.ui.theme.ClassicFyTheme
 import org.junit.Assert.assertEquals
@@ -24,63 +22,46 @@ import org.junit.Test
 class TastePerformanceListScreenTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun debugExamplesStaySeparateUntilFavoritedAndCanBeRemoved() {
+    @Test fun onlySavedFavoritesAppearAndCanBeRemoved() {
         val session = TasteSessionState()
+        session.addFavorite("bach_goldberg_0")
         compose.setContent {
             ClassicFyTheme {
                 TastePerformanceListScreen(
                     performances = mockTastePerformances(session.favoritePerformanceIds),
-                    examplePerformances = debugTasteExamples(
-                        session.favoritePerformanceIds, isDebuggable = true,
-                        previouslyFavoritedIds = session.favoriteAddedAtById.keys
-                    ),
                     addedAtById = session.favoriteAddedAtById,
                     onPerformanceClick = {},
                     onRemoveFavorite = session::removeFavorite,
                     onRestoreFavorite = session::restoreFavorite,
-                    onAddFavorite = { session.addFavorite(it) },
                     onSearchTabClick = {},
                     onTasteTabClick = {},
                     onMyTabClick = {}
                 )
             }
         }
-        compose.onNodeWithText("찜한 연주 0개").assertIsDisplayed()
-        compose.onNodeWithText("찜한 연주가 없습니다").assertIsDisplayed()
-        compose.onNodeWithText("개발용 예시 · 실제 찜 아님").assertIsDisplayed()
+        compose.onNodeWithText("찜한 연주 1개").assertIsDisplayed()
+        compose.onAllNodesWithText("개발용 예시 · 실제 찜 아님").assertCountEquals(0)
         compose.onAllNodesWithText("내 연주 취향 분석").assertCountEquals(0)
         compose.onAllNodesWithContentDescription("취향 연주로 돌아가기").assertCountEquals(0)
-        compose.runOnIdle { assertFalse(session.hasTaste(TasteEraGroup.BAROQUE)) }
-
-        compose.onAllNodesWithContentDescription("좋아하는 연주로 표시")[0].performClick()
-        compose.onNodeWithText("찜한 연주 1개").assertIsDisplayed()
-        compose.runOnIdle {
-            assertEquals(setOf("bach_goldberg_0"), session.favoritePerformanceIds)
-            assertTrue(session.hasTaste(TasteEraGroup.BAROQUE))
-        }
+        compose.runOnIdle { assertEquals(setOf("bach_goldberg_0"), session.favoritePerformanceIds) }
         compose.onAllNodesWithContentDescription("좋아하는 연주 표시 해제")[0].performClick()
         compose.runOnIdle {
             assertTrue(session.favoritePerformanceIds.isEmpty())
-            assertFalse(session.hasTaste(TasteEraGroup.BAROQUE))
-            assertEquals(2, debugTasteExamples(
-                session.favoritePerformanceIds, true, session.favoriteAddedAtById.keys
-            ).size)
         }
+        compose.onNodeWithText("찜한 연주 0개").assertIsDisplayed()
         compose.onAllNodesWithText("글렌 굴드").assertCountEquals(0)
     }
 
-    @Test fun searchFiltersExamplesWithoutChangingFavorites() {
+    @Test fun searchDoesNotShowMockExamplesWhenNoFavoritesExist() {
         val session = TasteSessionState()
         compose.setContent {
             ClassicFyTheme {
                 TastePerformanceListScreen(
                     performances = emptyList(),
-                    examplePerformances = debugTasteExamples(emptySet(), isDebuggable = true),
                     addedAtById = emptyMap(),
                     onPerformanceClick = {},
                     onRemoveFavorite = {},
                     onRestoreFavorite = {},
-                    onAddFavorite = {},
                     onSearchTabClick = {},
                     onTasteTabClick = {},
                     onMyTabClick = {}
@@ -88,7 +69,7 @@ class TastePerformanceListScreenTest {
             }
         }
         compose.onNodeWithTag("taste_search").performTextInput("모차르트")
-        compose.onNodeWithText("카를 뵘").assertIsDisplayed()
+        compose.onAllNodesWithText("카를 뵘").assertCountEquals(0)
         compose.onAllNodesWithText("글렌 굴드").assertCountEquals(0)
         compose.runOnIdle { assertTrue(session.favoritePerformanceIds.isEmpty()) }
     }

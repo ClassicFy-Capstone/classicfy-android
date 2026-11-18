@@ -17,8 +17,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.platform.app.InstrumentationRegistry
+import com.classicfy.app.data.atepp.AteppCatalogAssets
 import com.classicfy.app.ui.audio.PlaybackController
 import com.classicfy.app.ui.navigation.ClassicFyApp
+import com.classicfy.app.ui.screen.performance.AteppServiceCatalog
 import com.classicfy.app.ui.screen.performance.PerformanceSelectionScreen
 import com.classicfy.app.ui.theme.ClassicFyTheme
 import java.io.File
@@ -26,6 +28,7 @@ import java.io.FileOutputStream
 import org.junit.Rule
 import org.junit.Test
 import org.junit.Assume.assumeTrue
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 
 class PerformanceSelectionRebuildTest {
@@ -98,11 +101,17 @@ class PerformanceSelectionRebuildTest {
 
     @Test fun oneCandidateHasNoDuplicateTabsOrVideo() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val workId = "atepp_composition_580"
+        val candidate = service.performancesFor(workId).single()
+        assertEquals("atepp_02820", candidate.id)
         val playback = PlaybackController(context)
         compose.setContent {
             ClassicFyTheme {
                 PerformanceSelectionScreen(
-                    workId = "beethoven_sonata_op109_movement1",
+                    workId = workId,
+                    initialPerformanceId = candidate.id,
+                    works = service.works, serviceCatalog = service, serviceOnly = true,
                     playbackController = playback,
                     onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
                     favoriteIds = emptySet(), onFavoriteToggle = {},
@@ -111,11 +120,18 @@ class PerformanceSelectionRebuildTest {
                 )
             }
         }
-        compose.onNodeWithText("내 스타일 1").assertExists()
-        compose.onNodeWithText("내 스타일 2").assertDoesNotExist()
-        compose.onNodeWithText("다른 스타일 1").assertDoesNotExist()
-        compose.onNodeWithText("이 연주에는 YouTube 영상이 없습니다.").assertExists()
-        capture("performance_one_candidate_no_video.png")
+        compose.onAllNodesWithText("선택한 연주").assertCountEquals(1)
+        compose.onAllNodesWithText(candidate.performer).assertCountEquals(1)
+        compose.onAllNodesWithTag("youtube_player").assertCountEquals(1)
+        compose.onNodeWithText("현재 이 연주는 재생할 수 없습니다.").assertDoesNotExist()
+        compose.onNodeWithText("전체 보기").performClick()
+        compose.onAllNodesWithText("선택한 연주").assertCountEquals(1)
+        compose.onAllNodesWithText(candidate.performer).assertCountEquals(1)
+        compose.onAllNodesWithContentDescription("연주 정보 펼치기").assertCountEquals(1)
+        compose.onNodeWithTag("youtube_player").assertDoesNotExist()
+        compose.onNodeWithContentDescription("연주 정보 펼치기").performClick()
+        compose.onAllNodesWithTag("youtube_player").assertCountEquals(1)
+        compose.onNodeWithText("현재 이 연주는 재생할 수 없습니다.").assertDoesNotExist()
         compose.runOnIdle { playback.release() }
     }
 
@@ -125,21 +141,21 @@ class PerformanceSelectionRebuildTest {
             compose.onAllNodesWithText("개발용 · 홈 바로가기").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("개발용 · 홈 바로가기").performClick()
-        compose.onNode(hasSetTextAction()).performTextInput("골드베르크")
-        compose.onNodeWithText("골드베르크 변주곡").performClick()
-        compose.onNodeWithText("바흐: 골드베르크 변주곡").performClick()
-        compose.onNodeWithText("내 스타일 1").assertExists()
+        compose.onNode(hasSetTextAction()).performTextInput("Clair de lune")
+        compose.onNode(hasSetTextAction()).performImeAction()
+        compose.onNodeWithText("Claude Debussy: Suite bergamasque: III. Clair de lune").performClick()
+        compose.onNodeWithText("선택한 연주").assertExists()
         capture("performance_real_search_route.png")
-        compose.onNodeWithText("전체 보기").performScrollTo().performClick()
-        compose.onNodeWithText("내 스타일과 가까운 순", substring = true).assertExists()
+        compose.onNodeWithText("전체 보기").performClick()
+        compose.onNodeWithText("기본 순서").assertExists()
         capture("performance_real_search_all.png")
-        compose.onNodeWithText("내 스타일 1").performScrollTo().performClick()
-        compose.onNodeWithContentDescription("좋아하는 연주로 표시").performClick()
+        compose.onNodeWithText("선택한 연주").performClick()
+        compose.onNodeWithTag("favorite_atepp_03104").performClick()
         capture("performance_favorited.png")
         compose.onNodeWithText("취향").performClick()
-        compose.onNodeWithText("글렌 굴드").performClick()
-        compose.onNodeWithText("글렌 굴드").assertExists()
-        compose.onNodeWithText("내 스타일 1").assertExists()
+        compose.onNodeWithText("Emil Gilels").performClick()
+        compose.onNodeWithText("Emil Gilels").assertExists()
+        compose.onNodeWithText("선택한 연주").assertExists()
     }
 
     @Test fun youtubePlaybackReportsRealPlayingAndSeek() {

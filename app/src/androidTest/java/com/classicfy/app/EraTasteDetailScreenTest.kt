@@ -20,7 +20,7 @@ import org.junit.Test
 class EraTasteDetailScreenTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun keywordsChangeFeaturesAndOnlyOnePerformanceIsExpanded() {
+    @Test fun mockAnalysisRestoresDetailedExampleWithoutClaimingRealAnalysis() {
         val era = TasteEraGroup.CLASSICAL
         val ids = linkedSetOf("beethoven_moonlight_0", "beethoven_moonlight_1")
         val state = EraTasteUiState(era, ids, mockTasteAnalysisFor(era, ids))
@@ -35,25 +35,23 @@ class EraTasteDetailScreenTest {
             }
         }
         compose.onNodeWithText("취향 상세 설명").assertIsDisplayed()
+        compose.onAllNodesWithText("취향 예시 · 아래 특징과 연주 개수는 설명을 위한 예시예요.")
+            .assertCountEquals(0)
         compose.onAllNodesWithText("테스트님은 고전주의에서", substring = true)
+            .assertCountEquals(0)
+        compose.onAllNodesWithText("테스트님이 선택한 연주로 살펴보는", substring = true)
             .assertCountEquals(1)
-        compose.onAllNodesWithText("시연용", substring = true).assertCountEquals(0)
-        compose.onAllNodesWithText("역동적인 연주 2개 | 차분한 연주 1개")
+        compose.onAllNodesWithText("예시 · 역동적인 연주 2개 | 차분한 연주 1개")
             .assertCountEquals(1)
-        compose.onAllNodesWithTag("taste_axis_divider_0").assertCountEquals(1)
-        compose.onAllNodesWithTag("taste_axis_divider_1").assertCountEquals(1)
         compose.onAllNodesWithTag("feature_TEMPO").assertCountEquals(1)
         compose.onAllNodesWithTag("feature_DYNAMICS").assertCountEquals(1)
         compose.onNodeWithTag("taste_axis_RUBATO").performClick()
-        compose.onAllNodesWithText("밀당하는 연주 2개 | 정석적인 연주 1개")
+        compose.onAllNodesWithText("예시 · 밀당하는 연주 2개 | 정석적인 연주 1개")
             .assertCountEquals(1)
         compose.onAllNodesWithTag("feature_TEMPO").assertCountEquals(0)
         compose.onAllNodesWithTag("feature_RUBATO").assertCountEquals(1)
-        compose.onNodeWithTag("taste_performance_beethoven_moonlight_1")
-            .performClick()
-        compose.onAllNodesWithTag("feature_RUBATO").assertCountEquals(1)
-        compose.onNodeWithTag("taste_performance_beethoven_moonlight_1")
-            .performClick()
+        compose.onNodeWithTag("taste_performance_beethoven_moonlight_1").performClick()
+        compose.onNodeWithTag("taste_performance_beethoven_moonlight_1").performClick()
         compose.onAllNodesWithTag("feature_RUBATO").assertCountEquals(0)
     }
 }

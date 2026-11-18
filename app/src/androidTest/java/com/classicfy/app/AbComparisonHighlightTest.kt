@@ -66,7 +66,12 @@ class AbComparisonHighlightTest {
     }
 
     private fun assertFirstButtonPlayback(side: String) {
-        compose.waitUntil(25_000) { status(side).contains("준비 완료") }
+        compose.waitUntil(25_000) {
+            status(side).contains("준비 완료") ||
+                compose.onAllNodesWithTag("ab_${side}_highlight_error").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertTrue("IFrame must finish cueing before first playback; status=${status(side)}",
+            status(side).contains("준비 완료"))
         val initialRemaining = remaining(side)
         var sawPlaying = false
         var sawEnded = false
@@ -173,6 +178,9 @@ class AbComparisonHighlightTest {
         }.isSuccess
         assertTrue("A must resume after B, using a real IFrame PLAYING event", aResumed)
         compose.waitUntil(5_000) { status("b") != "재생 중" }
+        compose.onNodeWithTag("ab_b_highlight_toggle").performScrollTo().performClick()
+        compose.waitUntil(15_000) { status("b") == "재생 중" }
+        compose.waitUntil(5_000) { status("a") != "재생 중" }
         compose.onNodeWithText("연주 A").performScrollTo().performClick()
         compose.onNodeWithText("선택 완료").performScrollTo().assertIsEnabled()
         capture("ab_highlight_complete_enabled.png")

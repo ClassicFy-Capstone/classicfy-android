@@ -91,18 +91,13 @@ internal fun EraTasteDetailScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                if (result.source == TasteAnalysisSource.MOCK) {
-                    Text("개발용 예시 · 실제 AI 취향 분석이 아닙니다.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(8.dp))
-                }
+                val isExample = result.source == TasteAnalysisSource.MOCK
                 val summary = buildAnnotatedString {
                     val emphasis = SpanStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     withStyle(emphasis) { append(nickname) }
-                    append("님은 ")
+                    append(if (isExample) "님이 선택한 연주로 살펴보는\n" else "님은 ")
                     withStyle(emphasis) { append(eraGroup.displayName()) }
-                    append("에서\n")
+                    append(if (isExample) " 취향 예시\n" else "에서\n")
                     result.axes.forEachIndexed { index, axis ->
                         if (index > 0) append(" ")
                         withStyle(SpanStyle(color = axis.keyword.color,
@@ -110,7 +105,7 @@ internal fun EraTasteDetailScreen(
                             append(axis.keyword.label)
                         }
                     }
-                    append("\n연주를 좋아해요")
+                    append(if (isExample) "\n표현을 살펴보세요" else "\n연주를 좋아해요")
                 }
                 Text(summary, style = MaterialTheme.typography.bodyLarge.copy(
                     fontSize = 16.sp, lineHeight = 27.sp, fontWeight = FontWeight.Medium
@@ -155,7 +150,8 @@ internal fun EraTasteDetailScreen(
                     "${axis.keyword.label} 연주 ${axis.preferredPerformanceCount}개 | " +
                         "${axis.keyword.opposite().label} 연주 ${axis.oppositePerformanceCount}개"
                 } else "연주 개수 정보가 준비 중이에요."
-                Text(counts, style = MaterialTheme.typography.bodyMedium.copy(
+                Text(if (isExample) "예시 · $counts" else counts,
+                    style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = 13.sp, lineHeight = 19.sp
                 ), color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.testTag("taste_axis_counts"))
