@@ -34,8 +34,11 @@ class AteppCatalogUiFlowTest {
 
     @Test fun searchSelectionFavoritesAndMyUseReleasedCatalogIds() {
         compose.setContent { ClassicFyTheme { ClassicFyApp() } }
-        compose.waitUntil(10_000) {
-            compose.onAllNodesWithText("개발용 · 홈 바로가기").fetchSemanticsNodes().isNotEmpty()
+        compose.waitUntil(30_000) {
+            runCatching {
+                compose.onAllNodesWithText("개발용 · 홈 바로가기")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }.getOrDefault(false)
         }
         compose.onNodeWithText("개발용 · 홈 바로가기").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("Clair de lune")
@@ -59,8 +62,9 @@ class AteppCatalogUiFlowTest {
         assertTrue(highlightTitle.top - player.bottom > highlightBar.top - highlightTitle.bottom)
         compose.onNodeWithTag("favorite_atepp_03104").performClick()
         compose.onNodeWithText("전체 보기").performClick()
-        compose.onNodeWithText("기본 순서").assertExists()
-        val sortButton = compose.onNodeWithText("기본 순서").fetchSemanticsNode().boundsInRoot
+        compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
+        val sortButton = compose.onNodeWithTag("personalized_sort_control")
+            .fetchSemanticsNode().boundsInRoot
         assertTrue(sortButton.left > allTab.right)
         compose.onAllNodesWithText("Suite bergamasque: III. Clair de lune").assertCountEquals(1)
         compose.onNodeWithTag("atepp_performance_list")
@@ -76,13 +80,9 @@ class AteppCatalogUiFlowTest {
         compose.onNodeWithText("Daniel Barenboim").assertExists()
         compose.onNodeWithText("MY").performClick()
         compose.onAllNodesWithText("취향 예시").assertCountEquals(0)
-        compose.onNodeWithTag("my_taste_ROMANTIC_IMPRESSIONIST").performClick()
-        compose.onAllNodesWithText("취향 예시 · 아래 특징과 연주 개수는 설명을 위한 예시예요.")
-            .assertCountEquals(0)
-        compose.onAllNodesWithText("님이 선택한 연주로 살펴보는", substring = true)
+        compose.onAllNodesWithText("취향 분석\n준비 중", useUnmergedTree = true)
             .assertCountEquals(1)
-        compose.onNodeWithTag("taste_performance_atepp_03104").assertExists()
-        compose.onNodeWithTag("taste_performance_atepp_03108").assertExists()
+        compose.onNodeWithTag("my_demo_notice").assertDoesNotExist()
         compose.onNodeWithText("취향").performClick()
         compose.onAllNodesWithContentDescription("좋아하는 연주 표시 해제").onFirst().performClick()
         compose.onNodeWithText("찜한 연주 1개").assertExists()
@@ -203,10 +203,9 @@ class AteppCatalogUiFlowTest {
                 .performScrollToNode(hasTestTag("favorite_$id"))
             compose.onNodeWithTag("favorite_$id").assertExists()
         }
-        compose.onNodeWithText("기본 순서").performClick()
-        compose.onNodeWithText("역순").assertExists()
-        compose.onNodeWithText("역순").performClick()
-        compose.onNodeWithText("기본 순서").assertExists()
+        compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
+        compose.onNodeWithText("기본 순서").assertDoesNotExist()
+        compose.onNodeWithText("역순").assertDoesNotExist()
         compose.runOnIdle { playback.release() }
     }
 

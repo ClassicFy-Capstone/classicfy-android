@@ -37,10 +37,10 @@ class PerformanceBrowsingNavigationTest {
     @Test fun allViewReturnsToSelectedTabBeforeNavigationHistory() {
         openDebussyFromSearch()
         compose.onNodeWithText("전체 보기").performClick()
-        compose.onNodeWithText("기본 순서").assertExists()
+        compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
         Espresso.pressBack()
         compose.onNodeWithText("선택한 연주").assertExists()
-        compose.onNodeWithText("기본 순서").assertDoesNotExist()
+        compose.onNodeWithTag("personalized_sort_control").assertDoesNotExist()
         compose.onNodeWithText("MY").performClick()
         compose.onNodeWithText("마이 페이지").assertExists()
         compose.onNodeWithText("검색").performClick()
@@ -63,38 +63,28 @@ class PerformanceBrowsingNavigationTest {
         compose.onNodeWithText("Emil Gilels").assertExists()
     }
 
-    @Test fun allViewSortIsRestoredAfterReturningFromNextWork() {
+    @Test fun allViewKeepsDisabledSortAfterReturningFromNextWork() {
         openDebussyFromSearch()
         compose.onNodeWithText("전체 보기").performClick()
-        compose.onNodeWithText("기본 순서").performClick()
-        compose.onNodeWithText("역순").assertExists()
+        compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
         compose.onNodeWithText("다음 작품으로 넘어가기").performClick()
         Espresso.pressBack()
         compose.onNodeWithText("Suite bergamasque: III. Clair de lune").assertExists()
-        compose.onNodeWithText("역순").assertExists()
+        compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
     }
 
-    @Test fun allViewSortTogglesImmediatelyAndReversesList() {
+    @Test fun allViewKeepsCatalogOrderWhilePersonalizedSortIsDisabled() {
         openDebussyFromSearch()
-        compose.onNodeWithText("기본 순서").assertDoesNotExist()
+        compose.onNodeWithTag("personalized_sort_control").assertDoesNotExist()
         compose.onNodeWithText("전체 보기").performClick()
+        compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
         val list = compose.onNodeWithTag("atepp_performance_list")
         list.performScrollToIndex(0)
         assertTrue(compose.onNodeWithTag("favorite_atepp_03104")
             .fetchSemanticsNode().boundsInRoot.top < compose.onNodeWithTag("favorite_atepp_03106")
             .fetchSemanticsNode().boundsInRoot.top)
 
-        compose.onNodeWithText("기본 순서").performClick()
-        compose.onAllNodesWithText("기본 순서").assertCountEquals(0)
-        compose.onAllNodesWithText("역순").assertCountEquals(1)
-        list.performScrollToIndex(0)
-        assertTrue(compose.onNodeWithTag("favorite_atepp_03117")
-            .fetchSemanticsNode().boundsInRoot.top < compose.onNodeWithTag("favorite_atepp_03115")
-            .fetchSemanticsNode().boundsInRoot.top)
-
-        compose.onNodeWithText("역순").performClick()
-        compose.onAllNodesWithText("역순").assertCountEquals(0)
-        compose.onAllNodesWithText("기본 순서").assertCountEquals(1)
+        list.performScrollToIndex(8)
         list.performScrollToIndex(0)
         assertTrue(compose.onNodeWithTag("favorite_atepp_03104")
             .fetchSemanticsNode().boundsInRoot.top < compose.onNodeWithTag("favorite_atepp_03106")

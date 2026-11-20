@@ -136,6 +136,13 @@ internal fun MyPageScreen(
                 onTasteDetail = onTasteDetail,
                 modifier = Modifier.padding(horizontal = 24.dp)
             )
+            if (eraStates.values.any { it.status == TasteAnalysisStatus.MOCK_READY }) {
+                Spacer(Modifier.height(12.dp))
+                Text("데모 모드 · 초기 A/B 선택을 바탕으로 표시한 취향 요약입니다.",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 24.dp).testTag("my_demo_notice"))
+            }
             Spacer(Modifier.height(24.dp))
         }
         ClassicFyBottomBar(

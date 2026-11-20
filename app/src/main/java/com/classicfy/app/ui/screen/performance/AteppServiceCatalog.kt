@@ -63,6 +63,8 @@ internal class AteppServiceCatalog(private val source: AteppCatalog) {
         .mapValues { (_, performances) -> performances.map(::toItem) }
 
     fun isCatalogWork(workId: String): Boolean = workId in catalogWorkIds
+    fun nextWork(workId: String): Work? = catalogWorks.indexOfFirst { it.id == workId }
+        .takeIf { it >= 0 }?.let { catalogWorks.getOrNull(it + 1) }
     fun performancesFor(workId: String): List<PerformanceItem> = itemsByWorkId[workId].orEmpty()
     fun performanceByAndroidId(id: String): PerformanceItem? = byAndroidId[id]?.let(::toItem)
     fun playbackFor(id: String): AteppPlaybackOption? = playbackById[id]
@@ -102,6 +104,8 @@ internal class AteppServiceCatalog(private val source: AteppCatalog) {
         composer = catalogById[performance.androidWorkId]?.composer ?: performance.composer,
         work = catalogById[performance.androidWorkId]?.title ?: performance.track,
         performer = performance.artist,
-        ateppPerfId = performance.perfId
+        ateppPerfId = performance.perfId,
+        albumTitle = performance.displayMetadata?.albumTitle,
+        trackDurationSeconds = performance.displayMetadata?.trackDurationSeconds
     )
 }

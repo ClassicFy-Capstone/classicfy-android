@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,11 +36,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -91,13 +95,20 @@ internal fun EraTasteDetailScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                val isExample = result.source == TasteAnalysisSource.MOCK
-                val summary = buildAnnotatedString {
-                    val emphasis = SpanStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                val emphasis = SpanStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                val connector = SpanStyle(fontSize = 17.sp, fontWeight = FontWeight.Normal)
+                val intro = buildAnnotatedString {
                     withStyle(emphasis) { append(nickname) }
-                    append(if (isExample) "님이 선택한 연주로 살펴보는\n" else "님은 ")
+                    withStyle(connector) { append("님은 ") }
                     withStyle(emphasis) { append(eraGroup.displayName()) }
-                    append(if (isExample) " 취향 예시\n" else "에서\n")
+                    withStyle(connector) { append("에서") }
+                }
+                Text(intro,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 17.sp, lineHeight = 28.sp, fontWeight = FontWeight.Normal
+                    ), color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.testTag("taste_summary_intro"))
+                val keywordLine = buildAnnotatedString {
                     result.axes.forEachIndexed { index, axis ->
                         if (index > 0) append(" ")
                         withStyle(SpanStyle(color = axis.keyword.color,
@@ -105,30 +116,37 @@ internal fun EraTasteDetailScreen(
                             append(axis.keyword.label)
                         }
                     }
-                    append(if (isExample) "\n표현을 살펴보세요" else "\n연주를 좋아해요")
                 }
-                Text(summary, style = MaterialTheme.typography.bodyLarge.copy(
-                    fontSize = 16.sp, lineHeight = 27.sp, fontWeight = FontWeight.Medium
-                ), color = MaterialTheme.colorScheme.onBackground)
+                Text(keywordLine, style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold
+                ), color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.testTag("taste_summary_keywords"))
+                Text("연주를 좋아해요", style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 17.sp, lineHeight = 25.sp, fontWeight = FontWeight.Normal
+                ), color = MaterialTheme.colorScheme.onBackground,
+                    modifier = Modifier.testTag("taste_summary_ending"))
                 Spacer(Modifier.height(22.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
-                Row(Modifier.fillMaxWidth().height(60.dp),
+                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
                     result.axes.forEachIndexed { index, axis ->
                         val selected = selectedAxis == axis.keyword.axis
-                        Box(Modifier.weight(1f).fillMaxSize().clickable {
+                        Box(Modifier.weight(1f).heightIn(min = 60.dp).selectable(
+                            selected = selected, role = Role.Tab
+                        ) {
                             selectedAxis = axis.keyword.axis
                         }.testTag("taste_axis_${axis.keyword.axis.name}"),
                             contentAlignment = Alignment.Center) {
                             Text(axis.keyword.label,
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontSize = 18.sp, fontWeight = if (selected) FontWeight.Bold
-                                    else FontWeight.SemiBold
+                                    else FontWeight.Medium
                                 ),
                                 color = if (selected) axis.keyword.color
-                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 2.dp))
                         }
                         if (index < result.axes.lastIndex) {
                             Box(Modifier.width(1.dp).height(22.dp)
@@ -145,12 +163,14 @@ internal fun EraTasteDetailScreen(
                     color = MaterialTheme.colorScheme.onBackground)
                 Spacer(Modifier.height(8.dp))
                 val axis = result.axes.first { it.keyword.axis == selectedAxis }
-                val counts = if (axis.preferredPerformanceCount != null &&
+                val counts = if (result.source == TasteAnalysisSource.MOCK) {
+                    "초기 A/B에서 선택한 연주 ${result.comparedPerformanceIds.size}개"
+                } else if (axis.preferredPerformanceCount != null &&
                     axis.oppositePerformanceCount != null) {
                     "${axis.keyword.label} 연주 ${axis.preferredPerformanceCount}개 | " +
                         "${axis.keyword.opposite().label} 연주 ${axis.oppositePerformanceCount}개"
                 } else "연주 개수 정보가 준비 중이에요."
-                Text(if (isExample) "예시 · $counts" else counts,
+                Text(counts,
                     style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = 13.sp, lineHeight = 19.sp
                 ), color = MaterialTheme.colorScheme.onSurface,
@@ -179,6 +199,13 @@ internal fun EraTasteDetailScreen(
                 }
                 Spacer(Modifier.height(24.dp))
             }
+        }
+        if (result?.source == TasteAnalysisSource.MOCK) {
+            Text("데모 모드 · 초기 A/B 선택을 바탕으로 표시한 취향 요약입니다.",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp)
+                    .testTag("taste_demo_notice"))
         }
         ClassicFyBottomBar(
             activeDestination = ClassicFyBottomDestination.MY,
