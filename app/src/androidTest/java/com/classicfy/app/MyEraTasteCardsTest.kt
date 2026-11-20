@@ -11,13 +11,17 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
+import com.classicfy.app.data.atepp.AteppCatalogAssets
+import com.classicfy.app.ui.screen.performance.AteppServiceCatalog
+import com.classicfy.app.ui.screen.performance.mockPerformanceById
 import com.classicfy.app.ui.screen.my.MyEraTasteCards
 import com.classicfy.app.ui.screen.my.MyPageScreen
 import com.classicfy.app.ui.taste.EraTasteUiState
 import com.classicfy.app.ui.taste.InitialEraChoice
 import com.classicfy.app.ui.taste.TasteEraGroup
 import com.classicfy.app.ui.taste.TasteSessionState
-import com.classicfy.app.ui.taste.mockTasteAnalysisFor
+import com.classicfy.app.ui.taste.completedChoiceTasteAnalysisFor
 import com.classicfy.app.ui.theme.ClassicFyTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -68,25 +72,25 @@ class MyEraTasteCardsTest {
         compose.runOnIdle { assertEquals(TasteEraGroup.CLASSICAL, requested) }
     }
 
-    @Test fun favoriteAndAbInputsShowMockOnlyWhenAvailable() {
+    @Test fun completedAbShowsDemoWhileFavoriteAloneDoesNot() {
         val session = TasteSessionState()
         var detail: TasteEraGroup? = null
         compose.setContent {
             ClassicFyTheme {
                 MyEraTasteCards(TasteEraGroup.activeEntries.associateWith { era ->
                     val ids = session.analysisPerformanceIdsFor(era)
-                    EraTasteUiState(era, ids, mockTasteAnalysisFor(era, ids))
+                    EraTasteUiState(era, ids, completedChoiceTasteAnalysisFor(era, session))
                 }, onCreateTaste = {}, onTasteDetail = { detail = it })
             }
         }
         compose.runOnIdle { session.addFavorite("beethoven_moonlight_0") }
-        compose.onNodeWithTag("my_taste_CLASSICAL").assert(hasClickAction())
-            .performClick()
-        compose.runOnIdle { assertEquals(TasteEraGroup.CLASSICAL, detail) }
+        compose.onNodeWithTag("my_taste_CLASSICAL").assert(!hasClickAction())
+        compose.onAllNodesWithText("취향 분석\n준비 중", useUnmergedTree = true)
+            .assertCountEquals(1)
         compose.onAllNodesWithText("시연용 결과", useUnmergedTree = true)
             .assertCountEquals(0)
         compose.onAllNodesWithText("역동적인", useUnmergedTree = true)
-            .assertCountEquals(1)
+            .assertCountEquals(0)
         compose.onAllNodesWithText("취향 예시", useUnmergedTree = true)
             .assertCountEquals(0)
         compose.runOnIdle { session.removeFavorite("beethoven_moonlight_0") }
@@ -119,5 +123,41 @@ class MyEraTasteCardsTest {
             .fetchSemanticsNode().boundsInRoot
         assertTrue(title.right <= prompt.left)
         assertTrue(prompt.right <= card.right && prompt.bottom <= card.bottom)
+    }
+
+    @Test fun coldStartExampleCardRemainsReadyAfterAteppFavoriteChanges() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val session = TasteSessionState()
+        session.performanceResolver = { id ->
+            service.performanceByAndroidId(id) ?: mockPerformanceById(id)
+        }
+        session.eraResolver = { id ->
+            session.performanceResolver(id)?.workId?.let { workId ->
+                service.works.find { it.id == workId }?.tasteEraGroup
+            }
+        }
+        val era = TasteEraGroup.ROMANTIC_IMPRESSIONIST
+        session.completeColdStart(InitialEraChoice.ROMANTIC_IMPRESSIONIST, era, "atepp_03104")
+        var opened: TasteEraGroup? = null
+        compose.setContent {
+            ClassicFyTheme {
+                MyEraTasteCards(TasteEraGroup.activeEntries.associateWith { group ->
+                    EraTasteUiState(group, session.analysisPerformanceIdsFor(group),
+                        completedChoiceTasteAnalysisFor(group, session))
+                }, onCreateTaste = {}, onTasteDetail = { opened = it })
+            }
+        }
+        val card = compose.onNodeWithTag("my_taste_ROMANTIC_IMPRESSIONIST")
+        card.assert(hasClickAction())
+        compose.onAllNodesWithText("차분한").assertCountEquals(1)
+        compose.runOnIdle { session.addFavorite("atepp_03117") }
+        card.assert(hasClickAction())
+        compose.onAllNodesWithText("차분한").assertCountEquals(1)
+        compose.onAllNodesWithText("취향 분석\n준비 중").assertCountEquals(0)
+        card.performClick()
+        compose.runOnIdle { assertEquals(era, opened) }
+        compose.runOnIdle { session.removeFavorite("atepp_03117") }
+        compose.onAllNodesWithText("차분한").assertCountEquals(1)
     }
 }

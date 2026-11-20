@@ -218,7 +218,7 @@ internal fun AccountManagementScreen(
                     Text("ATEPP 1.2 · ISMIR 2022\n\n" +
                         "ATEPP: A Dataset of Automatically Transcribed Expressive Piano Performance\n\n" +
                         "Huan Zhang, Jingjing Tang, Syed Rifat Mahmud Rafee, Simon Dixon, George Fazekas\n\n" +
-                        "CC BY 4.0. 연주자·연주 식별자·영상 연결 메타데이터 일부를 선별하여 사용하며, " +
+                        "CC BY 4.0. 연주자·연주 식별자·앨범명·트랙 길이·영상 연결 메타데이터 일부를 선별하여 사용하며, " +
                         "앱 표시용 작품명은 한국어로 제공합니다.\n\n" +
                         "원 데이터는 정확성 등에 대한 보증 없이 제공됩니다. " +
                         "제공자의 면책 및 책임 제한은 아래 원문에서 확인할 수 있습니다. " +

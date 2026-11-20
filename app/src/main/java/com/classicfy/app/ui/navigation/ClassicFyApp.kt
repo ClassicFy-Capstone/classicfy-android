@@ -61,8 +61,7 @@ import com.classicfy.app.ui.taste.TasteEraGroup
 import com.classicfy.app.ui.taste.TasteSessionState
 import com.classicfy.app.ui.taste.EraTasteUiState
 import com.classicfy.app.ui.taste.TasteAnalysisStatus
-import com.classicfy.app.ui.taste.mockTasteAnalysisFor
-import com.classicfy.app.ui.taste.tasteEraGroupForPerformance
+import com.classicfy.app.ui.taste.completedChoiceTasteAnalysisFor
 import com.classicfy.app.ui.screen.radio.RadioQueueScreen
 import com.classicfy.app.ui.screen.performance.mockPerformanceById
 import com.classicfy.app.ui.screen.performance.audioAssetPathFor
@@ -246,9 +245,7 @@ fun ClassicFyApp() {
     val isDebuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     val eraTasteStates = TasteEraGroup.activeEntries.associateWith { era ->
         val ids = tasteSession.analysisPerformanceIdsFor(era)
-        EraTasteUiState(era, ids,
-            if (isDebuggable && ids.all { tasteEraGroupForPerformance(it) == era })
-                mockTasteAnalysisFor(era, ids) else null)
+        EraTasteUiState(era, ids, completedChoiceTasteAnalysisFor(era, tasteSession))
     }
     val toggleFavorite: (String) -> Unit = tasteSession::toggleFavorite
 
@@ -571,7 +568,7 @@ fun ClassicFyApp() {
                         nickname = savedNickname,
                         eraGroup = era,
                         state = state,
-                        performances = state.performanceIds.mapNotNull(resolvePerformance),
+                        performances = state.resultPerformanceIds.mapNotNull(resolvePerformance),
                         onBackClick = { navController.popBackStack() },
                         onSearchTabClick = openEmptyWorkSearch,
                         onTasteTabClick = openTaste,

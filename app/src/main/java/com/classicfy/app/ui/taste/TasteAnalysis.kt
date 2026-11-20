@@ -95,6 +95,7 @@ internal data class EraTasteUiState(
     val performanceIds: Set<String>,
     val result: TasteAnalysisResult? = null
 ) {
+    val resultPerformanceIds: Set<String> get() = result?.comparedPerformanceIds ?: performanceIds
     val status: TasteAnalysisStatus get() = when {
         performanceIds.isEmpty() -> TasteAnalysisStatus.EMPTY
         result == null -> TasteAnalysisStatus.PENDING
@@ -103,7 +104,19 @@ internal data class EraTasteUiState(
     }
 }
 
-/** Explicit debug demonstration data. These positions are illustrations, not measurements. */
+/** A completed A/B choice enables a demo result in every build; favorites are not mock inputs. */
+internal fun completedChoiceTasteAnalysisFor(
+    eraGroup: TasteEraGroup,
+    session: TasteSessionState
+): TasteAnalysisResult? {
+    val completedIds = session.completedAbByEra.values.map { it.performanceId }
+        .filterTo(linkedSetOf()) { id ->
+            session.eraResolver(id) == eraGroup && tasteEraGroupForPerformance(id) == eraGroup
+        }
+    return mockTasteAnalysisFor(eraGroup, completedIds)
+}
+
+/** Explicit demonstration data. These positions are illustrations, not measurements. */
 internal fun mockTasteAnalysisFor(
     eraGroup: TasteEraGroup,
     performanceIds: Set<String>
@@ -116,9 +129,9 @@ internal fun mockTasteAnalysisFor(
         TasteEraGroup.CLASSICAL -> listOf(
             TasteKeyword.DYNAMIC, TasteKeyword.PUSH_PULL, TasteKeyword.SOFT
         )
-        TasteEraGroup.ROMANTIC_IMPRESSIONIST -> listOf(
-            TasteKeyword.CALM, TasteKeyword.STEADY, TasteKeyword.CLEAR
-        )
+        TasteEraGroup.ROMANTIC_IMPRESSIONIST -> if (performanceIds.singleOrNull() == "atepp_03108") {
+            listOf(TasteKeyword.DYNAMIC, TasteKeyword.PUSH_PULL, TasteKeyword.SOFT)
+        } else listOf(TasteKeyword.CALM, TasteKeyword.STEADY, TasteKeyword.CLEAR)
         else -> return null
     }
     val examplePositions = mapOf(
@@ -127,12 +140,6 @@ internal fun mockTasteAnalysisFor(
         TasteFeature.RUBATO to 0.57f,
         TasteFeature.ARTICULATION to 0.61f,
         TasteFeature.PEDALING to 0.74f
-    )
-    // Static Figma demonstration counts. They are not derived from the user's performance list.
-    val exampleCounts = mapOf(
-        TasteAxis.ENERGY to (2 to 1),
-        TasteAxis.RUBATO to (2 to 1),
-        TasteAxis.CONNECTION to (2 to 1)
     )
     return TasteAnalysisResult(
         eraGroup = eraGroup,
@@ -149,8 +156,8 @@ internal fun mockTasteAnalysisFor(
                         source = TasteAnalysisSource.MOCK
                     )
                 },
-                preferredPerformanceCount = exampleCounts[keyword.axis]?.first,
-                oppositePerformanceCount = exampleCounts[keyword.axis]?.second
+                preferredPerformanceCount = null,
+                oppositePerformanceCount = null
             )
         }
     )

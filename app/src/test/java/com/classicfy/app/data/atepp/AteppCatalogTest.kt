@@ -8,6 +8,39 @@ class AteppCatalogTest {
     private fun catalog(): AteppCatalog =
         File("src/main/assets/atepp_catalog.csv").inputStream().use(AteppCatalog::fromCsv)
 
+    private fun catalogWithDisplay(): AteppCatalog =
+        File("src/main/assets/atepp_catalog.csv").inputStream().use { catalog ->
+            File("src/main/assets/atepp_performance_display_metadata.csv").inputStream().use { display ->
+                AteppCatalog.fromCsv(catalog, display)
+            }
+        }
+
+    @Test fun displayMetadataCoversPlayablePerformancesWithoutLabelCollisions() {
+        val catalog = catalogWithDisplay()
+        val playable = catalog.performances.filter { performance ->
+            val youtube = performance.youtube
+            youtube.matchStatus == "matched_auto" && youtube.videoId != null &&
+                youtube.startSeconds != null && youtube.endSeconds != null &&
+                youtube.startSeconds >= 0.0 && youtube.endSeconds > youtube.startSeconds
+        }
+        assertEquals(4619, catalog.performances.size)
+        assertEquals(4120, playable.size)
+        assertEquals(4120, catalog.performances.count { it.displayMetadata != null })
+        assertTrue(playable.all { it.displayMetadata != null })
+        val labels = playable.groupBy { performance ->
+            val display = requireNotNull(performance.displayMetadata)
+            listOf(performance.compositionId, performance.artist,
+                display.albumTitle.trim().lowercase(),
+                kotlin.math.round(display.trackDurationSeconds).toLong().toString())
+        }
+        assertTrue(labels.values.all { it.size == 1 })
+        val horowitz = requireNotNull(catalog.performanceBySourceId("04932")?.displayMetadata)
+        assertEquals("Vladimir Horowitz in Recital at Academy of Music, Philadelphia, December 1, 1968",
+            horowitz.albumTitle)
+        assertEquals(496.373, horowitz.trackDurationSeconds, 0.000001)
+        assertNull(catalog.performanceBySourceId("05798")?.displayMetadata)
+    }
+
     @Test fun sourceCatalogPreservesIdsAndColdStartMetadata() {
         val catalog = catalog()
         assertEquals(4619, catalog.performances.size)

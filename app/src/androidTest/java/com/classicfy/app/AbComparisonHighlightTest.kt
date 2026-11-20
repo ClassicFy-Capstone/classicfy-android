@@ -24,6 +24,10 @@ class AbComparisonHighlightTest {
         instrumentation.waitForIdleSync()
         Thread.sleep(700) // WebView and the activity frame render after Compose becomes idle.
         val screenshot = instrumentation.uiAutomation.takeScreenshot()
+        if (screenshot == null) {
+            Log.w("AbComparisonHighlightTest", "Optional screenshot unavailable: $name")
+            return
+        }
         val file = File(instrumentation.targetContext.getExternalFilesDir(null), name)
         FileOutputStream(file).use { screenshot.compress(Bitmap.CompressFormat.PNG, 100, it) }
         screenshot.recycle()
@@ -96,13 +100,15 @@ class AbComparisonHighlightTest {
             }
         }.isSuccess
         val finalStatus = status(side)
+        val reachedEndWithProgress = finalStatus == "구간 재생 종료" &&
+            remainingSeconds(initialRemaining) - remainingSeconds(remaining(side)) >= 2
         Log.i("ClassicFyInitialPlayTest",
             "side=$side playing=$sawPlaying ended=$sawEnded progressSeconds=$maxProgressSeconds result=$finalStatus")
         if (!playbackObserved && finalStatus.contains("영상 안의 재생 버튼")) {
             compose.onNodeWithTag("ab_${side}_highlight_autoplay_guidance").assertIsDisplayed()
         }
         assertTrue("First app-button playback must reach PLAYING or segment end and advance the highlight",
-            playbackObserved)
+            playbackObserved || reachedEndWithProgress)
     }
 
     private fun attemptFirstButtonPlayback(side: String) {

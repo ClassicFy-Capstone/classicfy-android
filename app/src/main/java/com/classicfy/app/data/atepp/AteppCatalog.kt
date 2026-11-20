@@ -13,6 +13,11 @@ data class AteppFeatures(
     val pedalDepthMean: Double?
 )
 
+data class AteppDisplayMetadata(
+    val albumTitle: String,
+    val trackDurationSeconds: Double
+)
+
 enum class AteppHighlightStatus { NONE, AUTOMATIC_PROVISIONAL, HUMAN_VERIFIED }
 
 data class AteppYouTube(
@@ -49,7 +54,8 @@ data class AteppPerformance(
     val track: String,
     val artist: String,
     val youtube: AteppYouTube,
-    val features: AteppFeatures
+    val features: AteppFeatures,
+    val displayMetadata: AteppDisplayMetadata? = null
 ) {
     val androidPerformanceId: String get() = "atepp_$perfId"
     val androidWorkId: String get() = AteppIds.androidWorkId(compositionId)
@@ -111,7 +117,9 @@ class AteppCatalog private constructor(val performances: List<AteppPerformance>)
         )
         private val videoIdPattern = Regex("[A-Za-z0-9_-]{11}")
 
-        fun fromCsv(input: InputStream): AteppCatalog {
+        fun fromCsv(input: InputStream): AteppCatalog = fromCsv(input, null)
+
+        fun fromCsv(input: InputStream, displayInput: InputStream?): AteppCatalog {
             val rows = input.bufferedReader(Charsets.UTF_8).use { parseCsv(it.readText()) }
             require(rows.isNotEmpty() && rows.first() == columns) { "Unexpected ATEPP catalog header" }
             val seen = HashSet<String>()
@@ -145,7 +153,38 @@ class AteppCatalog private constructor(val performances: List<AteppPerformance>)
                     )
                 )
             }
-            return AteppCatalog(performances)
+            if (displayInput == null) return AteppCatalog(performances)
+
+            val displayRows = displayInput.bufferedReader(Charsets.UTF_8).use { parseCsv(it.readText()) }
+            require(displayRows.firstOrNull() == listOf(
+                "perf_id", "album_title", "track_duration_seconds"
+            )) { "Unexpected ATEPP display metadata header" }
+            val displayById = HashMap<String, AteppDisplayMetadata>()
+            displayRows.drop(1).filterNot { it.size == 1 && it[0].isEmpty() }.forEachIndexed { index, cells ->
+                require(cells.size == 3) { "ATEPP display row ${index + 2}: wrong column count" }
+                val (perfId, albumTitle, durationText) = cells
+                val duration = durationText.toDoubleOrNull()
+                require(perfId in seen && albumTitle.isNotBlank() && duration != null &&
+                    duration.isFinite() && duration > 0.0) {
+                    "ATEPP display row ${index + 2}: invalid metadata"
+                }
+                require(displayById.put(perfId, AteppDisplayMetadata(albumTitle, duration)) == null) {
+                    "Duplicate ATEPP display perf_id: $perfId"
+                }
+            }
+            val playableIds = performances.filter { performance ->
+                val youtube = performance.youtube
+                val start = youtube.startSeconds
+                val end = youtube.endSeconds
+                youtube.matchStatus == "matched_auto" && youtube.videoId != null &&
+                    start != null && end != null && start >= 0.0 && end > start
+            }.mapTo(HashSet()) { it.perfId }
+            require(displayById.keys == playableIds) {
+                "ATEPP display metadata must cover exactly the playable service performances"
+            }
+            return AteppCatalog(performances.map { performance ->
+                performance.copy(displayMetadata = displayById[performance.perfId])
+            })
         }
 
         /** RFC 4180 quoting, including doubled quotes and line breaks in quoted text. */

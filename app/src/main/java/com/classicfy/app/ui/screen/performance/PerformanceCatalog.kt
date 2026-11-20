@@ -13,7 +13,9 @@ internal data class PerformanceItem(
     val shortReason: String? = null,
     val detailedReason: String? = null,
     val audioAssetPath: String? = null,
-    val ateppPerfId: String? = null
+    val ateppPerfId: String? = null,
+    val albumTitle: String? = null,
+    val trackDurationSeconds: Double? = null
 )
 
 private data class MockReason(val short: String, val detailed: String)

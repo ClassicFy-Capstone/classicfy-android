@@ -1,27 +1,41 @@
 package com.classicfy.app
 
 import android.graphics.Bitmap
+import android.animation.ValueAnimator
+import android.util.Log
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
 import com.classicfy.app.data.atepp.AteppCatalogAssets
 import com.classicfy.app.ui.audio.PlaybackController
 import com.classicfy.app.ui.navigation.ClassicFyApp
+import com.classicfy.app.ui.navigation.ClassicFyBottomBar
+import com.classicfy.app.ui.navigation.ClassicFyBottomDestination
 import com.classicfy.app.ui.screen.performance.AteppServiceCatalog
+import com.classicfy.app.ui.screen.performance.AlbumMarqueeOffset
+import com.classicfy.app.ui.screen.performance.AlbumMarqueeOverflow
 import com.classicfy.app.ui.screen.performance.PerformanceSelectionScreen
+import com.classicfy.app.ui.taste.TasteEraGroup
 import com.classicfy.app.ui.theme.ClassicFyTheme
 import java.io.File
 import java.io.FileOutputStream
@@ -41,9 +55,303 @@ class PerformanceSelectionRebuildTest {
         compose.waitForIdle()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val screenshot = instrumentation.uiAutomation.takeScreenshot()
+        if (screenshot == null) {
+            Log.w("PerformanceSelectionRebuildTest", "Optional screenshot unavailable: $name")
+            return
+        }
         val file = File(instrumentation.targetContext.getExternalFilesDir(null), name)
         FileOutputStream(file).use { screenshot.compress(Bitmap.CompressFormat.PNG, 100, it) }
         screenshot.recycle()
+    }
+
+    @Test fun measurePerformanceTabAndBottomBar() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val playback = PlaybackController(context)
+        compose.setContent {
+            ClassicFyTheme {
+                PerformanceSelectionScreen(
+                    workId = "bach_goldberg", playbackController = playback,
+                    onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
+                    favoriteIds = emptySet(), onFavoriteToggle = {},
+                    onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
+                )
+            }
+        }
+        val density = compose.density.density
+        fun height(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.height / density
+        for (label in listOf("내 스타일 1", "내 스타일 2", "다른 스타일 1", "다른 스타일 2", "전체 보기")) {
+            compose.onNodeWithTag("selection_tab_visual_$label", useUnmergedTree = true)
+                .performScrollTo()
+            assertEquals("$label visual border", 28f,
+                height("selection_tab_visual_$label"), 1f)
+            val touch = height("selection_tab_touch_$label")
+            assertTrue("$label touch area=$touch density=$density",
+                touch + 1f / density >= 48f)
+        }
+        assertEquals(60f, height("bottom_bar_content"), 1f)
+        for (label in listOf("검색", "취향", "MY")) {
+            val touch = height("bottom_destination_$label")
+            assertTrue("$label bottom touch area=$touch", touch + 1f / density >= 48f)
+        }
+        Log.i("ClassicFyMetrics", "after mock tab_visual=${height("selection_tab_visual_전체 보기")} " +
+            "tab_touch=${height("selection_tab_touch_전체 보기")} " +
+            "bottom_bar=${height("bottom_bar_content")}")
+        compose.runOnIdle { playback.release() }
+    }
+
+    @Test fun bottomBarDestinationsKeepTheirClickCallbacks() {
+        val clicks = mutableListOf<String>()
+        compose.setContent {
+            ClassicFyTheme {
+                ClassicFyBottomBar(
+                    activeDestination = ClassicFyBottomDestination.SEARCH,
+                    onSearchClick = { clicks += "search" },
+                    onTasteClick = { clicks += "favorites" },
+                    onMyClick = { clicks += "my" }
+                )
+            }
+        }
+        compose.onNodeWithTag("bottom_destination_검색").assertIsSelected().performClick()
+        compose.onNodeWithTag("bottom_destination_취향").performClick()
+        compose.onNodeWithTag("bottom_destination_MY").performClick()
+        compose.runOnIdle { assertEquals(listOf("search", "favorites", "my"), clicks) }
+    }
+
+    @Test fun serviceTabsHaveCompactBordersAndFullTouchAreas() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val playback = PlaybackController(context)
+        compose.setContent {
+            ClassicFyTheme {
+                PerformanceSelectionScreen(
+                    workId = "atepp_composition_1067", works = service.works,
+                    serviceCatalog = service, serviceOnly = true,
+                    playbackController = playback,
+                    onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
+                    favoriteIds = emptySet(), onFavoriteToggle = {},
+                    onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
+                )
+            }
+        }
+        val density = compose.density.density
+        for (label in listOf("선택한 연주", "전체 보기")) {
+            val visual = compose.onNodeWithTag("selection_tab_visual_$label", useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot.height / density
+            val touch = compose.onNodeWithTag("selection_tab_touch_$label", useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot.height / density
+            assertEquals("$label visual border", 28f, visual, 1f)
+            assertTrue("$label touch area=$touch density=$density",
+                touch + 1f / density >= 48f)
+            Log.i("ClassicFyMetrics", "after service $label visual=$visual touch=$touch")
+        }
+        compose.onNodeWithText("전체 보기").performClick()
+        compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
+        compose.onNodeWithText("맞춤 정렬 준비 중", useUnmergedTree = true).assertDoesNotExist()
+        val sortText = compose.onNodeWithText("내 스타일과 가까운 순", useUnmergedTree = true)
+            .fetchSemanticsNode().config[SemanticsProperties.Text].single()
+        assertTrue(sortText.spanStyles.any {
+            it.start == 0 && it.end == "내 스타일과".length &&
+                it.item.fontWeight == FontWeight.Bold
+        })
+        assertTrue(sortText.spanStyles.any {
+            it.start == "내 스타일과".length && it.end == sortText.length &&
+                it.item.fontWeight == FontWeight.Normal
+        })
+        val sortRight = compose.onNodeWithTag("personalized_sort_control")
+            .fetchSemanticsNode().boundsInRoot.right
+        val screenRight = compose.onRoot().fetchSemanticsNode().boundsInRoot.right
+        assertTrue("Sort control should end at the right margin",
+            screenRight - sortRight <= with(compose.density) { 28.dp.toPx() })
+        compose.runOnIdle { playback.release() }
+    }
+
+    @Test fun serviceAlbumAndTrackLengthAppearInBothTabsAndExpandedDetails() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val album = requireNotNull(service.performanceByAndroidId("atepp_04932")?.albumTitle)
+        val playback = PlaybackController(context)
+        compose.setContent {
+            ClassicFyTheme {
+                PerformanceSelectionScreen(
+                    workId = "atepp_composition_1067",
+                    initialPerformanceId = "atepp_04932",
+                    works = service.works, serviceCatalog = service, serviceOnly = true,
+                    playbackController = playback,
+                    onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
+                    favoriteIds = emptySet(), onFavoriteToggle = {},
+                    onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
+                )
+            }
+        }
+        compose.onNodeWithTag("album_summary_atepp_04932").assertTextEquals(album)
+        compose.onNodeWithTag("track_length_atepp_04932").assertTextEquals("8:16")
+        compose.onNodeWithTag("album_marquee_atepp_04932", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("연주자").assertExists()
+        compose.onNodeWithText("앨범").assertDoesNotExist()
+        compose.onNodeWithText("전체 보기").performClick()
+        val index = service.performancesFor("atepp_composition_1067")
+            .indexOfFirst { it.id == "atepp_04932" }
+        assertTrue(index >= 0)
+        compose.onNodeWithTag("atepp_performance_list").performScrollToIndex(index)
+        compose.onNodeWithTag("album_summary_atepp_04932", useUnmergedTree = true)
+            .assertTextEquals(album)
+        compose.onNodeWithTag("track_length_atepp_04932", useUnmergedTree = true)
+            .assertTextEquals("8:16")
+        val favoriteBounds = compose.onNodeWithTag("favorite_atepp_04932")
+            .fetchSemanticsNode().boundsInRoot
+        val expandBounds = compose.onNodeWithTag("expand_atepp_04932")
+            .fetchSemanticsNode().boundsInRoot
+        val minTouch = with(compose.density) { 48.dp.toPx() }
+        assertTrue(favoriteBounds.width + 1f >= minTouch)
+        assertTrue(expandBounds.width + 1f >= minTouch)
+        assertTrue("Favorite should sit immediately left of expand",
+            kotlin.math.abs(expandBounds.left - favoriteBounds.right) <= 1f)
+        compose.onNodeWithTag("album_summary_atepp_04932", useUnmergedTree = true)
+            .performClick()
+        compose.onNodeWithTag("album_marquee_atepp_04932", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("album_summary_atepp_04932", useUnmergedTree = true)
+            .assertTextEquals(album)
+        compose.onNodeWithText("연주자").assertExists()
+        compose.onNodeWithText("앨범").assertDoesNotExist()
+        compose.onNodeWithText("원본 음반 트랙 길이 8:16").assertDoesNotExist()
+        compose.onAllNodesWithTag("track_length_atepp_04932", useUnmergedTree = true)
+            .assertCountEquals(1)
+        compose.onNodeWithTag("favorite_atepp_04932").assertExists()
+        compose.onNodeWithTag("youtube_player").assertExists()
+        compose.onNodeWithTag("next_work_button").assertIsDisplayed()
+        compose.runOnIdle { playback.release() }
+    }
+
+    @Test fun longAlbumRemainsAccessibleAtLargeFontOnNarrowScreen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val album = requireNotNull(service.performanceByAndroidId("atepp_04932")?.albumTitle)
+        val playback = PlaybackController(context)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
+                ClassicFyTheme {
+                    Box(Modifier.width(320.dp).height(700.dp)) {
+                        PerformanceSelectionScreen(
+                            workId = "atepp_composition_1067",
+                            initialPerformanceId = "atepp_04932",
+                            works = service.works, serviceCatalog = service, serviceOnly = true,
+                            playbackController = playback,
+                            onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
+                            favoriteIds = emptySet(), onFavoriteToggle = {},
+                            onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
+                        )
+                    }
+                }
+            }
+        }
+        compose.onNodeWithTag("album_summary_atepp_04932").assertExists()
+        compose.onNodeWithTag("track_length_atepp_04932").assertTextEquals("8:16")
+        compose.onNodeWithTag("album_marquee_atepp_04932").assertExists()
+        compose.onNodeWithTag("album_summary_atepp_04932", useUnmergedTree = true)
+            .assertTextEquals(album)
+        compose.onNodeWithTag("album_full_atepp_04932").assertDoesNotExist()
+        compose.runOnIdle { playback.release() }
+    }
+
+    @Test fun overflowingAlbumMovesWhileShortAlbumStaysStill() {
+        assumeTrue(ValueAnimator.areAnimatorsEnabled())
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val playback = PlaybackController(context)
+        var workId by mutableStateOf("atepp_composition_1067")
+        var performanceId by mutableStateOf("atepp_04932")
+        compose.setContent {
+            ClassicFyTheme {
+                Box(Modifier.width(320.dp).height(700.dp)) {
+                    PerformanceSelectionScreen(
+                        workId = workId, initialPerformanceId = performanceId,
+                        works = service.works, serviceCatalog = service, serviceOnly = true,
+                        playbackController = playback,
+                        onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
+                        favoriteIds = emptySet(), onFavoriteToggle = {},
+                        onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
+                    )
+                }
+            }
+        }
+        val longAlbum = compose.onNodeWithTag("album_summary_atepp_04932", useUnmergedTree = true)
+        val longMarquee = compose.onNodeWithTag("album_marquee_atepp_04932", useUnmergedTree = true)
+        compose.waitUntil(8_000) {
+            longMarquee.fetchSemanticsNode().config[AlbumMarqueeOverflow] > 100f
+        }
+        val overflow = longMarquee.fetchSemanticsNode().config[AlbumMarqueeOverflow]
+        assertTrue("Long album must overflow", overflow > 100f)
+        val start = longMarquee.fetchSemanticsNode().config[AlbumMarqueeOffset]
+        compose.waitUntil(6_000) {
+            longMarquee.fetchSemanticsNode().config[AlbumMarqueeOffset] > start + 2f
+        }
+        compose.waitUntil(25_000) {
+            longMarquee.fetchSemanticsNode().config[AlbumMarqueeOffset] >= overflow - 1f
+        }
+        Thread.sleep(400)
+        assertEquals("Pause at the album ending", overflow,
+            longMarquee.fetchSemanticsNode().config[AlbumMarqueeOffset], 1f)
+        compose.waitUntil(4_000) {
+            longMarquee.fetchSemanticsNode().config[AlbumMarqueeOffset] < 1f
+        }
+        longAlbum.assertTextEquals(requireNotNull(service.performanceByAndroidId("atepp_04932")?.albumTitle))
+        compose.runOnIdle {
+            workId = "atepp_composition_200"
+            performanceId = "atepp_00802"
+        }
+        val shortAlbum = compose.onNodeWithTag("album_summary_atepp_00802", useUnmergedTree = true)
+        shortAlbum.assertTextEquals("Memory")
+        val shortMarquee = compose.onNodeWithTag("album_marquee_atepp_00802", useUnmergedTree = true)
+        assertEquals(0f, shortMarquee.fetchSemanticsNode().config[AlbumMarqueeOverflow], 1f)
+        val stationary = shortMarquee.fetchSemanticsNode().config[AlbumMarqueeOffset]
+        Thread.sleep(2_000)
+        assertEquals(stationary, shortMarquee.fetchSemanticsNode().config[AlbumMarqueeOffset], 1f)
+        compose.runOnIdle { playback.release() }
+    }
+
+    @Test fun giesekingAlbumStartsAtItsFirstCharacterInBothTabs() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val playback = PlaybackController(context)
+        val id = "atepp_03155"
+        val album = "Walter Gieseking: Lightness & Clarity, Vol. 1"
+        compose.setContent {
+            ClassicFyTheme {
+                Box(Modifier.width(320.dp).height(700.dp)) {
+                    PerformanceSelectionScreen(
+                        workId = "atepp_composition_664", initialPerformanceId = id,
+                        works = service.works, serviceCatalog = service, serviceOnly = true,
+                        playbackController = playback,
+                        onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
+                        favoriteIds = emptySet(), onFavoriteToggle = {},
+                        onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
+                    )
+                }
+            }
+        }
+        fun assertStartsAtFirstCharacter() {
+            val marquee = compose.onNodeWithTag("album_marquee_$id", useUnmergedTree = true)
+            val title = compose.onNodeWithTag("album_summary_$id", useUnmergedTree = true)
+            title.assertTextEquals(album)
+            compose.waitUntil(8_000) {
+                marquee.fetchSemanticsNode().config[AlbumMarqueeOverflow] > 0f
+            }
+            assertEquals(0f, marquee.fetchSemanticsNode().config[AlbumMarqueeOffset], 1f)
+            assertEquals(marquee.fetchSemanticsNode().boundsInRoot.left,
+                title.fetchSemanticsNode().boundsInRoot.left, 1f)
+        }
+        assertStartsAtFirstCharacter()
+        compose.onNodeWithText("전체 보기").performClick()
+        compose.onNodeWithTag("atepp_performance_list")
+            .performScrollToNode(hasTestTag("expand_$id"))
+        compose.onNodeWithTag("expand_$id").performClick()
+        assertStartsAtFirstCharacter()
+        compose.onNodeWithTag("expand_$id").performClick()
+        compose.onNodeWithTag("album_marquee_$id", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag("expand_$id").performClick()
+        assertStartsAtFirstCharacter()
+        compose.runOnIdle { playback.release() }
     }
 
     @Test fun tabsAllViewAccordionAndNextWork() {
@@ -93,7 +401,7 @@ class PerformanceSelectionRebuildTest {
         capture("performance_expanded.png")
         compose.onNodeWithText("내 스타일과 가까운 순", substring = true).performClick()
         compose.onNodeWithText("내 스타일과 먼 순", substring = true).assertExists()
-        compose.onNodeWithText("다음 작품으로 넘어가기").performScrollTo().performClick()
+        compose.onNodeWithText("다음 작품으로 넘어가기").performClick()
         compose.onNodeWithText("무반주 첼로 모음곡").assertExists()
         capture("performance_next_work.png")
         compose.runOnIdle { playback.release() }
@@ -135,6 +443,38 @@ class PerformanceSelectionRebuildTest {
         compose.runOnIdle { playback.release() }
     }
 
+    @Test fun coldStartEntryBrowsesPlayableServiceWorks() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val playback = PlaybackController(context)
+        val catalogIds = service.catalogWorks.map { it.id }
+        val debussyIndex = catalogIds.indexOf("debussy_clair_de_lune")
+        var currentWorkId by mutableStateOf("debussy_clair_de_lune")
+        compose.setContent {
+            ClassicFyTheme {
+                PerformanceSelectionScreen(
+                    workId = currentWorkId,
+                    browsingEra = TasteEraGroup.ROMANTIC_IMPRESSIONIST,
+                    works = service.works, serviceCatalog = service, serviceOnly = true,
+                    playbackController = playback,
+                    onBackClick = {}, onWorkClick = { currentWorkId = it }, onDirectPlay = {},
+                    favoriteIds = emptySet(), onFavoriteToggle = {},
+                    onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {},
+                    modifier = Modifier.statusBarsPadding()
+                )
+            }
+        }
+        compose.onNodeWithText("선택한 연주").assertExists()
+        compose.onNodeWithTag("youtube_player").assertExists()
+        compose.onNodeWithTag("next_work_button").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(catalogIds[debussyIndex + 1], currentWorkId) }
+        compose.onNodeWithTag("next_work_button").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals(catalogIds[debussyIndex + 2], currentWorkId) }
+        compose.runOnIdle { currentWorkId = catalogIds.last() }
+        compose.onNodeWithTag("next_work_button").assertIsNotEnabled()
+        compose.runOnIdle { playback.release() }
+    }
+
     @Test fun normalSearchRouteOpensTheSameSelectionScreen() {
         compose.setContent { ClassicFyTheme { ClassicFyApp() } }
         compose.waitUntil(10_000) {
@@ -147,8 +487,29 @@ class PerformanceSelectionRebuildTest {
         compose.onNodeWithText("선택한 연주").assertExists()
         capture("performance_real_search_route.png")
         compose.onNodeWithText("전체 보기").performClick()
-        compose.onNodeWithText("기본 순서").assertExists()
+        compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
+        compose.onNodeWithText("내 스타일과 가까운 순", substring = true).assertExists()
+        compose.onNodeWithText("맞춤 정렬 준비 중").assertDoesNotExist()
+        val nextButton = compose.onNodeWithTag("next_work_button")
+        val beforeScroll = nextButton.fetchSemanticsNode().boundsInRoot
+        val bottomBarLabel = compose.onNodeWithText("검색").fetchSemanticsNode().boundsInRoot
+        val minimumHeight = with(compose.density) { 48.dp.toPx() }
+        assertTrue("Next button is ${beforeScroll.height}px; 48dp is ${minimumHeight}px",
+            beforeScroll.height + 1f >= minimumHeight)
+        assertTrue(beforeScroll.bottom < bottomBarLabel.top)
+        compose.onNodeWithTag("atepp_performance_list").performScrollToIndex(9)
+        val afterScroll = nextButton.fetchSemanticsNode().boundsInRoot
+        assertEquals(beforeScroll.top, afterScroll.top, 1f)
         capture("performance_real_search_all.png")
+        compose.onNodeWithTag("atepp_performance_list").performScrollToIndex(0)
+        compose.onAllNodesWithContentDescription("연주 정보 펼치기").onFirst().performClick()
+        capture("performance_real_search_expanded.png")
+        compose.onNodeWithText("Emil Gilels").assertIsDisplayed()
+        compose.onNodeWithTag("favorite_atepp_03104").assertIsDisplayed()
+        compose.onNodeWithTag("youtube_player").assertIsDisplayed()
+        compose.onNodeWithText("하이라이트 구간").assertIsDisplayed()
+        compose.onNodeWithTag("highlight_toggle").assertIsDisplayed()
+        assertEquals(beforeScroll.top, nextButton.fetchSemanticsNode().boundsInRoot.top, 1f)
         compose.onNodeWithText("선택한 연주").performClick()
         compose.onNodeWithTag("favorite_atepp_03104").performClick()
         capture("performance_favorited.png")
@@ -156,6 +517,11 @@ class PerformanceSelectionRebuildTest {
         compose.onNodeWithText("Emil Gilels").performClick()
         compose.onNodeWithText("Emil Gilels").assertExists()
         compose.onNodeWithText("선택한 연주").assertExists()
+        compose.onNode(hasSetTextAction()).performTextInput("Debussy")
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag("next_work_button").fetchSemanticsNodes().isEmpty()
+        }
+        capture("performance_keyboard_open.png")
     }
 
     @Test fun youtubePlaybackReportsRealPlayingAndSeek() {

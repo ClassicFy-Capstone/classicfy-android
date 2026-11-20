@@ -176,6 +176,40 @@ class TasteSessionStateTest {
             EraTasteUiState(TasteEraGroup.ROMANTIC_IMPRESSIONIST, ids, result).status)
     }
 
+    @Test fun completedColdStartExampleSurvivesSameEraServiceFavorite() {
+        val service = AteppServiceCatalog(File("src/main/assets/atepp_catalog.csv")
+            .inputStream().use(AteppCatalog::fromCsv))
+        val state = TasteSessionState()
+        state.performanceResolver = { id ->
+            service.performanceByAndroidId(id) ?: mockPerformanceById(id)
+        }
+        state.eraResolver = { id ->
+            state.performanceResolver(id)?.workId?.let { workId ->
+                service.works.find { it.id == workId }?.tasteEraGroup
+            }
+        }
+        val era = TasteEraGroup.ROMANTIC_IMPRESSIONIST
+        state.completeColdStart(InitialEraChoice.ROMANTIC_IMPRESSIONIST, era, "atepp_03104")
+        fun uiState(): EraTasteUiState = EraTasteUiState(
+            era, state.analysisPerformanceIdsFor(era), completedChoiceTasteAnalysisFor(era, state)
+        )
+        assertEquals(TasteAnalysisStatus.MOCK_READY, uiState().status)
+        state.addFavorite("atepp_03117")
+        assertEquals(setOf("atepp_03104", "atepp_03117"), state.analysisPerformanceIdsFor(era))
+        val withFavorite = uiState()
+        assertEquals(TasteAnalysisStatus.MOCK_READY, withFavorite.status)
+        assertEquals(TasteAnalysisSource.MOCK, withFavorite.result?.source)
+        assertEquals(setOf("atepp_03104"), withFavorite.resultPerformanceIds)
+        assertEquals("atepp_03104", state.coldStartRecord?.preference?.performanceId)
+        assertNull(completedChoiceTasteAnalysisFor(TasteEraGroup.CLASSICAL, state))
+        assertEquals(TasteAnalysisStatus.EMPTY,
+            EraTasteUiState(TasteEraGroup.CLASSICAL,
+                state.analysisPerformanceIdsFor(TasteEraGroup.CLASSICAL)).status)
+        state.removeFavorite("atepp_03117")
+        assertEquals(TasteAnalysisStatus.MOCK_READY, uiState().status)
+        assertEquals(setOf("atepp_03104"), state.analysisPerformanceIdsFor(era))
+    }
+
     @Test fun removingAndRestoringFavoriteKeepsOneEntryAndLogoutStartsEmpty() {
         val state = TasteSessionState()
         state.addFavorite("bach_goldberg_0", 100L)

@@ -2,12 +2,27 @@ package com.classicfy.app
 
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
 import com.classicfy.app.ui.screen.my.EraTasteDetailScreen
 import com.classicfy.app.ui.screen.performance.mockTastePerformances
 import com.classicfy.app.ui.taste.EraTasteUiState
@@ -16,11 +31,13 @@ import com.classicfy.app.ui.taste.mockTasteAnalysisFor
 import com.classicfy.app.ui.theme.ClassicFyTheme
 import org.junit.Rule
 import org.junit.Test
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 
 class EraTasteDetailScreenTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun mockAnalysisRestoresDetailedExampleWithoutClaimingRealAnalysis() {
+    @Test fun mockAnalysisUsesFigmaSummaryAndSeparateDemoNotice() {
         val era = TasteEraGroup.CLASSICAL
         val ids = linkedSetOf("beethoven_moonlight_0", "beethoven_moonlight_1")
         val state = EraTasteUiState(era, ids, mockTasteAnalysisFor(era, ids))
@@ -37,21 +54,96 @@ class EraTasteDetailScreenTest {
         compose.onNodeWithText("취향 상세 설명").assertIsDisplayed()
         compose.onAllNodesWithText("취향 예시 · 아래 특징과 연주 개수는 설명을 위한 예시예요.")
             .assertCountEquals(0)
-        compose.onAllNodesWithText("테스트님은 고전주의에서", substring = true)
-            .assertCountEquals(0)
-        compose.onAllNodesWithText("테스트님이 선택한 연주로 살펴보는", substring = true)
-            .assertCountEquals(1)
-        compose.onAllNodesWithText("예시 · 역동적인 연주 2개 | 차분한 연주 1개")
-            .assertCountEquals(1)
+        compose.onNodeWithTag("taste_summary_intro").assertTextEquals("테스트님은 고전주의에서")
+        val intro = compose.onNodeWithTag("taste_summary_intro")
+            .fetchSemanticsNode().config[SemanticsProperties.Text].single()
+        assertEquals(listOf("테스트", "님은 ", "고전주의", "에서"),
+            intro.spanStyles.map { intro.text.substring(it.start, it.end) })
+        intro.spanStyles.forEachIndexed { index, range ->
+            assertEquals(if (index % 2 == 0) 20.sp else 17.sp, range.item.fontSize)
+            assertEquals(if (index % 2 == 0) FontWeight.Bold else FontWeight.Normal,
+                range.item.fontWeight)
+        }
+        compose.onNodeWithTag("taste_summary_keywords")
+            .assertTextEquals("역동적인 밀당하는 부드러운")
+        val keywordText = compose.onNodeWithTag("taste_summary_keywords")
+            .fetchSemanticsNode().config[SemanticsProperties.Text].single()
+        assertEquals(state.result!!.axes.map { it.keyword.color },
+            keywordText.spanStyles.map { it.item.color })
+        assertTrue(keywordText.spanStyles.all {
+            it.item.fontSize == 20.sp && it.item.fontWeight == FontWeight.Bold
+        })
+        compose.onNodeWithTag("taste_summary_ending").assertTextEquals("연주를 좋아해요")
+        compose.onNodeWithTag("taste_demo_notice").assertIsDisplayed()
+        compose.onAllNodesWithText("예시", substring = true).assertCountEquals(0)
+        compose.onNodeWithTag("taste_axis_counts")
+            .assertTextEquals("초기 A/B에서 선택한 연주 2개")
         compose.onAllNodesWithTag("feature_TEMPO").assertCountEquals(1)
         compose.onAllNodesWithTag("feature_DYNAMICS").assertCountEquals(1)
+        val density = InstrumentationRegistry.getInstrumentation().targetContext
+            .resources.displayMetrics.density
+        listOf("ENERGY", "RUBATO", "CONNECTION").forEach { axis ->
+            val tab = compose.onNodeWithTag("taste_axis_$axis")
+            assertTrue(tab.fetchSemanticsNode().boundsInRoot.height >= 48f * density)
+            if (axis == "ENERGY") tab.assertIsSelected() else tab.assertIsNotSelected()
+        }
         compose.onNodeWithTag("taste_axis_RUBATO").performClick()
-        compose.onAllNodesWithText("예시 · 밀당하는 연주 2개 | 정석적인 연주 1개")
-            .assertCountEquals(1)
+        compose.onNodeWithTag("taste_axis_ENERGY").assertIsNotSelected()
+        compose.onNodeWithTag("taste_axis_RUBATO").assertIsSelected()
+        compose.onNodeWithTag("taste_axis_CONNECTION").assertIsNotSelected()
+        compose.onNodeWithTag("taste_axis_counts")
+            .assertTextEquals("초기 A/B에서 선택한 연주 2개")
         compose.onAllNodesWithTag("feature_TEMPO").assertCountEquals(0)
         compose.onAllNodesWithTag("feature_RUBATO").assertCountEquals(1)
+        compose.onNodeWithTag("taste_axis_RUBATO").performClick()
+        compose.onNodeWithTag("taste_axis_RUBATO").assertIsSelected()
+        compose.onNodeWithTag("taste_axis_CONNECTION").performClick()
+        compose.onNodeWithTag("taste_axis_CONNECTION").assertIsSelected()
+        compose.onNodeWithTag("taste_axis_RUBATO").assertIsNotSelected()
+        compose.onAllNodesWithTag("feature_ARTICULATION").assertCountEquals(1)
+        compose.onAllNodesWithTag("feature_PEDALING").assertCountEquals(1)
+        compose.onNodeWithTag("taste_axis_ENERGY").performClick()
+        compose.onNodeWithTag("taste_axis_ENERGY").assertIsSelected()
+        compose.onNodeWithTag("taste_axis_CONNECTION").assertIsNotSelected()
+        compose.onAllNodesWithTag("feature_TEMPO").assertCountEquals(1)
+        compose.onNodeWithTag("taste_axis_RUBATO").performClick()
         compose.onNodeWithTag("taste_performance_beethoven_moonlight_1").performClick()
         compose.onNodeWithTag("taste_performance_beethoven_moonlight_1").performClick()
         compose.onAllNodesWithTag("feature_RUBATO").assertCountEquals(0)
+    }
+
+    @Test fun longNicknameAndEraWrapWithoutClippingOnNarrowScreen() {
+        val era = TasteEraGroup.ROMANTIC_IMPRESSIONIST
+        val state = EraTasteUiState(era, setOf("atepp_03104"),
+            mockTasteAnalysisFor(era, setOf("atepp_03104")))
+        compose.setContent {
+            val currentDensity = LocalDensity.current
+            ClassicFyTheme {
+                CompositionLocalProvider(LocalDensity provides Density(currentDensity.density, 1.5f)) {
+                    Box(Modifier.width(280.dp).height(700.dp)) {
+                        EraTasteDetailScreen(
+                            nickname = "클래식팬이름이아주긴사용자", eraGroup = era, state = state,
+                            performances = emptyList(), onBackClick = {}, onSearchTabClick = {},
+                            onTasteTabClick = {}, onMyTabClick = {}
+                        )
+                    }
+                }
+            }
+        }
+        val intro = compose.onNodeWithTag("taste_summary_intro").fetchSemanticsNode().boundsInRoot
+        val keywords = compose.onNodeWithTag("taste_summary_keywords")
+            .fetchSemanticsNode().boundsInRoot
+        val ending = compose.onNodeWithTag("taste_summary_ending").fetchSemanticsNode().boundsInRoot
+        val density = InstrumentationRegistry.getInstrumentation().targetContext
+            .resources.displayMetrics.density
+        assertTrue(intro.width <= 232f * density + 1f)
+        assertTrue(intro.bottom <= keywords.top && keywords.bottom <= ending.top)
+        val tabs = listOf("ENERGY", "RUBATO", "CONNECTION").map { axis ->
+            compose.onNodeWithTag("taste_axis_$axis").fetchSemanticsNode().boundsInRoot
+        }
+        assertTrue(tabs.zipWithNext().all { (left, right) -> left.right <= right.left })
+        assertTrue(tabs.all { it.height >= 48f * density })
+        compose.onNodeWithTag("taste_summary_intro")
+            .assertTextEquals("클래식팬이름이아주긴사용자님은 낭만·인상주의에서")
     }
 }

@@ -15,6 +15,26 @@ class AteppRecommendationTest {
     private fun source() = File("src/main/assets/atepp_catalog.csv").inputStream()
         .use(AteppCatalog::fromCsv)
 
+    private fun sourceWithDisplay() = File("src/main/assets/atepp_catalog.csv")
+        .inputStream().use { catalog ->
+            File("src/main/assets/atepp_performance_display_metadata.csv")
+                .inputStream().use { display -> AteppCatalog.fromCsv(catalog, display) }
+        }
+
+    @Test
+    fun displayMetadataDoesNotChangeServiceOrderOrPlayback() {
+        val original = AteppServiceCatalog(source())
+        val enriched = AteppServiceCatalog(sourceWithDisplay())
+        assertEquals(original.catalogWorks.map { it.id }, enriched.catalogWorks.map { it.id })
+        val workId = "atepp_composition_1067"
+        assertEquals(original.performancesFor(workId).map { it.id },
+            enriched.performancesFor(workId).map { it.id })
+        val item = requireNotNull(enriched.performanceByAndroidId("atepp_04932"))
+        assertEquals(496.373, requireNotNull(item.trackDurationSeconds), 0.000001)
+        assertTrue(requireNotNull(item.albumTitle).contains("Philadelphia"))
+        assertEquals(original.metadataFor(item.id), enriched.metadataFor(item.id))
+    }
+
     @Test
     fun fullCatalogIsIndexedWithoutDuplicateWorksOrPerformances() {
         val service = AteppServiceCatalog(source())
@@ -161,6 +181,22 @@ class AteppRecommendationTest {
         assertEquals(source.performancesForComposition("1222")
             .filter { it.youtube.matchStatus == "matched_auto" }.map { it.androidPerformanceId },
             recommendationsFor(many, service).all.map { it.performance.id })
+    }
+
+    @Test
+    fun nextServiceWorkTraversesOnlyPlayableCatalogWorks() {
+        val service = AteppServiceCatalog(source())
+        val visited = generateSequence(service.catalogWorks.first()) { service.nextWork(it.id) }
+            .map { it.id }.toList()
+        assertEquals(service.catalogWorks.map { it.id }, visited)
+        assertEquals(471, visited.size)
+        val debussyIndex = visited.indexOf("debussy_clair_de_lune")
+        assertTrue(debussyIndex in 0 until visited.lastIndex)
+        assertEquals(visited[debussyIndex + 1], service.nextWork("debussy_clair_de_lune")?.id)
+        assertNotNull(service.nextWork(visited[debussyIndex + 1]))
+        assertTrue(visited.all { service.performancesFor(it).isNotEmpty() })
+        assertNull(service.nextWork(visited.last()))
+        assertNull(service.nextWork("atepp_composition_1163"))
     }
 
     @Test
