@@ -1,10 +1,9 @@
 package com.classicfy.app.ui.screen.coldstart
 
 import com.classicfy.app.ui.component.YouTubeHighlightMetadata
-import com.classicfy.app.ui.screen.performance.mockPerformanceById
-import com.classicfy.app.ui.screen.performance.videoForRecommendation
+import com.classicfy.app.ui.screen.performance.AteppServiceCatalog
+import com.classicfy.app.ui.taste.InitialEraChoice
 import com.classicfy.app.ui.taste.TasteEraGroup
-import com.classicfy.app.ui.taste.tasteEraGroupForPerformance
 
 internal data class AbComparison(
     val eraGroup: TasteEraGroup,
@@ -42,55 +41,63 @@ internal data class AbComparisonAttempt(
         }
 }
 
-// Only the existing ATEPP Clair de lune mappings have two distinct video IDs in the catalog.
-private val configuredPairIds = mapOf(
-    TasteEraGroup.ROMANTIC_IMPRESSIONIST to ("atepp_03104" to "atepp_03108")
-)
+/** UNSURE is resolved once by TasteSessionState, not by this explicit-choice mapping. */
+internal fun comparisonEraFor(choice: InitialEraChoice): TasteEraGroup? = when (choice) {
+    InitialEraChoice.BAROQUE -> TasteEraGroup.BAROQUE
+    InitialEraChoice.CLASSICAL -> TasteEraGroup.CLASSICAL
+    InitialEraChoice.ROMANTIC_IMPRESSIONIST -> TasteEraGroup.ROMANTIC_IMPRESSIONIST
+    else -> null
+}
 
-// youtube_matches.csv, composition_id 655. Both matches and ranges are automatic,
-// with youtube_human_verified=False. Keep them scoped to Cold Start playback.
-private data class ProvisionalHighlight(
+private data class SelectedPerformance(
+    val performanceId: String,
     val sourcePerfId: String,
     val videoId: String,
     val startSeconds: Double,
     val endSeconds: Double
 )
 
-private val coldStartHighlights = mapOf(
-    "atepp_03104" to ProvisionalHighlight("03104", "-w2XgZpMMwc", 14.8329, 43.4766),
-    "atepp_03108" to ProvisionalHighlight("03108", "5U-SCt8XP5c", 14.9674, 41.3867)
+private val configuredPairs = mapOf(
+    TasteEraGroup.BAROQUE to (
+        SelectedPerformance("atepp_02075", "02075", "Th8hYK-E7io", 295.2031, 330.6333) to
+            SelectedPerformance("atepp_02077", "02077", "O2JpZCaipIU", 286.8372, 318.0352)
+    ),
+    TasteEraGroup.CLASSICAL to (
+        SelectedPerformance("atepp_05753", "05753", "s36kwRwMIrE", 452.6815, 488.3696) to
+            SelectedPerformance("atepp_05755", "05755", "ahkIj0Z38Mk", 428.3159, 463.2450)
+    ),
+    TasteEraGroup.ROMANTIC_IMPRESSIONIST to (
+        SelectedPerformance("atepp_00206", "00206", "tnnJUe4r6uo", 6.9174, 22.4518) to
+            SelectedPerformance("atepp_00220", "00220", "g5MQyldBHvw", 7.8529, 25.8249)
+    )
 )
 
-private fun withColdStartHighlight(
-    performanceId: String,
-    video: YouTubeHighlightMetadata
+private fun verifiedMetadata(
+    selected: SelectedPerformance,
+    catalog: AteppServiceCatalog
 ): YouTubeHighlightMetadata? {
-    val source = coldStartHighlights[performanceId] ?: return null
-    if (video.performanceId != performanceId || video.ateppPerfId != source.sourcePerfId ||
-        video.videoId != source.videoId) return null
-    return video.copy(
-        startSeconds = source.startSeconds,
-        endSeconds = source.endSeconds,
-        matchStatus = "matched_auto",
-        humanVerified = false
-    )
+    val video = catalog.metadataFor(selected.performanceId) ?: return null
+    if (video.performanceId != selected.performanceId ||
+        video.ateppPerfId != selected.sourcePerfId ||
+        video.videoId != selected.videoId ||
+        video.startSeconds != selected.startSeconds ||
+        video.endSeconds != selected.endSeconds ||
+        video.matchStatus != "matched_auto"
+    ) return null
+    return video
 }
 
-internal fun comparisonFor(eraGroup: TasteEraGroup?): AbComparison? {
+internal fun comparisonFor(eraGroup: TasteEraGroup?, catalog: AteppServiceCatalog?): AbComparison? {
     val group = eraGroup ?: return null
-    val (aId, bId) = configuredPairIds[group] ?: return null
-    if (aId == bId) return null
-    val a = mockPerformanceById(aId) ?: return null
-    val b = mockPerformanceById(bId) ?: return null
-    if (a.workId != b.workId || tasteEraGroupForPerformance(aId) != group ||
-        tasteEraGroupForPerformance(bId) != group
+    val service = catalog ?: return null
+    val (aConfig, bConfig) = configuredPairs[group] ?: return null
+    if (aConfig.performanceId == bConfig.performanceId || aConfig.videoId == bConfig.videoId) return null
+    val a = service.performanceByAndroidId(aConfig.performanceId) ?: return null
+    val b = service.performanceByAndroidId(bConfig.performanceId) ?: return null
+    if (a.workId != b.workId ||
+        service.works.find { it.id == a.workId }?.tasteEraGroup != group
     ) return null
-    val videoA = videoForRecommendation(a)?.let { withColdStartHighlight(aId, it) } ?: return null
-    val videoB = videoForRecommendation(b)?.let { withColdStartHighlight(bId, it) } ?: return null
-    if (videoA.performanceId != aId || videoB.performanceId != bId ||
-        videoA.videoId == videoB.videoId ||
-        !Regex("[A-Za-z0-9_-]{11}").matches(videoA.videoId) ||
-        !Regex("[A-Za-z0-9_-]{11}").matches(videoB.videoId)
-    ) return null
-    return AbComparison(group, a.workId, a.composer, a.work, aId, bId, videoA, videoB)
+    val videoA = verifiedMetadata(aConfig, service) ?: return null
+    val videoB = verifiedMetadata(bConfig, service) ?: return null
+    return AbComparison(group, a.workId, a.composer, a.work, a.id, b.id, videoA, videoB)
 }

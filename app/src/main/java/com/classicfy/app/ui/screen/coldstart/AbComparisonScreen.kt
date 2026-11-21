@@ -3,6 +3,7 @@ package com.classicfy.app.ui.screen.coldstart
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -106,7 +107,7 @@ internal fun AbComparisonScreen(
                 if (choice == InitialEraChoice.UNSURE) {
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        "기본 비교 작품이 아직 정해지지 않았어요.",
+                        "비교 작품을 불러오지 못했어요.",
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = CompactUiSizes.secondary, lineHeight = 17.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -209,10 +210,13 @@ private fun ComparisonVideo(
     Column {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .testTag("${tagPrefix}_selection_row")
                 .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ClassicFyRadioIndicator(selected)
+            Box(Modifier.testTag("${tagPrefix}_radio")) {
+                ClassicFyRadioIndicator(selected, outerSize = 17.dp, innerSize = 8.dp)
+            }
             Spacer(Modifier.width(12.dp))
             Text(
                 title, style = MaterialTheme.typography.titleMedium.copy(
@@ -229,7 +233,7 @@ private fun ComparisonVideo(
             modifier = Modifier.testTag("${tagPrefix}_player"),
             onPlaybackStarted = onPlaybackStarted
         )
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
         YouTubeHighlightControls(
             startSeconds = video.startSeconds,
             endSeconds = video.endSeconds,
@@ -237,7 +241,8 @@ private fun ComparisonVideo(
             enabled = true,
             tagPrefix = tagPrefix,
             onPlayRequest = onPlayRequest,
-            showUnavailable = true
+            showUnavailable = true,
+            compactThumb = true
         )
     }
 }

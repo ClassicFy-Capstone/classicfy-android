@@ -190,4 +190,35 @@ class MyEraTasteCardsTest {
         compose.runOnIdle { session.removeFavorite("atepp_03117") }
         compose.onAllNodesWithText("차분한").assertCountEquals(1)
     }
+
+    @Test fun selectedNewServicePairsShowPendingCardsWithoutInventedMockKeywords() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val session = TasteSessionState()
+        session.performanceResolver = service::performanceByAndroidId
+        session.eraResolver = { id ->
+            service.performanceByAndroidId(id)?.workId?.let { workId ->
+                service.works.find { it.id == workId }?.tasteEraGroup
+            }
+        }
+        session.completeColdStart(InitialEraChoice.BAROQUE,
+            TasteEraGroup.BAROQUE, "atepp_02075")
+        session.recordCompletedAb(TasteEraGroup.CLASSICAL, "atepp_05753")
+        session.recordCompletedAb(TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_00206")
+        compose.setContent {
+            ClassicFyTheme {
+                MyPageScreen("클래식팬", "classicfy", {}, {}, {}, {},
+                    TasteEraGroup.activeEntries.associateWith { era ->
+                        val ids = session.analysisPerformanceIdsFor(era)
+                        EraTasteUiState(era, ids, completedChoiceTasteAnalysisFor(era, session))
+                    }, {}, {})
+            }
+        }
+        TasteEraGroup.activeEntries.forEach { era ->
+            compose.onNodeWithTag("my_taste_${era.name}").assert(!hasClickAction())
+        }
+        compose.onAllNodesWithText("취향 분석\n준비 중", useUnmergedTree = true)
+            .assertCountEquals(3)
+        compose.onAllNodesWithTag("my_demo_notice").assertCountEquals(0)
+    }
 }

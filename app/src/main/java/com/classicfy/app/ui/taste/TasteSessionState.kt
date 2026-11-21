@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import com.classicfy.app.ui.screen.performance.PerformanceItem
 import com.classicfy.app.ui.screen.performance.mockPerformanceById
 import com.classicfy.app.ui.screen.search.mockWorks
+import kotlin.random.Random
 
 /** Taste groups are distinct from a work's historical MusicEra. Legacy values remain readable
  * by the saved-state Saver; only [activeEntries] may be selected for new records. */
@@ -52,7 +53,8 @@ internal class TasteSessionState(
     favoriteIds: Set<String> = emptySet(),
     addedAtById: Map<String, Long> = emptyMap(),
     abRecords: Map<TasteEraGroup, AbPreferenceRecord> = emptyMap(),
-    coldStart: ColdStartRecord? = null
+    coldStart: ColdStartRecord? = null,
+    pendingUnsureEra: TasteEraGroup? = null
 ) {
     var performanceResolver: (String) -> PerformanceItem? = ::mockPerformanceById
     var eraResolver: (String) -> TasteEraGroup? = ::tasteEraGroupForPerformance
@@ -65,9 +67,20 @@ internal class TasteSessionState(
         private set
     var coldStartRecord by mutableStateOf(coldStart)
         private set
+    var pendingUnsureEra by mutableStateOf(pendingUnsureEra)
+        private set
 
     val isColdStartCompleted: Boolean get() = coldStartRecord != null
     val initialEraChoice: InitialEraChoice? get() = coldStartRecord?.selectedOption
+
+    /** Draw once for the current Cold Start; the Saver keeps the draw across recreation. */
+    fun assignUnsureEra(nextIndex: (Int) -> Int = { Random.Default.nextInt(it) }): TasteEraGroup {
+        pendingUnsureEra?.let { return it }
+        val choices = TasteEraGroup.activeEntries
+        val index = nextIndex(choices.size)
+        require(index in choices.indices) { "Invalid Cold Start era draw: $index" }
+        return choices[index].also { pendingUnsureEra = it }
+    }
 
     fun addFavorite(performanceId: String, nowMs: Long = System.currentTimeMillis()) {
         if (performanceId in favoritePerformanceIds) return
@@ -133,8 +146,9 @@ internal class TasteSessionState(
         require(coldStartRecord == null) { "Cold Start already completed" }
         require(eraGroup in TasteEraGroup.activeEntries) { "Legacy group cannot receive a new Cold Start record" }
         require(!hasCompletedAbForEra(eraGroup)) { "A/B already completed for $eraGroup" }
-        require(selectedOption == InitialEraChoice.UNSURE ||
-            selectedOption.name == eraGroup.name) { "Selected option and era group differ" }
+        require(if (selectedOption == InitialEraChoice.UNSURE) {
+            pendingUnsureEra == eraGroup
+        } else selectedOption.name == eraGroup.name) { "Selected option and era group differ" }
         recordCompletedAb(eraGroup, performanceId)
         coldStartRecord = ColdStartRecord(
             selectedOption, AbPreferenceRecord(eraGroup, performanceId)
@@ -146,6 +160,7 @@ internal class TasteSessionState(
         favoriteAddedAtById = emptyMap()
         completedAbByEra = emptyMap()
         coldStartRecord = null
+        pendingUnsureEra = null
     }
 
     companion object {
@@ -159,7 +174,8 @@ internal class TasteSessionState(
                     "abIds" to ArrayList(state.completedAbByEra.values.map { it.performanceId }),
                     "coldOption" to (state.coldStartRecord?.selectedOption?.name ?: ""),
                     "coldEra" to (state.coldStartRecord?.preference?.eraGroup?.name ?: ""),
-                    "coldId" to (state.coldStartRecord?.preference?.performanceId ?: "")
+                    "coldId" to (state.coldStartRecord?.preference?.performanceId ?: ""),
+                    "unsureEra" to (state.pendingUnsureEra?.name ?: "")
                 )
             },
             restore = { saved ->
@@ -175,6 +191,8 @@ internal class TasteSessionState(
                 val option = (saved["coldOption"] as String).takeIf { it.isNotEmpty() }
                 val coldEra = (saved["coldEra"] as String).takeIf { it.isNotEmpty() }
                 val coldId = (saved["coldId"] as String).takeIf { it.isNotEmpty() }
+                val pendingUnsureEra = (saved["unsureEra"] as? String)
+                    ?.takeIf(String::isNotEmpty)?.let(TasteEraGroup::valueOf)
                 TasteSessionState(
                     favorites, added, abRecords,
                     if (option != null && coldEra != null && coldId != null) {
@@ -182,7 +200,8 @@ internal class TasteSessionState(
                             InitialEraChoice.valueOf(option),
                             AbPreferenceRecord(TasteEraGroup.valueOf(coldEra), coldId)
                         )
-                    } else null
+                    } else null,
+                    pendingUnsureEra
                 )
             }
         )

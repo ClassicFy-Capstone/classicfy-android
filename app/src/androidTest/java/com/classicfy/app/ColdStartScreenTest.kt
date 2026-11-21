@@ -56,6 +56,9 @@ class ColdStartScreenTest {
         compose.onNodeWithContentDescription("아이디").performTextInput("classicfy")
         compose.onNodeWithContentDescription("비밀번호").performTextInput("1234")
         compose.onNodeWithText("로그인").performClick()
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodesWithText("어떤 시대를 선호하세요?").fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("어떤 시대를 선호하세요?").assertIsDisplayed()
     }
 
@@ -69,14 +72,14 @@ class ColdStartScreenTest {
         compose.onNodeWithText("선택 완료").assertIsNotEnabled()
         val buttonBounds = compose.onNodeWithText("선택 완료").getUnclippedBoundsInRoot()
         assertTrue((buttonBounds.bottom - buttonBounds.top).value >= 48f)
-        compose.onNodeWithText("시대 하나를 랜덤으로 골라드려요").assertIsDisplayed()
+        compose.onNodeWithText("시대를 하나 랜덤으로 골라드려요").assertIsDisplayed()
         compose.onNodeWithText("바로크").performClick()
         compose.onNodeWithText("낭만·인상주의").performClick()
         compose.onNodeWithText("선택 완료").assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(InitialEraChoice.ROMANTIC_IMPRESSIONIST, completed) }
     }
 
-    @Test fun unknownDefaultAndMissingEraPairCannotComplete() {
+    @Test fun missingEraPairCannotComplete() {
         compose.setContent {
             ClassicFyTheme {
                 AbComparisonScreen(
@@ -89,7 +92,7 @@ class ColdStartScreenTest {
                 )
             }
         }
-        compose.onNodeWithText("기본 비교 작품이 아직 정해지지 않았어요.").assertIsDisplayed()
+        compose.onNodeWithText("비교 작품을 불러오지 못했어요.").assertIsDisplayed()
         compose.onNodeWithText("선택 완료").assertIsNotEnabled()
     }
 }

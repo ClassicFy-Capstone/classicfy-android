@@ -48,6 +48,7 @@ import com.classicfy.app.ui.screen.coldstart.AbComparisonScreen
 import com.classicfy.app.ui.screen.coldstart.ColdStartCompleteScreen
 import com.classicfy.app.ui.screen.coldstart.EraSelectionScreen
 import com.classicfy.app.ui.screen.coldstart.comparisonFor
+import com.classicfy.app.ui.screen.coldstart.comparisonEraFor
 import com.classicfy.app.ui.screen.login.LoginScreen
 import com.classicfy.app.ui.screen.login.MOCK_LOGIN_PASSWORD
 import com.classicfy.app.ui.screen.my.MyPageScreen
@@ -71,9 +72,10 @@ import com.classicfy.app.ui.screen.signup.SignUpCompleteScreen
 import com.classicfy.app.ui.screen.splash.SplashScreen
 import com.classicfy.app.ui.screen.taste.TastePerformanceListScreen
 import kotlinx.coroutines.delay
+import kotlin.random.Random
 
 @Composable
-fun ClassicFyApp() {
+fun ClassicFyApp(unsureEraIndex: (Int) -> Int = { Random.Default.nextInt(it) }) {
     val navController = rememberNavController()
     val context = LocalContext.current
     val serviceCatalog = remember(context) {
@@ -330,7 +332,9 @@ fun ClassicFyApp() {
                         navController.navigate(
                             ClassicFyDestination.abComparison(
                                 AbEntrySource.INITIAL, choice,
-                                runCatching { TasteEraGroup.valueOf(choice.name) }.getOrNull()
+                                if (choice == InitialEraChoice.UNSURE)
+                                    tasteSession.assignUnsureEra(unsureEraIndex)
+                                else comparisonEraFor(choice)
                             )
                         ) { launchSingleTop = true }
                     },
@@ -352,16 +356,16 @@ fun ClassicFyApp() {
                     InitialEraChoice.valueOf(backStackEntry.arguments?.getString("choice").orEmpty())
                 }.getOrNull()
                 if (source != null && choice != null) {
-                    // UNSURE has no default work until a real pair is configured.
                     val era = runCatching {
                         TasteEraGroup.valueOf(backStackEntry.arguments?.getString("eraGroup").orEmpty())
                     }.getOrNull()
                     val validTarget = if (source == AbEntrySource.MY) {
                         choice.name == era?.name
                     } else {
-                        choice == InitialEraChoice.UNSURE || choice.name == era?.name
+                        era != null && if (choice == InitialEraChoice.UNSURE)
+                            tasteSession.pendingUnsureEra == era else comparisonEraFor(choice) == era
                     }
-                    val pair = if (validTarget) comparisonFor(era) else null
+                    val pair = if (validTarget) comparisonFor(era, serviceCatalog) else null
                     val alreadyCompleted = (era != null && era in tasteSession.completedAbByEra) ||
                         (source == AbEntrySource.INITIAL && tasteSession.isColdStartCompleted) ||
                         (source == AbEntrySource.MY && era != null && tasteSession.hasTaste(era))

@@ -84,7 +84,7 @@ internal fun EraSelectionScreen(
                     if (choice == InitialEraChoice.UNSURE) {
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = "시대 하나를 랜덤으로 골라드려요",
+                            text = "시대를 하나 랜덤으로 골라드려요",
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontSize = 10.sp,

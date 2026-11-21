@@ -71,8 +71,8 @@ private val mockPerformances = mockWorks.filter { it.id in mockPerformersByWork 
     }
 }
 
-// Cold Start keeps these stable IDs even before the service Asset is loaded.
-// General search and selection use AteppServiceCatalog instead.
+// Legacy Debussy IDs remain available to existing sessions and mock lookups.
+// Current Cold Start and general service selection resolve through AteppServiceCatalog.
 private val ateppDebussyPerformances = listOf(
     "03104" to "Emil Gilels",
     "03108" to "Daniel Barenboim"

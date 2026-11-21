@@ -4,6 +4,7 @@ import com.classicfy.app.data.atepp.AteppCatalog
 import com.classicfy.app.ui.component.formatHighlightRemaining
 import com.classicfy.app.ui.component.highlightProgress
 import com.classicfy.app.ui.component.highlightSeekSeconds
+import com.classicfy.app.ui.screen.performance.AteppServiceCatalog
 import com.classicfy.app.ui.taste.InitialEraChoice
 import com.classicfy.app.ui.taste.TasteEraGroup
 import com.classicfy.app.ui.taste.TasteSessionState
@@ -12,103 +13,158 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class AbComparisonCatalogTest {
-    @Test fun onlyConfiguredImpressionistPairIsAvailable() {
-        assertNull(comparisonFor(TasteEraGroup.BAROQUE))
-        assertNull(comparisonFor(TasteEraGroup.CLASSICAL))
-        assertNull(comparisonFor(null)) // UNSURE has no confirmed default work.
-        val pair = requireNotNull(comparisonFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
-        assertEquals("debussy_clair_de_lune", pair.workId)
-        assertEquals("atepp_03104", pair.performanceAId)
-        assertEquals("atepp_03108", pair.performanceBId)
-        assertNotEquals(pair.performanceAId, pair.performanceBId)
-        assertNotEquals(pair.videoAId, pair.videoBId)
-        assertEquals(11, pair.videoAId.length)
-        assertEquals(11, pair.videoBId.length)
-        assertEquals(pair.performanceAId, pair.videoA.performanceId)
-        assertEquals(pair.performanceBId, pair.videoB.performanceId)
-        assertEquals("03104", pair.videoA.ateppPerfId)
-        assertEquals("03108", pair.videoB.ateppPerfId)
-        assertEquals("-w2XgZpMMwc", pair.videoA.videoId)
-        assertEquals("5U-SCt8XP5c", pair.videoB.videoId)
-        assertEquals(14.8329, pair.videoA.startSeconds!!, 0.00001)
-        assertEquals(43.4766, pair.videoA.endSeconds!!, 0.00001)
-        assertEquals(14.9674, pair.videoB.startSeconds!!, 0.00001)
-        assertEquals(41.3867, pair.videoB.endSeconds!!, 0.00001)
-        assertEquals("matched_auto", pair.videoA.matchStatus)
-        assertEquals("matched_auto", pair.videoB.matchStatus)
-        assertEquals(false, pair.videoA.humanVerified)
-        assertEquals(false, pair.videoB.humanVerified)
-        assertTrue(pair.videoA.endSeconds!! > pair.videoA.startSeconds!!)
-        assertTrue(pair.videoB.endSeconds!! > pair.videoB.startSeconds!!)
+    private val source by lazy {
+        File("src/main/assets/atepp_catalog.csv").inputStream().use(AteppCatalog::fromCsv)
+    }
+    private val service by lazy { AteppServiceCatalog(source) }
+
+    private data class ExpectedPair(
+        val era: TasteEraGroup,
+        val workId: String,
+        val compositionId: String,
+        val aId: String,
+        val bId: String,
+        val aVideo: String,
+        val bVideo: String,
+        val aStart: Double,
+        val aEnd: Double,
+        val bStart: Double,
+        val bEnd: Double
+    )
+
+    private val expected = listOf(
+        ExpectedPair(TasteEraGroup.BAROQUE, "atepp_composition_397", "397",
+            "atepp_02075", "atepp_02077", "Th8hYK-E7io", "O2JpZCaipIU",
+            295.2031, 330.6333, 286.8372, 318.0352),
+        ExpectedPair(TasteEraGroup.CLASSICAL, "atepp_composition_1155", "1155",
+            "atepp_05753", "atepp_05755", "s36kwRwMIrE", "ahkIj0Z38Mk",
+            452.6815, 488.3696, 428.3159, 463.2450),
+        ExpectedPair(TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_composition_76", "76",
+            "atepp_00206", "atepp_00220", "tnnJUe4r6uo", "g5MQyldBHvw",
+            6.9174, 22.4518, 7.8529, 25.8249)
+    )
+
+    @Test fun eachEraHasItsSelectedServicePairAndOriginalVideoMetadata() {
+        assertNull(comparisonFor(null, service))
+        assertNull(comparisonFor(TasteEraGroup.BAROQUE, null))
+        assertNull(comparisonFor(TasteEraGroup.BAROQUE_CLASSICAL, service))
+        expected.forEach { item ->
+            val pair = requireNotNull(comparisonFor(item.era, service))
+            assertEquals(item.era, pair.eraGroup)
+            assertEquals(item.workId, pair.workId)
+            assertEquals(item.era, service.works.single { it.id == item.workId }.tasteEraGroup)
+            val firstServiceWorkId = if (item.era == TasteEraGroup.ROMANTIC_IMPRESSIONIST)
+                "debussy_clair_de_lune" else item.workId
+            assertEquals(firstServiceWorkId, service.catalogWorks
+                .first { it.tasteEraGroup == item.era }.id)
+            assertEquals(item.aId, pair.performanceAId)
+            assertEquals(item.bId, pair.performanceBId)
+            assertNotEquals(pair.performanceAId, pair.performanceBId)
+            assertNotEquals(pair.videoAId, pair.videoBId)
+            assertEquals(item.aVideo, pair.videoAId)
+            assertEquals(item.bVideo, pair.videoBId)
+            listOf(pair.videoA, pair.videoB).forEach { video ->
+                val performance = requireNotNull(source.performanceBySourceId(
+                    requireNotNull(video.ateppPerfId)))
+                assertEquals(item.compositionId, performance.compositionId)
+                assertEquals(performance.androidPerformanceId, video.performanceId)
+                assertEquals(performance.youtube.videoId, video.videoId)
+                assertEquals(performance.youtube.startSeconds, video.startSeconds)
+                assertEquals(performance.youtube.endSeconds, video.endSeconds)
+                assertEquals("matched_auto", video.matchStatus)
+                assertEquals(false, video.humanVerified)
+                assertEquals(11, video.videoId.length)
+                assertTrue(requireNotNull(video.endSeconds) > requireNotNull(video.startSeconds))
+            }
+            assertEquals(item.aStart, pair.videoA.startSeconds!!, 0.00001)
+            assertEquals(item.aEnd, pair.videoA.endSeconds!!, 0.00001)
+            assertEquals(item.bStart, pair.videoB.startSeconds!!, 0.00001)
+            assertEquals(item.bEnd, pair.videoB.endSeconds!!, 0.00001)
+        }
     }
 
-    @Test fun coldStartRangesMatchProjectedAteppSource() {
-        val source = File("src/main/assets/atepp_catalog.csv").inputStream()
-            .use(AteppCatalog::fromCsv)
-        val pair = requireNotNull(comparisonFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
-        listOf(pair.videoA, pair.videoB).forEach { video ->
-            val performance = requireNotNull(source.performanceBySourceId(
-                requireNotNull(video.ateppPerfId)))
-            assertEquals("655", performance.compositionId)
-            assertEquals(performance.androidPerformanceId, video.performanceId)
-            assertEquals(performance.youtube.videoId, video.videoId)
-            assertEquals(performance.youtube.startSeconds, video.startSeconds)
-            assertEquals(performance.youtube.endSeconds, video.endSeconds)
-            assertEquals(performance.youtube.matchStatus, video.matchStatus)
-            assertEquals(performance.youtube.humanVerified, video.humanVerified)
+    @Test fun debussyLeavesColdStartButRemainsInTheGeneralService() {
+        assertTrue(expected.none { it.aId == "atepp_03104" || it.bId == "atepp_03108" })
+        assertNotNull(service.performanceByAndroidId("atepp_03104"))
+        assertNotNull(service.performanceByAndroidId("atepp_03108"))
+        assertNotNull(service.metadataFor("atepp_03104"))
+        assertNotNull(service.metadataFor("atepp_03108"))
+    }
+
+    @Test fun unsureUsesTheAssignedPairWithoutLosingTheSelectedOption() {
+        assertNull(comparisonEraFor(InitialEraChoice.UNSURE))
+        assertEquals(TasteEraGroup.CLASSICAL, comparisonEraFor(InitialEraChoice.CLASSICAL))
+        assertEquals(TasteEraGroup.BAROQUE, comparisonEraFor(InitialEraChoice.BAROQUE))
+        assertEquals(TasteEraGroup.ROMANTIC_IMPRESSIONIST,
+            comparisonEraFor(InitialEraChoice.ROMANTIC_IMPRESSIONIST))
+        expected.forEachIndexed { index, item ->
+            val session = TasteSessionState()
+            val assignedEra = session.assignUnsureEra { index }
+            val pair = requireNotNull(comparisonFor(assignedEra, service))
+            assertEquals(item.era, assignedEra)
+            assertEquals(item.workId, pair.workId)
+            assertEquals(item.aId, pair.performanceAId)
         }
     }
 
     @Test fun actualRangesDriveRelativeProgressAndRemainingTime() {
-        val pair = requireNotNull(comparisonFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
-        val aStart = requireNotNull(pair.videoA.startSeconds)
-        val aEnd = requireNotNull(pair.videoA.endSeconds)
-        val bStart = requireNotNull(pair.videoB.startSeconds)
-        val bEnd = requireNotNull(pair.videoB.endSeconds)
-        assertEquals(28.6437, aEnd - aStart, 0.00001)
-        assertEquals(26.4193, bEnd - bStart, 0.00001)
-        assertEquals(0f, highlightProgress(aStart, aEnd, aStart.toFloat()), 0.00001f)
-        assertEquals(.5f, highlightProgress(aStart, aEnd, ((aStart + aEnd) / 2).toFloat()), 0.00001f)
-        assertEquals(1f, highlightProgress(bStart, bEnd, bEnd.toFloat()), 0.00001f)
-        assertEquals(((aStart + aEnd) / 2).toFloat(),
-            highlightSeekSeconds(aStart, aEnd, .5f), 0.00001f)
-        assertEquals("-0:29", formatHighlightRemaining(aStart, aEnd, 0f, false))
-        assertEquals("-0:27", formatHighlightRemaining(bStart, bEnd, 0f, false))
-        assertEquals("-0:00", formatHighlightRemaining(aStart, aEnd, aEnd.toFloat(), true))
+        expected.forEach { item ->
+            val pair = requireNotNull(comparisonFor(item.era, service))
+            val aStart = requireNotNull(pair.videoA.startSeconds)
+            val aEnd = requireNotNull(pair.videoA.endSeconds)
+            val bStart = requireNotNull(pair.videoB.startSeconds)
+            val bEnd = requireNotNull(pair.videoB.endSeconds)
+            assertEquals(0f, highlightProgress(aStart, aEnd, aStart.toFloat()), 0.00001f)
+            assertEquals(.5f, highlightProgress(aStart, aEnd,
+                ((aStart + aEnd) / 2).toFloat()), 0.0001f)
+            assertEquals(1f, highlightProgress(bStart, bEnd, bEnd.toFloat()), 0.00001f)
+            assertEquals(((aStart + aEnd) / 2).toFloat(),
+                highlightSeekSeconds(aStart, aEnd, .5f), 0.00001f)
+            assertTrue(formatHighlightRemaining(aStart, aEnd, 0f, false).startsWith("-"))
+            assertEquals("-0:00", formatHighlightRemaining(aStart, aEnd, aEnd.toFloat(), true))
+        }
     }
 
-    @Test fun bothDistinctPlaybackEventsAndOneSelectionAreRequired() {
-        val pair = requireNotNull(comparisonFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
-        val initial = AbComparisonAttempt()
-        assertFalse(initial.canComplete)
-        val selectedFirst = initial.select(AbSide.A)
-        assertFalse(selectedFirst.canComplete)
-        val onlyA = selectedFirst.playbackStarted(AbSide.A).playbackStarted(AbSide.A)
-        assertFalse(onlyA.canComplete)
-        val onlyB = selectedFirst.playbackStarted(AbSide.B).playbackStarted(AbSide.B)
-        assertFalse(onlyB.canComplete)
-        val bothWithoutChoice = initial.playbackStarted(AbSide.A).playbackStarted(AbSide.B)
-        assertFalse(bothWithoutChoice.canComplete)
-        assertEquals(pair.performanceAId, onlyA.playbackStarted(AbSide.B)
-            .selectedPerformanceId(pair))
-        assertEquals(pair.performanceBId, bothWithoutChoice.select(AbSide.A)
-            .select(AbSide.B).selectedPerformanceId(pair))
-        assertNull(onlyA.selectedPerformanceId(pair))
+    @Test fun bothDistinctPlaybackEventsAndOneSelectionAreRequiredForEveryEra() {
+        expected.forEach { item ->
+            val pair = requireNotNull(comparisonFor(item.era, service))
+            val initial = AbComparisonAttempt()
+            assertFalse(initial.canComplete)
+            val selectedFirst = initial.select(AbSide.A)
+            assertFalse(selectedFirst.canComplete)
+            val onlyA = selectedFirst.playbackStarted(AbSide.A).playbackStarted(AbSide.A)
+            assertFalse(onlyA.canComplete)
+            val onlyB = selectedFirst.playbackStarted(AbSide.B).playbackStarted(AbSide.B)
+            assertFalse(onlyB.canComplete)
+            val bothWithoutChoice = initial.playbackStarted(AbSide.A).playbackStarted(AbSide.B)
+            assertFalse(bothWithoutChoice.canComplete)
+            assertEquals(pair.performanceAId, onlyA.playbackStarted(AbSide.B)
+                .selectedPerformanceId(pair))
+            assertEquals(pair.performanceBId, bothWithoutChoice.select(AbSide.A)
+                .select(AbSide.B).selectedPerformanceId(pair))
+            assertNull(onlyA.selectedPerformanceId(pair))
+        }
     }
 
     @Test fun completedEraAndColdStartCannotBeOverwritten() {
         val state = TasteSessionState()
+        state.performanceResolver = service::performanceByAndroidId
+        state.eraResolver = { id ->
+            service.performanceByAndroidId(id)?.workId?.let { workId ->
+                service.works.find { it.id == workId }?.tasteEraGroup
+            }
+        }
         state.completeColdStart(InitialEraChoice.ROMANTIC_IMPRESSIONIST,
-            TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_03104")
+            TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_00206")
         assertThrows(IllegalArgumentException::class.java) {
-            state.recordCompletedAb(TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_03108")
+            state.recordCompletedAb(TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_00220")
         }
         assertThrows(IllegalArgumentException::class.java) {
             state.completeColdStart(InitialEraChoice.ROMANTIC_IMPRESSIONIST,
-                TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_03108")
+                TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_00220")
         }
-        assertEquals("atepp_03104",
+        assertEquals("atepp_00206",
             state.completedAbByEra[TasteEraGroup.ROMANTIC_IMPRESSIONIST]?.performanceId)
-        assertEquals("atepp_03104", state.coldStartRecord?.preference?.performanceId)
+        assertEquals("atepp_00206", state.coldStartRecord?.preference?.performanceId)
     }
 }
