@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -30,6 +31,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,10 +48,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classicfy.app.R
 import com.classicfy.app.ui.component.FavoriteRemovalNotice
+import com.classicfy.app.ui.component.YouTubePlayerController
+import com.classicfy.app.ui.component.YouTubePlayerView
+import com.classicfy.app.ui.component.YouTubeFullVideoControls
 import com.classicfy.app.ui.navigation.ClassicFyBottomBar
 import com.classicfy.app.ui.navigation.ClassicFyBottomDestination
 import com.classicfy.app.ui.screen.performance.PerformanceItem
@@ -68,12 +76,14 @@ private enum class TasteSortDirection { ASCENDING, DESCENDING }
 internal fun TastePerformanceListScreen(
     performances: List<PerformanceItem>,
     addedAtById: Map<String, Long>,
-    onPerformanceClick: (String) -> Unit,
     onRemoveFavorite: (String) -> Unit,
     onRestoreFavorite: (String) -> Unit,
     onSearchTabClick: () -> Unit,
     onTasteTabClick: () -> Unit,
     onMyTabClick: () -> Unit,
+    videoIdForPerformance: (String) -> String? = { null },
+    appAudioPlaying: Boolean = false,
+    onVideoPlaybackStarted: (YouTubePlayerController) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -81,9 +91,26 @@ internal fun TastePerformanceListScreen(
     var sortCriterion by rememberSaveable { mutableStateOf(TasteSortCriterion.ADDED_DATE) }
     var sortDirection by rememberSaveable { mutableStateOf(TasteSortDirection.DESCENDING) }
     var showSortSheet by rememberSaveable { mutableStateOf(false) }
+    var expandedPerformanceId by remember { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
+    val expandedVideoId = expandedPerformanceId?.let(videoIdForPerformance)
+    val videoController = remember(expandedPerformanceId, expandedVideoId) {
+        if (expandedVideoId == null) null else YouTubePlayerController()
+    }
+    DisposableEffect(videoController) { onDispose { videoController?.stop() } }
+    LaunchedEffect(appAudioPlaying, videoController) {
+        if (appAudioPlaying) videoController?.pause()
+    }
     val filteredPerformances = remember(query, performances) {
         val term = query.trim()
         if (term.isEmpty()) performances else performances.filter { it.matchesTasteQuery(term) }
+    }
+    LaunchedEffect(expandedPerformanceId, filteredPerformances) {
+        if (expandedPerformanceId != null &&
+            filteredPerformances.none { it.id == expandedPerformanceId }) {
+            videoController?.stop()
+            expandedPerformanceId = null
+        }
     }
     val sortedPerformances = remember(filteredPerformances, addedAtById, sortCriterion, sortDirection) {
         val collator = Collator.getInstance(Locale.KOREAN)
@@ -131,7 +158,16 @@ internal fun TastePerformanceListScreen(
     ) {
         TasteSearchField(
             query = query,
-            onQueryChange = { query = it },
+            onQueryChange = { newQuery ->
+                query = newQuery
+                if (expandedPerformanceId != null && performances.none { item ->
+                        item.id == expandedPerformanceId &&
+                            item.matchesTasteQuery(newQuery.trim())
+                    }) {
+                    videoController?.stop()
+                    expandedPerformanceId = null
+                }
+            },
             modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp)
         )
         Spacer(Modifier.height(28.dp))
@@ -173,6 +209,7 @@ internal fun TastePerformanceListScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
+            state = listState,
             contentPadding = PaddingValues(start = 24.dp, top = 12.dp, end = 24.dp, bottom = 24.dp)
         ) {
             if (filteredPerformances.isEmpty()) {
@@ -191,22 +228,46 @@ internal fun TastePerformanceListScreen(
                 }
             } else {
                 items(sortedPerformances, key = { it.id }) { performance ->
-                    TastePerformanceRow(
-                        performance = performance,
-                        onClick = { onPerformanceClick(performance.id) },
-                        onFavoriteClick = {
-                            onRemoveFavorite(performance.id)
-                            pendingRemovedId = performance.id
+                    Column {
+                        TastePerformanceRow(
+                            performance = performance,
+                            expanded = expandedPerformanceId == performance.id,
+                            onClick = {
+                                videoController?.stop()
+                                expandedPerformanceId =
+                                    if (expandedPerformanceId == performance.id) null
+                                    else performance.id
+                            },
+                            onFavoriteClick = {
+                                if (expandedPerformanceId == performance.id) {
+                                    videoController?.stop()
+                                    expandedPerformanceId = null
+                                }
+                                onRemoveFavorite(performance.id)
+                                pendingRemovedId = performance.id
+                            }
+                        )
+                        if (expandedPerformanceId == performance.id) {
+                            TasteFullVideoPlayback(
+                                performance = performance,
+                                videoId = expandedVideoId,
+                                controller = videoController,
+                                onPlaybackStarted = onVideoPlaybackStarted
+                            )
                         }
-                    )
+                        HorizontalDivider(
+                            thickness = 1.dp,
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+                        )
+                    }
                 }
             }
         }
         ClassicFyBottomBar(
             activeDestination = ClassicFyBottomDestination.TASTE,
-            onSearchClick = onSearchTabClick,
+            onSearchClick = { videoController?.stop(); onSearchTabClick() },
             onTasteClick = onTasteTabClick,
-            onMyClick = onMyTabClick
+            onMyClick = { videoController?.stop(); onMyTabClick() }
         )
     }
 
@@ -365,6 +426,7 @@ private fun TasteSearchField(
 @Composable
 private fun TastePerformanceRow(
     performance: PerformanceItem,
+    expanded: Boolean,
     onClick: () -> Unit,
     onFavoriteClick: () -> Unit
 ) {
@@ -372,7 +434,8 @@ private fun TastePerformanceRow(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 76.dp)
-            .clickable(onClick = onClick),
+            .clickable(onClick = onClick)
+            .testTag("taste_row_${performance.id}"),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -397,7 +460,8 @@ private fun TastePerformanceRow(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        IconButton(onClick = onFavoriteClick) {
+        IconButton(onClick = onFavoriteClick,
+            modifier = Modifier.testTag("taste_remove_${performance.id}")) {
             Icon(
                 painter = painterResource(R.drawable.ic_favorite_filled),
                 contentDescription = stringResource(R.string.performance_remove_favorite),
@@ -406,15 +470,51 @@ private fun TastePerformanceRow(
         }
         Icon(
             painter = painterResource(R.drawable.ic_chevron_right),
-            contentDescription = null,
+            contentDescription = if (expanded) "연주 접기" else "연주 펼치기",
             tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .padding(end = 4.dp)
                 .size(20.dp)
+                .rotate(if (expanded) 270f else 90f)
+                .testTag("taste_chevron_${performance.id}")
         )
     }
-    HorizontalDivider(
-        thickness = 1.dp,
-        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
-    )
+}
+
+@Composable
+private fun TasteFullVideoPlayback(
+    performance: PerformanceItem,
+    videoId: String?,
+    controller: YouTubePlayerController?,
+    onPlaybackStarted: (YouTubePlayerController) -> Unit
+) {
+    Column(
+        Modifier.fillMaxWidth().padding(bottom = 12.dp)
+            .testTag("taste_expanded_${performance.id}"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        if (videoId != null && controller != null) {
+            YouTubePlayerView(
+                videoId = videoId,
+                controller = controller,
+                modifier = Modifier
+                    .testTag("taste_full_player_${performance.id}")
+                    .semantics { stateDescription = controller.status },
+                onPlaybackStarted = { onPlaybackStarted(controller) }
+            )
+            YouTubeFullVideoControls(
+                controller = controller,
+                tagPrefix = "taste_full_${performance.id}",
+                modifier = Modifier.padding(top = 4.dp)
+            )
+            controller.failureMessage?.let { failure ->
+                Text(failure, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            Text("현재 이 연주는 재생할 수 없습니다.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }

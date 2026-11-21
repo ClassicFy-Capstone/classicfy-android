@@ -11,6 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import androidx.compose.ui.test.*
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import com.classicfy.app.data.atepp.AteppCatalogAssets
 import com.classicfy.app.ui.audio.PlaybackController
@@ -46,7 +47,8 @@ class AteppCatalogUiFlowTest {
         compose.onNodeWithText("Claude Debussy: Suite bergamasque: III. Clair de lune").performClick()
 
         compose.onNodeWithText("선택한 연주").assertExists()
-        compose.onAllNodesWithText("Suite bergamasque: III. Clair de lune").assertCountEquals(1)
+        compose.onNodeWithTag("performance_work_header")
+            .assertTextEquals("Claude Debussy: Suite bergamasque: III. Clair de lune")
         compose.onNodeWithText("Emil Gilels").assertExists()
         val density = InstrumentationRegistry.getInstrumentation().targetContext
             .resources.displayMetrics.density
@@ -66,7 +68,8 @@ class AteppCatalogUiFlowTest {
         val sortButton = compose.onNodeWithTag("personalized_sort_control")
             .fetchSemanticsNode().boundsInRoot
         assertTrue(sortButton.left > allTab.right)
-        compose.onAllNodesWithText("Suite bergamasque: III. Clair de lune").assertCountEquals(1)
+        compose.onNodeWithTag("performance_work_header")
+            .assertTextEquals("Claude Debussy: Suite bergamasque: III. Clair de lune")
         compose.onNodeWithTag("atepp_performance_list")
             .performScrollToNode(hasText("Daniel Barenboim"))
         compose.onNodeWithText("Daniel Barenboim").assertExists()
@@ -221,7 +224,7 @@ class AteppCatalogUiFlowTest {
             ClassicFyTheme {
                 TastePerformanceListScreen(
                     performances = visible, addedAtById = emptyMap(),
-                    onPerformanceClick = {}, onRemoveFavorite = {}, onRestoreFavorite = {},
+                    onRemoveFavorite = {}, onRestoreFavorite = {},
                     onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
                 )
             }
@@ -417,7 +420,7 @@ class AteppCatalogUiFlowTest {
         val before = remainingSeconds()
         compose.waitUntil(12_000) { remainingSeconds() <= before - 2 }
 
-        compose.onNodeWithContentDescription("뒤로가기").performClick()
+        Espresso.pressBack()
         compose.onNodeWithTag("returned_screen").assertExists()
         compose.waitUntil(10_000) { !mediaPlaying() }
 

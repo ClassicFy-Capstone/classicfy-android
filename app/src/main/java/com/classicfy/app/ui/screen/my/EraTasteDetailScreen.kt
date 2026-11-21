@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -35,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.painterResource
@@ -276,37 +278,46 @@ private fun FeaturePositionDisplay(position: TasteFeaturePosition) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(position.feature.lowLabel, style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = 10.sp
-            ), color = position.feature.lowKeyword.color)
-            val indicatorColor = position.indicatorColor(
-                MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Canvas(Modifier.weight(1f).height(24.dp).testTag("feature_${position.feature.name}")) {
-                val y = size.height / 2f
-                drawLine(Color.White.copy(alpha = 0.8f), Offset(0f, y),
-                    Offset(size.width, y), strokeWidth = 1.dp.toPx())
-                position.normalizedReferenceAverage?.let { average ->
-                    val x = size.width * average.coerceIn(0f, 1f)
-                    drawLine(Color.White.copy(alpha = 0.65f), Offset(x, 0f),
-                        Offset(x, size.height), strokeWidth = 1.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(
-                            2.dp.toPx(), 2.dp.toPx()
-                        )))
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val labelWidth = minOf((36f * LocalDensity.current.fontScale).dp, maxWidth * 0.25f)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.width(labelWidth).testTag("feature_low_slot_${position.feature.name}")) {
+                    Text(position.feature.lowLabel, modifier = Modifier.fillMaxWidth(),
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
+                        color = position.feature.lowKeyword.color, textAlign = TextAlign.End,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
-                position.normalizedPosition?.let { value ->
-                    val x = size.width * value.coerceIn(0f, 1f)
-                    drawRoundRect(indicatorColor ?: Color.White,
-                        topLeft = Offset(x - 3.dp.toPx(), y - 7.dp.toPx()),
-                        size = androidx.compose.ui.geometry.Size(6.dp.toPx(), 14.dp.toPx()),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
+                val indicatorColor = position.indicatorColor(
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Canvas(Modifier.weight(1f).height(24.dp).testTag("feature_${position.feature.name}")) {
+                    val y = size.height / 2f
+                    drawLine(Color.White.copy(alpha = 0.8f), Offset(0f, y),
+                        Offset(size.width, y), strokeWidth = 1.dp.toPx())
+                    position.normalizedReferenceAverage?.let { average ->
+                        val x = size.width * average.coerceIn(0f, 1f)
+                        drawLine(Color.White.copy(alpha = 0.65f), Offset(x, 0f),
+                            Offset(x, size.height), strokeWidth = 1.dp.toPx(),
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(
+                                2.dp.toPx(), 2.dp.toPx()
+                            )))
+                    }
+                    position.normalizedPosition?.let { value ->
+                        val x = size.width * value.coerceIn(0f, 1f)
+                        drawRoundRect(indicatorColor ?: Color.White,
+                            topLeft = Offset(x - 3.dp.toPx(), y - 7.dp.toPx()),
+                            size = androidx.compose.ui.geometry.Size(6.dp.toPx(), 14.dp.toPx()),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()))
+                    }
+                }
+                Box(Modifier.width(labelWidth).testTag("feature_high_slot_${position.feature.name}")) {
+                    Text(position.feature.highLabel, modifier = Modifier.fillMaxWidth(),
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
+                        color = position.feature.highKeyword.color, textAlign = TextAlign.Start,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Text(position.feature.highLabel,
-                style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.sp),
-                color = position.feature.highKeyword.color)
         }
     }
 }

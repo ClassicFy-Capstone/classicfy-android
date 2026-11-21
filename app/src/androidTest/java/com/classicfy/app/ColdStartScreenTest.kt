@@ -45,7 +45,7 @@ class ColdStartScreenTest {
             compose.onAllNodesWithText("개발용 · 홈 바로가기").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("개발용 · 홈 바로가기").performClick()
-        compose.onNodeWithText("작품 검색").assertIsDisplayed()
+        compose.onNodeWithText("작품명 또는 작곡가명 검색").assertIsDisplayed()
         compose.onNodeWithText("취향").performClick()
         compose.onNodeWithText("찜한 연주가 없습니다").assertIsDisplayed()
         compose.onNodeWithText("MY").performClick()

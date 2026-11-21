@@ -89,6 +89,7 @@ fun ClassicFyApp() {
     }
     val playbackController = remember(context) { PlaybackController(context) }
     val radioSession = remember { RadioSessionState(MockRadioRecommendationProvider) }
+    val browseSession = rememberSaveable(saver = WorkBrowseSession.Saver) { WorkBrowseSession() }
     val playAndConfirm: (String, Boolean) -> Boolean = { id, fromTaste ->
         val attempt = runCatching { playbackController.play(id, fromTaste) }
         if (attempt.isFailure) playbackController.release()
@@ -182,6 +183,8 @@ fun ClassicFyApp() {
         onOpenDetail = {
             playbackController.performanceId?.let { id ->
                 mockPerformanceById(id)?.let { item ->
+                    browseSession.start(item.workId, PerformanceEntrySource.BACK_STACK,
+                        selectedPerformanceId = id)
                     navController.navigate(
                         ClassicFyDestination.performanceSelection(item.workId, selectedPerformanceId = id)
                     ) { launchSingleTop = true }
@@ -397,6 +400,9 @@ fun ClassicFyApp() {
                         val era = tasteSession.coldStartRecord?.preference?.eraGroup
                         val firstWork = serviceCatalog?.catalogWorks
                             ?.firstOrNull { it.tasteEraGroup == era }
+                        if (firstWork != null) {
+                            browseSession.start(firstWork.id, PerformanceEntrySource.COLD_START, era)
+                        }
                         navController.navigate(
                             if (firstWork != null) ClassicFyDestination.performanceSelection(
                                 firstWork.id, eraGroup = era,
@@ -414,10 +420,23 @@ fun ClassicFyApp() {
                 WorkSearchScreen(
                     works = searchableWorks,
                     catalogWorks = serviceCatalog?.catalogWorks.orEmpty(),
+                    recentWorkIds = browseSession.trail.recentWorkIds,
                     onSearchTabClick = openEmptyWorkSearch,
                     onTasteTabClick = openTaste,
                     onMyTabClick = openMyPage,
+                    onRecentWorkClick = { workId ->
+                        browseSession.select(workId)?.let { selectedWorkId ->
+                            focusManager.clearFocus(force = true)
+                            keyboardController?.hide()
+                            navController.navigate(ClassicFyDestination.performanceSelection(
+                                selectedWorkId, eraGroup = browseSession.eraGroup,
+                                entrySource = browseSession.entrySource,
+                                depth = browseSession.trail.cursor
+                            )) { launchSingleTop = true }
+                        }
+                    },
                     onWorkClick = { workId ->
+                        browseSession.start(workId, PerformanceEntrySource.SEARCH)
                         navController.navigate(ClassicFyDestination.performanceSelection(
                             workId, entrySource = PerformanceEntrySource.SEARCH
                         )) {
@@ -456,40 +475,65 @@ fun ClassicFyApp() {
                         backStackEntry.arguments?.getString("entrySource").orEmpty()
                     )
                 }.getOrDefault(PerformanceEntrySource.BACK_STACK)
-                val depth = backStackEntry.arguments?.getInt("depth") ?: 0
+                val workId = requireNotNull(backStackEntry.arguments?.getString("workId"))
+                val initialPerformanceId = backStackEntry.arguments?.getString("selectedPerformanceId")
+                    ?.takeIf { it.isNotBlank() }
+                LaunchedEffect(backStackEntry.id) {
+                    if (browseSession.trail.currentWorkId != workId) {
+                        browseSession.start(workId, entrySource, entryEra, initialPerformanceId)
+                    }
+                }
                 val leaveBrowsing: (String) -> Unit = { destination ->
                     navController.navigate(destination) {
                         popUpTo(navController.graph.id) { inclusive = false }
                         launchSingleTop = true
                     }
                 }
+                val replaceCurrentWork: (String) -> Unit = { targetWorkId ->
+                    navController.navigate(ClassicFyDestination.performanceSelection(
+                        targetWorkId, eraGroup = browseSession.eraGroup,
+                        entrySource = browseSession.entrySource, depth = browseSession.trail.cursor
+                    )) {
+                        // Only the current work occupies the Nav back stack. The five-work
+                        // trail and per-work snapshots live in browseSession above NavHost.
+                        popUpTo(ClassicFyDestination.PERFORMANCE_SELECTION) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+                val goToPrevious: () -> Unit = {
+                    browseSession.previous()?.let(replaceCurrentWork)
+                }
+                val activeTrail = browseSession.trail.takeIf { it.currentWorkId == workId }
                 PerformanceSelectionScreen(
                     works = selectionWorks,
                     serviceCatalog = serviceCatalog,
                     serviceOnly = true,
-                    workId = requireNotNull(backStackEntry.arguments?.getString("workId")),
+                    workId = workId,
                     playbackController = playbackController,
                     onBackClick = {
-                        if (depth > 0 || entrySource != PerformanceEntrySource.COLD_START) {
-                            navController.popBackStack()
-                        } else {
+                        if (activeTrail?.previousWorkId != null) {
+                            goToPrevious()
+                        } else if (entrySource == PerformanceEntrySource.COLD_START) {
                             leaveBrowsing(ClassicFyDestination.WORK_SEARCH)
+                        } else {
+                            navController.popBackStack()
                         }
                     },
                     onWorkClick = { nextWorkId ->
-                        navController.navigate(ClassicFyDestination.performanceSelection(
-                            nextWorkId, eraGroup = entryEra,
-                            entrySource = entrySource, depth = depth + 1
-                        ))
+                        browseSession.next(nextWorkId)?.let(replaceCurrentWork)
                     },
+                    canGoPrevious = activeTrail?.previousWorkId != null,
+                    forwardWorkId = activeTrail?.forwardWorkId,
+                    onPreviousWorkClick = goToPrevious,
+                    restoredState = browseSession.snapshotFor(workId),
+                    onScreenStateChange = { browseSession.saveSnapshot(workId, it) },
                     onDirectPlay = { id -> playDirect(id, false) },
                     favoriteIds = favoritePerformanceIds,
                     onFavoriteToggle = toggleFavorite,
                     onSearchTabClick = { leaveBrowsing(ClassicFyDestination.WORK_SEARCH) },
                     onTasteTabClick = { leaveBrowsing(ClassicFyDestination.TASTE) },
                     onMyTabClick = { leaveBrowsing(ClassicFyDestination.MY_PAGE) },
-                    initialPerformanceId = backStackEntry.arguments?.getString("selectedPerformanceId")
-                        ?.takeIf { it.isNotBlank() },
+                    initialPerformanceId = initialPerformanceId,
                     browsingEra = entryEra
                 )
             }
@@ -497,19 +541,14 @@ fun ClassicFyApp() {
                 TastePerformanceListScreen(
                     performances = tastePerformances,
                     addedAtById = favoriteAddedAtById,
-                    onPerformanceClick = { performanceId ->
-                        resolvePerformance(performanceId)?.let { item ->
-                            navController.navigate(ClassicFyDestination.performanceSelection(
-                                item.workId, selectedPerformanceId = performanceId,
-                                entrySource = PerformanceEntrySource.FAVORITES
-                            )) { launchSingleTop = true }
-                        }
-                    },
                     onRemoveFavorite = tasteSession::removeFavorite,
                     onRestoreFavorite = tasteSession::restoreFavorite,
                     onSearchTabClick = openEmptyWorkSearch,
                     onTasteTabClick = {},
-                    onMyTabClick = openMyPage
+                    onMyTabClick = openMyPage,
+                    videoIdForPerformance = { id -> serviceCatalog?.metadataFor(id)?.videoId },
+                    appAudioPlaying = playbackController.isPlaying,
+                    onVideoPlaybackStarted = { playbackController.pause() }
                 )
             }
             composable(ClassicFyDestination.MY_PAGE) {
@@ -546,6 +585,7 @@ fun ClassicFyApp() {
                         savedNickname = initialNickname
                         savedId = initialId
                         tasteSession.clearForLogout()
+                        browseSession.clearForLogout()
                         navController.navigate(ClassicFyDestination.LOGIN) {
                             popUpTo(ClassicFyDestination.LOGIN) { inclusive = true }
                             launchSingleTop = true
@@ -614,6 +654,8 @@ fun ClassicFyApp() {
                     onStartNewRadio = { id -> startNewRadio(id, fromTaste) },
                     onOpenDetail = { id ->
                         mockPerformanceById(id)?.let { item ->
+                            browseSession.start(item.workId, PerformanceEntrySource.BACK_STACK,
+                                selectedPerformanceId = id)
                             navController.navigate(ClassicFyDestination.performanceSelection(
                                 item.workId, selectedPerformanceId = id
                             )) { launchSingleTop = true }

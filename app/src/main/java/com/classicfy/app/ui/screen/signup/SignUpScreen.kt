@@ -55,6 +55,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.classicfy.app.R
 import com.classicfy.app.ui.theme.ClassicFyPrimaryButton
 import com.classicfy.app.ui.theme.ClassicFyTheme
@@ -114,7 +115,9 @@ fun SignUpScreen(
             ) {
                 Text(
                     text = stringResource(R.string.sign_up_title),
-                    style = MaterialTheme.typography.headlineLarge,
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontSize = 22.sp, lineHeight = 28.sp
+                    ),
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 Image(

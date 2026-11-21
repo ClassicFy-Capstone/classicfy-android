@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -33,9 +34,78 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import kotlin.math.abs
+import java.io.FileInputStream
 
 class EraTasteDetailScreenTest {
     @get:Rule val compose = createComposeRule()
+
+    private fun assertAllFeatureGraphsAlign(widthDp: Int, fontScale: Float) {
+        val era = TasteEraGroup.CLASSICAL
+        val ids = setOf("beethoven_moonlight_0")
+        val state = EraTasteUiState(era, ids, mockTasteAnalysisFor(era, ids))
+        val density = compose.density.density
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
+                ClassicFyTheme {
+                    Box(Modifier.width(widthDp.dp).height(700.dp)) {
+                        EraTasteDetailScreen(
+                            nickname = "테스트", eraGroup = era, state = state,
+                            performances = mockTastePerformances(ids),
+                            onBackClick = {}, onSearchTabClick = {},
+                            onTasteTabClick = {}, onMyTabClick = {}
+                        )
+                    }
+                }
+            }
+        }
+        val graphBounds = mutableListOf<androidx.compose.ui.geometry.Rect>()
+        mapOf(
+            "ENERGY" to listOf("TEMPO", "DYNAMICS"),
+            "RUBATO" to listOf("RUBATO"),
+            "CONNECTION" to listOf("ARTICULATION", "PEDALING")
+        ).forEach { (axis, features) ->
+            compose.onNodeWithTag("taste_axis_$axis").performClick()
+            features.forEach { feature ->
+                compose.onNodeWithTag("feature_$feature").performScrollTo()
+                val graph = compose.onNodeWithTag("feature_$feature")
+                    .fetchSemanticsNode().boundsInRoot
+                val low = compose.onNodeWithTag("feature_low_slot_$feature")
+                    .fetchSemanticsNode().boundsInRoot
+                val high = compose.onNodeWithTag("feature_high_slot_$feature")
+                    .fetchSemanticsNode().boundsInRoot
+                assertTrue("$feature: left label overlaps graph", low.right + 7f * density <= graph.left)
+                assertTrue("$feature: right label overlaps graph", graph.right + 7f * density <= high.left)
+                assertTrue("$feature: label slots differ in width", abs(low.width - high.width) <= 1f)
+                assertTrue("$feature: graph too short", graph.width >= 80f * density)
+                graphBounds += graph
+            }
+        }
+        val first = graphBounds.first()
+        graphBounds.forEachIndexed { index, graph ->
+            assertTrue("graph $index has a different left edge", abs(graph.left - first.left) <= 1f)
+            assertTrue("graph $index has a different right edge", abs(graph.right - first.right) <= 1f)
+        }
+        compose.onNodeWithTag("taste_demo_notice").assertIsDisplayed()
+    }
+
+    @Test fun allFiveFeatureGraphsHaveTheSameHorizontalBounds() {
+        assertAllFeatureGraphsAlign(widthDp = 390, fontScale = 1f)
+        captureGraphScreenshot("classicfy_stage7_my_graphs.png")
+    }
+
+    @Test fun graphLabelsRemainSeparatedAt320dpAndLargeFont() {
+        assertAllFeatureGraphsAlign(widthDp = 320, fontScale = 1.5f)
+        captureGraphScreenshot("classicfy_stage7_my_graphs_320.png")
+    }
+
+    private fun captureGraphScreenshot(fileName: String) {
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .executeShellCommand("screencap -p /sdcard/Download/$fileName")
+            .use { descriptor ->
+                FileInputStream(descriptor.fileDescriptor).use { it.readBytes() }
+            }
+    }
 
     @Test fun mockAnalysisUsesFigmaSummaryAndSeparateDemoNotice() {
         val era = TasteEraGroup.CLASSICAL

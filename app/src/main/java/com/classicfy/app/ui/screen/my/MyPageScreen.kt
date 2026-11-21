@@ -78,7 +78,7 @@ internal fun MyPageScreen(
                 Text(
                     text = stringResource(R.string.my_page_title),
                     style = MaterialTheme.typography.headlineLarge.copy(
-                        fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold
+                        fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold
                     ),
                     color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.padding(start = 24.dp)
@@ -125,7 +125,7 @@ internal fun MyPageScreen(
             }
             Spacer(Modifier.height(32.dp))
             Text("나의 연주 취향", style = MaterialTheme.typography.titleLarge.copy(
-                fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold
+                fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold
             ),
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.padding(horizontal = 24.dp))

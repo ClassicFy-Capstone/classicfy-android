@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -38,14 +39,40 @@ private val baroquePreviewWorkIds = listOf(
     "atepp_composition_546", "atepp_composition_526", "atepp_composition_465"
 )
 
+/** Catalog titles may already contain their composer, especially in the ATEPP data. */
+internal fun Work.previewCardTitle(): String {
+    val composerName = composer.trim()
+    val workTitle = title.trim()
+    if (composerName.isEmpty()) return workTitle
+    if (workTitle.isEmpty()) return composerName
+    val remainder = workTitle.drop(composerName.length)
+    val alreadyPrefixed = workTitle.startsWith(composerName, ignoreCase = true) &&
+        (remainder.isEmpty() || remainder.first().isWhitespace() ||
+            remainder.first() in listOf(':', '：', '-', '–', '—'))
+    return if (alreadyPrefixed) workTitle else "$composerName: $workTitle"
+}
+
 @Composable
-internal fun WorkSearchPreviewSections(works: List<Work>, onWorkClick: (String) -> Unit) {
+internal fun WorkSearchPreviewSections(
+    works: List<Work>,
+    recentWorkIds: List<String>,
+    onRecentWorkClick: (String) -> Unit,
+    onWorkClick: (String) -> Unit
+) {
     val byId = works.associateBy(Work::id)
+    val recentWorks = recentWorkIds.take(5).mapNotNull(byId::get)
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        if (recentWorks.isNotEmpty()) {
+            PreviewMusicSection("이어서 탐색하기", recentWorks,
+                baroqueArtwork = { it.era == MusicEra.BAROQUE },
+                onWorkClick = onRecentWorkClick, recent = true)
+        }
         PreviewMusicSection("추천 작품", previewWorkIds.mapNotNull(byId::get),
-            baroqueArtwork = false, onWorkClick = onWorkClick)
+            baroqueArtwork = { false }, onWorkClick = onWorkClick,
+            cardTagPrefix = "recommended_work_")
         PreviewMusicSection("바로크 시대", baroquePreviewWorkIds.mapNotNull(byId::get),
-            baroqueArtwork = true, onWorkClick = onWorkClick)
+            baroqueArtwork = { true }, onWorkClick = onWorkClick,
+            cardTagPrefix = "era_work_")
     }
 }
 
@@ -53,41 +80,41 @@ internal fun WorkSearchPreviewSections(works: List<Work>, onWorkClick: (String) 
 private fun PreviewMusicSection(
     title: String,
     cards: List<Work>,
-    baroqueArtwork: Boolean,
-    onWorkClick: (String) -> Unit
+    baroqueArtwork: (Work) -> Boolean,
+    onWorkClick: (String) -> Unit,
+    recent: Boolean = false,
+    cardTagPrefix: String? = null
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp),
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Icon(
-                painter = painterResource(R.drawable.ic_chevron_right),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
-            )
-        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontSize = 18.sp, lineHeight = 24.sp
+            ),
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(horizontal = 24.dp)
+        )
         LazyRow(
+            modifier = if (recent) Modifier.testTag("recent_work_row") else Modifier,
             contentPadding = PaddingValues(horizontal = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(cards, key = Work::id) { work ->
-                PreviewMusicCard(work, baroqueArtwork) { onWorkClick(work.id) }
+                PreviewMusicCard(work, baroqueArtwork(work),
+                    if (recent) "recent_work_${work.id}"
+                    else cardTagPrefix?.let { "$it${work.id}" }) { onWorkClick(work.id) }
             }
         }
     }
 }
 
 @Composable
-private fun PreviewMusicCard(work: Work, baroqueArtwork: Boolean, onClick: () -> Unit) {
-    Column(modifier = Modifier.width(144.dp).clickable(onClick = onClick)) {
+private fun PreviewMusicCard(
+    work: Work, baroqueArtwork: Boolean, testTag: String?, onClick: () -> Unit
+) {
+    Column(modifier = Modifier.width(144.dp)
+        .then(if (testTag == null) Modifier else Modifier.testTag(testTag))
+        .clickable(onClick = onClick)) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -100,19 +127,11 @@ private fun PreviewMusicCard(work: Work, baroqueArtwork: Boolean, onClick: () ->
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            text = work.title,
+            text = work.previewCardTitle(),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onBackground,
             minLines = 2,
             maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = work.composer,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
     }

@@ -42,6 +42,7 @@ internal class AteppServiceCatalog(private val source: AteppCatalog) {
     private val servicePerformances = source.performances.filter { performance ->
         playbackById[performance.androidPerformanceId]?.metadata != null
     }
+    private val featureTagIndex = AteppFeatureTagIndex(servicePerformances)
     private val serviceWorkIds = servicePerformances.mapTo(HashSet()) { it.androidWorkId }
     private val allCatalogWorks: List<Work> = source.compositions.map { composition ->
         val existing = mockById[composition.androidWorkId]
@@ -69,6 +70,7 @@ internal class AteppServiceCatalog(private val source: AteppCatalog) {
     fun performanceByAndroidId(id: String): PerformanceItem? = byAndroidId[id]?.let(::toItem)
     fun playbackFor(id: String): AteppPlaybackOption? = playbackById[id]
     fun metadataFor(id: String): YouTubeHighlightMetadata? = playbackFor(id)?.metadata
+    fun featureTagsFor(id: String): List<AteppFeatureTag> = featureTagIndex.tagsFor(id)
 
     private fun playbackOption(performance: AteppPerformance): AteppPlaybackOption {
         val youtube = performance.youtube

@@ -5,6 +5,7 @@ import android.animation.ValueAnimator
 import android.util.Log
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -35,6 +36,8 @@ import com.classicfy.app.ui.screen.performance.AteppServiceCatalog
 import com.classicfy.app.ui.screen.performance.AlbumMarqueeOffset
 import com.classicfy.app.ui.screen.performance.AlbumMarqueeOverflow
 import com.classicfy.app.ui.screen.performance.PerformanceSelectionScreen
+import com.classicfy.app.ui.screen.performance.PerformanceScreenSnapshot
+import com.classicfy.app.ui.screen.performance.RecommendationSort
 import com.classicfy.app.ui.taste.TasteEraGroup
 import com.classicfy.app.ui.theme.ClassicFyTheme
 import java.io.File
@@ -78,6 +81,23 @@ class PerformanceSelectionRebuildTest {
             }
         }
         val density = compose.density.density
+        compose.onNodeWithTag("performance_work_header")
+            .assertTextEquals("바흐: 골드베르크 변주곡")
+        compose.onNodeWithTag("previous_work_button").assertIsNotEnabled()
+        compose.onAllNodesWithContentDescription("뒤로가기").assertCountEquals(0)
+        compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
+        val headerDivider = compose.onNodeWithTag("performance_header_divider")
+            .fetchSemanticsNode().boundsInRoot
+        val tabsDivider = compose.onNodeWithTag("performance_tabs_divider")
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(1f, headerDivider.height / density, 1f)
+        assertEquals(1f, tabsDivider.height / density, 1f)
+        assertEquals(headerDivider.left, tabsDivider.left, 1f)
+        assertEquals(headerDivider.right, tabsDivider.right, 1f)
+        assertTrue(headerDivider.bottom < compose.onNodeWithText("연주 목록")
+            .fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(tabsDivider.top > compose.onNodeWithText("전체 보기")
+            .fetchSemanticsNode().boundsInRoot.bottom)
         fun height(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot.height / density
         for (label in listOf("내 스타일 1", "내 스타일 2", "다른 스타일 1", "다른 스타일 2", "전체 보기")) {
@@ -116,6 +136,56 @@ class PerformanceSelectionRebuildTest {
         compose.onNodeWithTag("bottom_destination_취향").performClick()
         compose.onNodeWithTag("bottom_destination_MY").performClick()
         compose.runOnIdle { assertEquals(listOf("search", "favorites", "my"), clicks) }
+    }
+
+    @Test fun previousAndNextKeepSeparateTouchAreasAtLargeFontAndNarrowWidth() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val playback = PlaybackController(context)
+        val deviceDensity = compose.density.density
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(deviceDensity, fontScale = 1.5f)) {
+                ClassicFyTheme {
+                    Box(Modifier.width(320.dp).fillMaxHeight()) {
+                        PerformanceSelectionScreen(
+                            workId = "bach_goldberg", playbackController = playback,
+                            onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
+                            favoriteIds = emptySet(), onFavoriteToggle = {},
+                            onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {},
+                            canGoPrevious = true, onPreviousWorkClick = {}
+                        )
+                    }
+                }
+            }
+        }
+        val previous = compose.onNodeWithTag("previous_work_button")
+            .fetchSemanticsNode().boundsInRoot
+        val next = compose.onNodeWithTag("next_work_button")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(previous.right < next.left)
+        assertTrue(previous.height / deviceDensity >= 48f)
+        assertTrue(next.height / deviceDensity >= 48f)
+        compose.onNodeWithText("이전 작품으로 넘어가기").assertIsDisplayed()
+        compose.onNodeWithText("다음 작품으로 넘어가기").assertIsDisplayed()
+        compose.runOnIdle { playback.release() }
+    }
+
+    @Test fun mockSortDirectionRestoresFromWorkSnapshot() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val playback = PlaybackController(context)
+        compose.setContent {
+            ClassicFyTheme {
+                PerformanceSelectionScreen(
+                    workId = "bach_goldberg", playbackController = playback,
+                    onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
+                    favoriteIds = emptySet(), onFavoriteToggle = {},
+                    onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {},
+                    restoredState = PerformanceScreenSnapshot(
+                        allMode = true, sort = RecommendationSort.FAR)
+                )
+            }
+        }
+        compose.onNodeWithText("내 스타일과 먼 순", substring = true).assertExists()
+        compose.runOnIdle { playback.release() }
     }
 
     @Test fun serviceTabsHaveCompactBordersAndFullTouchAreas() {
@@ -402,7 +472,8 @@ class PerformanceSelectionRebuildTest {
         compose.onNodeWithText("내 스타일과 가까운 순", substring = true).performClick()
         compose.onNodeWithText("내 스타일과 먼 순", substring = true).assertExists()
         compose.onNodeWithText("다음 작품으로 넘어가기").performClick()
-        compose.onNodeWithText("무반주 첼로 모음곡").assertExists()
+        compose.onNodeWithTag("performance_work_header")
+            .assertTextEquals("바흐: 무반주 첼로 모음곡")
         capture("performance_next_work.png")
         compose.runOnIdle { playback.release() }
     }
@@ -466,6 +537,7 @@ class PerformanceSelectionRebuildTest {
         }
         compose.onNodeWithText("선택한 연주").assertExists()
         compose.onNodeWithTag("youtube_player").assertExists()
+        compose.onNodeWithTag("previous_work_button").assertIsNotEnabled()
         compose.onNodeWithTag("next_work_button").assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(catalogIds[debussyIndex + 1], currentWorkId) }
         compose.onNodeWithTag("next_work_button").assertIsEnabled().performClick()
@@ -514,14 +586,18 @@ class PerformanceSelectionRebuildTest {
         compose.onNodeWithTag("favorite_atepp_03104").performClick()
         capture("performance_favorited.png")
         compose.onNodeWithText("취향").performClick()
-        compose.onNodeWithText("Emil Gilels").performClick()
-        compose.onNodeWithText("Emil Gilels").assertExists()
-        compose.onNodeWithText("선택한 연주").assertExists()
-        compose.onNode(hasSetTextAction()).performTextInput("Debussy")
-        compose.waitUntil(5_000) {
-            compose.onAllNodesWithTag("next_work_button").fetchSemanticsNodes().isEmpty()
-        }
-        capture("performance_keyboard_open.png")
+        compose.onNodeWithTag("taste_row_atepp_03104").performClick()
+        compose.onNodeWithTag("taste_expanded_atepp_03104").assertExists()
+        compose.onNodeWithTag("taste_full_player_atepp_03104").assertIsDisplayed()
+        compose.onNodeWithTag("taste_row_atepp_03104").performScrollTo().assertIsDisplayed()
+        compose.onAllNodesWithText("Emil Gilels").assertCountEquals(1)
+        compose.onNode(hasText("Emil Gilels") and
+            hasAnyAncestor(hasTestTag("taste_expanded_atepp_03104"))).assertDoesNotExist()
+        compose.onNodeWithTag("taste_full_atepp_03104_seek").assertExists()
+        compose.onNodeWithTag("performance_work_header").assertDoesNotExist()
+        compose.onNodeWithText("선택한 연주").assertDoesNotExist()
+        compose.onNodeWithTag("taste_search").assertExists()
+        capture("performance_favorite_accordion.png")
     }
 
     @Test fun youtubePlaybackReportsRealPlayingAndSeek() {

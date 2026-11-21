@@ -2,9 +2,15 @@ package com.classicfy.app
 
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.test.espresso.Espresso
+import androidx.test.platform.app.InstrumentationRegistry
+import com.classicfy.app.data.atepp.AteppCatalogAssets
 import com.classicfy.app.ui.navigation.ClassicFyApp
+import com.classicfy.app.ui.screen.performance.AteppServiceCatalog
+import com.classicfy.app.ui.screen.performance.performanceHeaderTitle
 import com.classicfy.app.ui.theme.ClassicFyTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -24,14 +30,164 @@ class PerformanceBrowsingNavigationTest {
         compose.onNodeWithText("선택한 연주").assertExists()
     }
 
+    @Test fun recentCardRestoresWorkStateAndTheFiveWorkTrailAfterTabNavigation() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val works = mutableListOf(requireNotNull(service.catalogWorks.find {
+            it.id == "debussy_clair_de_lune"
+        }))
+        repeat(5) { works += requireNotNull(service.nextWork(works.last().id)) }
+        val c = works[2]
+        val cPerformance = service.performancesFor(c.id).last()
+
+        openDebussyFromSearch()
+        repeat(4) { compose.onNodeWithTag("next_work_button").performClick() }
+        compose.onNodeWithTag("performance_work_header")
+            .assertTextEquals(works[4].performanceHeaderTitle())
+        repeat(2) { compose.onNodeWithTag("previous_work_button").performClick() }
+        compose.onNodeWithTag("performance_work_header")
+            .assertTextEquals(c.performanceHeaderTitle())
+        compose.onNodeWithText("전체 보기").performClick()
+        compose.onNodeWithTag("atepp_performance_list")
+            .performScrollToNode(hasTestTag("expand_${cPerformance.id}"))
+        compose.onNodeWithTag("expand_${cPerformance.id}").performClick()
+        val scrollBefore = compose.onNodeWithTag("atepp_performance_list")
+            .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        compose.onNodeWithText("취향").performClick()
+        compose.onNodeWithText("검색").performClick()
+
+        compose.onNodeWithText("이어서 탐색하기").assertExists()
+        compose.onNodeWithText("추천 작품").assertExists()
+        val recentRow = compose.onNodeWithTag("recent_work_row")
+        recentRow.performScrollToNode(hasTestTag("recent_work_${works[0].id}"))
+        compose.onNodeWithTag("recent_work_${works[0].id}").assertExists()
+        recentRow.performScrollToNode(hasTestTag("recent_work_${c.id}"))
+        compose.onNodeWithTag("recent_work_${c.id}").performClick()
+
+        compose.onNodeWithTag("performance_work_header")
+            .assertTextEquals(c.performanceHeaderTitle())
+        compose.onNodeWithTag("atepp_performance_list").assertExists()
+        compose.onNodeWithContentDescription("연주 정보 접기").assertExists()
+        val playbackState = compose.onNodeWithTag("highlight_playback_state")
+            .fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        assertTrue("A recent card must not autoplay its saved performance",
+            playbackState != "재생 중")
+        val scrollAfter = compose.onNodeWithTag("atepp_performance_list")
+            .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+        assertEquals(scrollBefore, scrollAfter, 2f)
+        compose.onNodeWithText("선택한 연주").performClick()
+        compose.onNodeWithText(cPerformance.performer).assertExists()
+        compose.onNodeWithTag("previous_work_button").performClick()
+        compose.onNodeWithTag("performance_work_header")
+            .assertTextEquals(works[1].performanceHeaderTitle())
+        for (index in 2..5) {
+            compose.onNodeWithTag("next_work_button").performClick()
+            compose.onNodeWithTag("performance_work_header")
+                .assertTextEquals(works[index].performanceHeaderTitle())
+        }
+        compose.onNodeWithText("검색").performClick()
+        compose.onNodeWithTag("recent_work_${works[5].id}").assertExists()
+    }
+
+    @Test fun recommendedCardStartsANewPathEvenWhenTheSameWorkIsRecent() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val secondId = requireNotNull(service.nextWork("debussy_clair_de_lune")).id
+        openDebussyFromSearch()
+        compose.onNodeWithTag("next_work_button").performClick()
+        compose.onNodeWithText("검색").performClick()
+        compose.onNodeWithText("이어서 탐색하기").assertExists()
+        compose.onNodeWithTag("recommended_work_debussy_clair_de_lune").performClick()
+        compose.onNodeWithTag("previous_work_button").assertIsNotEnabled()
+        compose.onNodeWithText("검색").performClick()
+        compose.onNodeWithTag("recent_work_debussy_clair_de_lune").assertExists()
+        compose.onNodeWithTag("recent_work_$secondId").assertDoesNotExist()
+    }
+
+    @Test fun logoutClearsContinuationCards() {
+        openDebussyFromSearch()
+        compose.onNodeWithText("검색").performClick()
+        compose.onNodeWithText("이어서 탐색하기").assertExists()
+        compose.onNodeWithText("MY").performClick()
+        compose.onNodeWithText("로그아웃").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("개발용 · 홈 바로가기")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("개발용 · 홈 바로가기").performClick()
+        compose.onNodeWithText("이어서 탐색하기").assertDoesNotExist()
+    }
+
     @Test fun nextWorkAndBackReturnToCatalogSelectionAndSearch() {
         openDebussyFromSearch()
+        compose.onNodeWithTag("previous_work_button").assertIsNotEnabled()
         compose.onNodeWithText("다음 작품으로 넘어가기").performClick()
         compose.onNodeWithText("선택한 연주").assertExists()
-        compose.onNodeWithContentDescription("뒤로가기").performClick()
-        compose.onNodeWithText("Suite bergamasque: III. Clair de lune").assertExists()
-        compose.onNodeWithContentDescription("뒤로가기").performClick()
+        compose.onNodeWithTag("previous_work_button").assertIsEnabled()
+        compose.onAllNodesWithContentDescription("뒤로가기").assertCountEquals(0)
+        Espresso.pressBack()
+        compose.onNodeWithTag("performance_work_header")
+            .assertTextEquals("Claude Debussy: Suite bergamasque: III. Clair de lune")
+        Espresso.pressBack()
         compose.onNode(hasSetTextAction()).assertTextContains("Clair de lune")
+    }
+
+    @Test fun previousThenNextRevisitsTheSameWorkAndSystemBackUsesTheSameTrail() {
+        openDebussyFromSearch()
+        val first = "Claude Debussy: Suite bergamasque: III. Clair de lune"
+        compose.onNodeWithTag("previous_work_button").assertIsNotEnabled()
+        compose.onNodeWithTag("next_work_button").performClick()
+        val second = compose.onNodeWithTag("performance_work_header")
+            .fetchSemanticsNode().config[SemanticsProperties.Text].single().text
+        compose.onNodeWithTag("previous_work_button").assertIsEnabled().performClick()
+        compose.onNodeWithTag("performance_work_header").assertTextEquals(first)
+        compose.onNodeWithTag("previous_work_button").assertIsNotEnabled()
+        compose.onNodeWithTag("next_work_button").performClick()
+        compose.onNodeWithTag("performance_work_header").assertTextEquals(second)
+        Espresso.pressBack()
+        compose.onNodeWithTag("performance_work_header").assertTextEquals(first)
+        Espresso.pressBack()
+        compose.onNode(hasSetTextAction()).assertTextContains("Clair de lune")
+    }
+
+    @Test fun sixthWorkEvictsTheOldestFromButtonsAndSystemBack() {
+        openDebussyFromSearch()
+        compose.onNodeWithTag("previous_work_button").assertIsNotEnabled()
+        compose.onNodeWithTag("next_work_button").performClick()
+        val second = compose.onNodeWithTag("performance_work_header")
+            .fetchSemanticsNode().config[SemanticsProperties.Text].single().text
+        repeat(4) { compose.onNodeWithTag("next_work_button").performClick() }
+        repeat(4) { compose.onNodeWithTag("previous_work_button").assertIsEnabled().performClick() }
+        compose.onNodeWithTag("performance_work_header").assertTextEquals(second)
+        compose.onNodeWithTag("previous_work_button").assertIsNotEnabled()
+        Espresso.pressBack()
+        compose.onNode(hasSetTextAction()).assertTextContains("Clair de lune")
+    }
+
+    @Test fun allViewSelectionExpansionAndScrollSurviveNextThenPrevious() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val candidate = service.performancesFor("debussy_clair_de_lune").last()
+        openDebussyFromSearch()
+        compose.onNodeWithText("전체 보기").performClick()
+        val list = compose.onNodeWithTag("atepp_performance_list")
+        list.performScrollToNode(hasTestTag("expand_${candidate.id}"))
+        compose.onNodeWithTag("expand_${candidate.id}").performClick()
+        list.performTouchInput { swipeUp() }
+        val before = list.fetchSemanticsNode()
+            .config[SemanticsProperties.VerticalScrollAxisRange].value()
+        assertTrue("Expected a nonzero list scroll", before > 0f)
+        compose.onNodeWithTag("next_work_button").performClick()
+        compose.onNodeWithTag("previous_work_button").performClick()
+        compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
+        val after = list.fetchSemanticsNode()
+            .config[SemanticsProperties.VerticalScrollAxisRange].value()
+        assertEquals(before, after, 2f)
+        list.performScrollToNode(hasTestTag("expand_${candidate.id}"))
+        compose.onNodeWithTag("expand_${candidate.id}").assertIsDisplayed()
+        compose.onNodeWithContentDescription("연주 정보 접기").assertExists()
+        compose.onNodeWithText("선택한 연주").performClick()
+        compose.onNodeWithText(candidate.performer).assertExists()
     }
 
     @Test fun allViewReturnsToSelectedTabBeforeNavigationHistory() {
@@ -44,10 +200,10 @@ class PerformanceBrowsingNavigationTest {
         compose.onNodeWithText("MY").performClick()
         compose.onNodeWithText("마이 페이지").assertExists()
         compose.onNodeWithText("검색").performClick()
-        compose.onNodeWithText("작품 검색").assertExists()
+        compose.onNodeWithText("작품명 또는 작곡가명 검색").assertExists()
     }
 
-    @Test fun favoriteEntryReturnsToFilteredFavorites() {
+    @Test fun favoriteAccordionKeepsFilteredAndSortedFavorites() {
         openDebussyFromSearch()
         compose.onNodeWithTag("favorite_atepp_03104").performClick()
         compose.onNodeWithText("취향").performClick()
@@ -56,11 +212,17 @@ class PerformanceBrowsingNavigationTest {
         compose.onNodeWithText("가나다순").performClick()
         compose.onNodeWithText("작곡가명 가나다순").assertExists()
         compose.onNode(hasSetTextAction()).performTextInput("Emil")
-        compose.onNodeWithText("Emil Gilels").performClick()
-        compose.onNodeWithText("선택한 연주").assertExists()
-        compose.onNodeWithContentDescription("뒤로가기").performClick()
-        compose.onNode(hasSetTextAction()).assertTextContains("Emil")
-        compose.onNodeWithText("Emil Gilels").assertExists()
+        compose.onNodeWithTag("taste_row_atepp_03104").assertExists().performClick()
+        compose.onNodeWithTag("taste_expanded_atepp_03104").assertExists()
+        compose.onNodeWithTag("taste_full_player_atepp_03104").assertExists()
+        compose.onNodeWithTag("taste_remove_atepp_03104").assertExists()
+        compose.onNodeWithTag("performance_work_header").assertDoesNotExist()
+        compose.onNodeWithText("선택한 연주").assertDoesNotExist()
+        compose.onNodeWithTag("taste_row_atepp_03104").performClick()
+        compose.onNodeWithTag("taste_expanded_atepp_03104").assertDoesNotExist()
+        compose.onNodeWithTag("taste_search").assertTextContains("Emil")
+        compose.onNodeWithText("작곡가명 가나다순").assertExists()
+        compose.onNodeWithTag("taste_row_atepp_03104").assertExists()
     }
 
     @Test fun allViewKeepsDisabledSortAfterReturningFromNextWork() {
@@ -69,7 +231,8 @@ class PerformanceBrowsingNavigationTest {
         compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
         compose.onNodeWithText("다음 작품으로 넘어가기").performClick()
         Espresso.pressBack()
-        compose.onNodeWithText("Suite bergamasque: III. Clair de lune").assertExists()
+        compose.onNodeWithTag("performance_work_header")
+            .assertTextEquals("Claude Debussy: Suite bergamasque: III. Clair de lune")
         compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
     }
 

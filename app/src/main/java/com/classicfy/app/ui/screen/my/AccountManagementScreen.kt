@@ -106,7 +106,9 @@ internal fun AccountManagementScreen(
                 }
                 Text(
                     text = stringResource(R.string.account_management_title),
-                    style = MaterialTheme.typography.headlineLarge,
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontSize = 22.sp, lineHeight = 28.sp
+                    ),
                     color = MaterialTheme.colorScheme.onBackground
                 )
             }
