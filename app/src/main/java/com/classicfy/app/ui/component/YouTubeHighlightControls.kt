@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlin.math.ceil
 
@@ -92,8 +93,9 @@ internal fun YouTubeHighlightControls(
         }
     }
 
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("하이라이트 구간", style = MaterialTheme.typography.bodySmall,
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text("하이라이트 구간", style = MaterialTheme.typography.bodySmall.copy(
+            fontSize = 11.sp, lineHeight = 16.sp),
             color = MaterialTheme.colorScheme.onSurface)
         Row(Modifier.fillMaxWidth().testTag("${tagPrefix}_playback_state")
             .semantics { stateDescription = controller.status },
@@ -162,7 +164,8 @@ internal fun YouTubeHighlightControls(
                 requireNotNull(endSeconds), displayedTime,
                 controller.segmentEnded && !dragging && pendingSeek == null) else "--:--",
                 Modifier.padding(start = 8.dp).testTag("${tagPrefix}_remaining"),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp, lineHeight = 16.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!validRange) Text("구간 정보 준비 중", style = MaterialTheme.typography.bodySmall,

@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classicfy.app.ui.component.ClassicFyRadioIndicator
 import com.classicfy.app.ui.taste.InitialEraChoice
-import com.classicfy.app.ui.theme.ClassicFyPrimaryButton
+import com.classicfy.app.ui.theme.CompactUiSizes
 
 @Composable
 internal fun EraSelectionScreen(
@@ -44,15 +44,16 @@ internal fun EraSelectionScreen(
         modifier = modifier.fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
             .verticalScroll(rememberScrollState())
-            .padding(start = 24.dp, end = 24.dp, top = 40.dp, bottom = 32.dp)
+            .padding(start = 24.dp, end = 24.dp, top = 32.dp, bottom = 24.dp)
     ) {
         Text(
             "어떤 시대를 선호하세요?",
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontSize = CompactUiSizes.pageTitle, lineHeight = 24.sp),
             color = MaterialTheme.colorScheme.onBackground
         )
-        Spacer(Modifier.height(32.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Spacer(Modifier.height(24.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             InitialEraChoice.visibleChoices.forEach { choice ->
                 val isSelected = choice == selected
                 Row(
@@ -67,14 +68,15 @@ internal fun EraSelectionScreen(
                         .selectable(selected = isSelected, role = Role.RadioButton) {
                             selected = choice
                         }
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ClassicFyRadioIndicator(isSelected)
                     Spacer(Modifier.width(12.dp))
                     Text(
                         choice.label(),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 14.sp, lineHeight = 20.sp),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -96,13 +98,13 @@ internal fun EraSelectionScreen(
                 }
             }
         }
-        Spacer(Modifier.height(34.dp))
-        ClassicFyPrimaryButton(
+        Spacer(Modifier.height(24.dp))
+        ColdStartCompactButton(
+            label = "선택 완료",
             onClick = { selected?.let(onComplete) },
             enabled = selected != null,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth().height(58.dp)
-        ) { Text("선택 완료", style = MaterialTheme.typography.labelLarge) }
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

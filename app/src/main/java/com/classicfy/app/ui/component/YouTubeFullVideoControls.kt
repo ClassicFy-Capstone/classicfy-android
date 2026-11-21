@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlin.math.floor
 
@@ -65,8 +66,9 @@ internal fun YouTubeFullVideoControls(
         else -> controller.currentTimeSeconds
     }.coerceIn(0f, if (hasDuration) duration else 0f)
 
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("전체 영상", style = MaterialTheme.typography.bodySmall,
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text("전체 영상", style = MaterialTheme.typography.bodySmall.copy(
+            fontSize = 11.sp, lineHeight = 16.sp),
             color = MaterialTheme.colorScheme.onSurface)
         Row(Modifier.fillMaxWidth().testTag("${tagPrefix}_playback_state")
             .semantics { stateDescription = controller.status },
@@ -113,7 +115,8 @@ internal fun YouTubeFullVideoControls(
             Text("${formatFullVideoTime(displayedTime)} / " +
                 if (hasDuration) formatFullVideoTime(duration) else "--:--",
                 Modifier.testTag("${tagPrefix}_time"),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp, lineHeight = 16.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, softWrap = false)
         }

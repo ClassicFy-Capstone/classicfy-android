@@ -2,6 +2,8 @@ package com.classicfy.app
 
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
@@ -9,8 +11,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.classicfy.app.data.atepp.AteppCatalogAssets
 import com.classicfy.app.ui.screen.performance.AteppServiceCatalog
@@ -25,6 +30,7 @@ import com.classicfy.app.ui.taste.completedChoiceTasteAnalysisFor
 import com.classicfy.app.ui.theme.ClassicFyTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import kotlin.math.abs
 import org.junit.Rule
 import org.junit.Test
 
@@ -39,6 +45,23 @@ class MyEraTasteCardsTest {
         }
         compose.onAllNodesWithText("데이터 출처 및 라이선스", useUnmergedTree = true)
             .assertCountEquals(0)
+        val titleLayout = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("마이 페이지", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(titleLayout) }
+        assertEquals(20.sp, titleLayout.single().layoutInput.style.fontSize)
+        val logoutLayout = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("로그아웃", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(logoutLayout) }
+        assertEquals(11.sp, logoutLayout.single().layoutInput.style.fontSize)
+        val title = compose.onNodeWithText("마이 페이지", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val logout = compose.onNodeWithText("로그아웃", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val header = compose.onNodeWithTag("my_header_row").fetchSemanticsNode().boundsInRoot
+        val profile = compose.onNodeWithTag("my_profile_card").fetchSemanticsNode().boundsInRoot
+        val density = compose.density.density
+        assertTrue(abs(title.center.y - logout.center.y) <= 4f * density)
+        assertEquals(6f, (profile.top - header.bottom) / density, 1f)
         TasteEraGroup.activeEntries.forEach { era ->
             compose.onNodeWithTag("my_taste_${era.name}").assert(hasClickAction())
         }
@@ -63,6 +86,13 @@ class MyEraTasteCardsTest {
         assertEquals(cards[1].width, cards[2].width, 0.5f)
         compose.onAllNodesWithText("연주 취향 찾기", useUnmergedTree = true)
             .assertCountEquals(3)
+        val promptLayout = mutableListOf<TextLayoutResult>()
+        compose.onAllNodesWithText("연주 취향 찾기", useUnmergedTree = true)[0]
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(promptLayout) }
+        assertEquals(11.sp, promptLayout.single().layoutInput.style.fontSize)
+        val plus = compose.onAllNodesWithTag("my_create_plus", useUnmergedTree = true)[0]
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(14f, plus.width / compose.density.density, 1f)
         val prompt = compose.onAllNodesWithTag("my_create_prompt", useUnmergedTree = true)[0]
             .fetchSemanticsNode().boundsInRoot
         assertTrue(prompt.center.x > cards[0].center.x)

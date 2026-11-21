@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,7 +18,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.classicfy.app.ui.theme.ClassicFyPrimaryButton
 
 @Composable
 internal fun ColdStartCompleteScreen(onContinue: () -> Unit, modifier: Modifier = Modifier) {
@@ -34,17 +32,17 @@ internal fun ColdStartCompleteScreen(onContinue: () -> Unit, modifier: Modifier 
                 text = "취향을 반영한 연주를\n추천해드릴게요!",
                 modifier = Modifier.fillMaxWidth(),
                 style = MaterialTheme.typography.headlineLarge.copy(
-                    fontSize = 26.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold
+                    fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold
                 ),
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(titleButtonGap))
-            ClassicFyPrimaryButton(
+            ColdStartCompactButton(
+                label = "추천 보러 가기",
                 onClick = onContinue,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().height(58.dp)
-            ) { Text("추천 보러 가기", style = MaterialTheme.typography.labelLarge) }
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

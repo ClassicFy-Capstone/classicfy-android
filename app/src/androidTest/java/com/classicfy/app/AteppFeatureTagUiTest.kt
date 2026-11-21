@@ -6,14 +6,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.classicfy.app.data.atepp.AteppCatalogAssets
 import com.classicfy.app.ui.audio.PlaybackController
@@ -24,6 +28,7 @@ import com.classicfy.app.ui.theme.ClassicFyTheme
 import java.io.FileInputStream
 import kotlin.math.abs
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
@@ -56,6 +61,11 @@ class AteppFeatureTagUiTest {
         }
         compose.onNodeWithTag("performance_feature_tags_${first.id}", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("feature_tag_explanation_${first.id}").assertDoesNotExist()
+        val firstTag = service.featureTagsFor(first.id).first()
+        val tagLayout = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithTag("feature_tag_${first.id}_${firstTag.feature.name}")
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(tagLayout) }
+        assertEquals(11.sp, tagLayout.single().layoutInput.style.fontSize)
         val album = compose.onNodeWithTag("album_summary_${first.id}")
             .fetchSemanticsNode().boundsInRoot
         val tags = compose.onNodeWithTag("performance_feature_tags_${first.id}")
@@ -63,11 +73,42 @@ class AteppFeatureTagUiTest {
         val player = compose.onNodeWithTag("youtube_player")
             .fetchSemanticsNode().boundsInRoot
         assertTrue(album.bottom <= tags.top && tags.bottom <= player.top)
+        val selectedHighlightLabel = compose.onNodeWithText("하이라이트 구간")
+            .fetchSemanticsNode().boundsInRoot
+        val selectedGapDp = (selectedHighlightLabel.top - player.bottom) / compose.density.density
+        assertTrue("Selected video-to-label gap is ${selectedGapDp}dp", selectedGapDp in 11f..13f)
         compose.onNodeWithText("전체 보기").performClick()
         compose.onNodeWithTag("atepp_performance_list")
             .performScrollToNode(hasTestTag("expand_${first.id}"))
+        val summaryBefore = compose.onNodeWithTag("performer_summary_${first.id}")
+            .fetchSemanticsNode().boundsInRoot
+        val favoriteBefore = compose.onNodeWithTag("favorite_${first.id}")
+            .fetchSemanticsNode().boundsInRoot
+        val expandBefore = compose.onNodeWithTag("expand_${first.id}")
+            .fetchSemanticsNode().boundsInRoot
         compose.onNodeWithTag("expand_${first.id}").performClick()
         compose.onNodeWithTag("performance_feature_tags_${first.id}", useUnmergedTree = true).assertExists()
+        val summaryAfter = compose.onNodeWithTag("performer_summary_${first.id}")
+            .fetchSemanticsNode().boundsInRoot
+        val favoriteAfter = compose.onNodeWithTag("favorite_${first.id}")
+            .fetchSemanticsNode().boundsInRoot
+        val expandAfter = compose.onNodeWithTag("expand_${first.id}")
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(favoriteBefore.center.y - summaryBefore.top,
+            favoriteAfter.center.y - summaryAfter.top, 2f)
+        assertEquals(expandBefore.center.y - summaryBefore.top,
+            expandAfter.center.y - summaryAfter.top, 2f)
+        compose.onNodeWithTag("atepp_performance_list")
+            .performScrollToNode(hasTestTag("highlight_playback_state"))
+        val expandedPlayer = compose.onNodeWithTag("youtube_player")
+            .fetchSemanticsNode().boundsInRoot
+        val highlightLabel = compose.onNodeWithText("하이라이트 구간")
+            .fetchSemanticsNode().boundsInRoot
+        val controls = compose.onNodeWithTag("highlight_playback_state")
+            .fetchSemanticsNode().boundsInRoot
+        val gapDp = (highlightLabel.top - expandedPlayer.bottom) / compose.density.density
+        assertTrue("Expanded video-to-label gap is ${gapDp}dp", gapDp in 4f..7f)
+        assertTrue(controls.top >= highlightLabel.bottom)
         compose.onNodeWithTag("atepp_performance_list")
             .performScrollToNode(hasTestTag("expand_${second.id}"))
         compose.onNodeWithTag("expand_${second.id}").performClick()

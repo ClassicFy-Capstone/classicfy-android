@@ -9,6 +9,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -24,7 +25,9 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -154,6 +157,20 @@ class TastePerformanceListScreenTest {
                 }
             }
         }
+        val searchTouch = compose.onNodeWithTag("taste_search")
+            .getUnclippedBoundsInRoot()
+        val searchVisual = compose.onNodeWithTag("taste_search_visual", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertEquals(48f, (searchTouch.bottom - searchTouch.top).value, 0.5f)
+        assertEquals(38f, (searchVisual.bottom - searchVisual.top).value, 0.5f)
+        val countSort = compose.onNodeWithTag("taste_count_sort_row")
+            .fetchSemanticsNode().boundsInRoot
+        val firstRow = compose.onNodeWithTag("taste_row_$id")
+            .fetchSemanticsNode().boundsInRoot
+        val searchBounds = compose.onNodeWithTag("taste_search")
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(4f, (countSort.top - searchBounds.bottom) / deviceDensity, 1f)
+        assertEquals(4f, (firstRow.top - countSort.bottom) / deviceDensity, 1f)
         compose.onNodeWithTag("taste_row_$id").assertIsDisplayed().performClick()
         compose.onNodeWithTag("taste_expanded_$id").assertExists()
         compose.onNodeWithTag("taste_remove_$id").assertIsDisplayed()
@@ -312,18 +329,34 @@ class TastePerformanceListScreenTest {
         compose.onNodeWithTag("${prefix}_seek").performScrollTo()
         val row = compose.onNodeWithTag("${prefix}_playback_state")
             .fetchSemanticsNode().boundsInRoot
-        val toggle = compose.onNodeWithTag("${prefix}_toggle")
-            .fetchSemanticsNode().boundsInRoot
-        val seek = compose.onNodeWithTag("${prefix}_seek")
-            .fetchSemanticsNode().boundsInRoot
-        val time = compose.onNodeWithTag("${prefix}_time")
-            .fetchSemanticsNode().boundsInRoot
+        val toggleNode = compose.onNodeWithTag("${prefix}_toggle")
+            .fetchSemanticsNode()
+        val seekNode = compose.onNodeWithTag("${prefix}_seek")
+            .fetchSemanticsNode()
+        val timeNode = compose.onNodeWithTag("${prefix}_time")
+            .fetchSemanticsNode()
+        val toggle = toggleNode.boundsInRoot
+        val seek = seekNode.boundsInRoot
+        val time = timeNode.boundsInRoot
         assertTrue("toggle=$toggle seek=$seek time=$time row=$row",
             toggle.right <= seek.left + 1f)
         assertTrue("toggle=$toggle seek=$seek time=$time row=$row",
             seek.right <= time.left + 1f)
         assertTrue("toggle=$toggle seek=$seek time=$time row=$row",
             time.right <= row.right + 1f)
+        assertTrue("toggle touch=${toggleNode.touchBoundsInRoot}",
+            toggleNode.touchBoundsInRoot.width / density >= 47.5f)
+        assertTrue("seek touch=${seekNode.touchBoundsInRoot}",
+            toggleNode.touchBoundsInRoot.right <= seekNode.touchBoundsInRoot.left + 1f)
+        val textResults = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithTag("${prefix}_time")
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(textResults) }
+        val timeLayout = textResults.single()
+        assertTrue("time glyph right=${timeLayout.getLineRight(0)} width=${timeLayout.size.width}",
+            timeLayout.getLineRight(0) <= timeLayout.size.width + 0.5f)
+        assertEquals(timeLayout.layoutInput.text.length,
+            timeLayout.getLineEnd(0, visibleEnd = true))
+        assertEquals(11.sp, timeLayout.layoutInput.style.fontSize)
     }
 
     @Test fun switchingFavoritesAndLeavingTasteStopThePlayingVideo() {

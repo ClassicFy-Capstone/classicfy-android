@@ -49,6 +49,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classicfy.app.R
+import com.classicfy.app.ui.theme.CompactUiSizes
 import com.classicfy.app.ui.navigation.ClassicFyBottomBar
 import com.classicfy.app.ui.navigation.ClassicFyBottomDestination
 import com.classicfy.app.ui.screen.performance.PerformanceItem
@@ -84,7 +85,8 @@ internal fun EraTasteDetailScreen(
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "뒤로가기",
                     tint = MaterialTheme.colorScheme.onBackground)
             }
-            Text("취향 상세 설명", style = MaterialTheme.typography.titleLarge.copy(fontSize = 23.sp),
+            Text("취향 상세 설명", style = MaterialTheme.typography.titleLarge.copy(
+                fontSize = CompactUiSizes.myPageTitle, lineHeight = 26.sp),
                 color = MaterialTheme.colorScheme.onBackground)
         }
         Column(
@@ -98,7 +100,7 @@ internal fun EraTasteDetailScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 val emphasis = SpanStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                val connector = SpanStyle(fontSize = 17.sp, fontWeight = FontWeight.Normal)
+                val connector = SpanStyle(fontSize = 16.sp, fontWeight = FontWeight.Normal)
                 val intro = buildAnnotatedString {
                     withStyle(emphasis) { append(nickname) }
                     withStyle(connector) { append("님은 ") }
@@ -107,7 +109,7 @@ internal fun EraTasteDetailScreen(
                 }
                 Text(intro,
                     style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 17.sp, lineHeight = 28.sp, fontWeight = FontWeight.Normal
+                        fontSize = 16.sp, lineHeight = 30.sp, fontWeight = FontWeight.Normal
                     ), color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.testTag("taste_summary_intro"))
                 val keywordLine = buildAnnotatedString {
@@ -120,21 +122,21 @@ internal fun EraTasteDetailScreen(
                     }
                 }
                 Text(keywordLine, style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold
+                    fontSize = 20.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold
                 ), color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.testTag("taste_summary_keywords"))
                 Text("연주를 좋아해요", style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 17.sp, lineHeight = 25.sp, fontWeight = FontWeight.Normal
+                    fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal
                 ), color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.testTag("taste_summary_ending"))
-                Spacer(Modifier.height(22.dp))
+                Spacer(Modifier.height(18.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
-                Row(Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
                     result.axes.forEachIndexed { index, axis ->
                         val selected = selectedAxis == axis.keyword.axis
-                        Box(Modifier.weight(1f).heightIn(min = 60.dp).selectable(
+                        Box(Modifier.weight(1f).heightIn(min = 48.dp).selectable(
                             selected = selected, role = Role.Tab
                         ) {
                             selectedAxis = axis.keyword.axis
@@ -142,16 +144,18 @@ internal fun EraTasteDetailScreen(
                             contentAlignment = Alignment.Center) {
                             Text(axis.keyword.label,
                                 style = MaterialTheme.typography.titleMedium.copy(
-                                    fontSize = 18.sp, fontWeight = if (selected) FontWeight.Bold
+                                    fontSize = 14.sp, lineHeight = 20.sp,
+                                    fontWeight = if (selected) FontWeight.Bold
                                     else FontWeight.Medium
                                 ),
                                 color = if (selected) axis.keyword.color
                                     else MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = 2.dp))
+                                modifier = Modifier.padding(horizontal = 2.dp)
+                                    .testTag("taste_axis_label_${axis.keyword.axis.name}"))
                         }
                         if (index < result.axes.lastIndex) {
-                            Box(Modifier.width(1.dp).height(22.dp)
+                            Box(Modifier.width(1.dp).height(18.dp)
                                 .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(
                                     alpha = 0.45f
                                 )).testTag("taste_axis_divider_$index"))
@@ -159,9 +163,10 @@ internal fun EraTasteDetailScreen(
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(14.dp))
                 Text("연주 취향은 이렇게 결정돼요",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 14.sp, lineHeight = 20.sp),
                     color = MaterialTheme.colorScheme.onBackground)
                 Spacer(Modifier.height(8.dp))
                 val axis = result.axes.first { it.keyword.axis == selectedAxis }
@@ -174,7 +179,7 @@ internal fun EraTasteDetailScreen(
                 } else "연주 개수 정보가 준비 중이에요."
                 Text(counts,
                     style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 13.sp, lineHeight = 19.sp
+                    fontSize = 12.sp, lineHeight = 17.sp
                 ), color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.testTag("taste_axis_counts"))
                 axis.explanation?.takeIf { it.isNotBlank() }?.let { explanation ->
@@ -182,7 +187,7 @@ internal fun EraTasteDetailScreen(
                     Text(explanation, style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Spacer(Modifier.height(22.dp))
+                Spacer(Modifier.height(16.dp))
                 if (performances.isEmpty()) {
                     Text("이 시대에 연결된 분석 연주가 없어요.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -233,14 +238,15 @@ private fun PerformanceAnalysisRow(
             Column(Modifier.weight(1f)) {
                 Text("${performance.composer}: ${performance.work}",
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium
+                        fontSize = CompactUiSizes.listWork, lineHeight = 20.sp,
+                        fontWeight = FontWeight.Medium
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
                 Text(performance.performer,
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 14.sp, lineHeight = 20.sp
+                        fontSize = CompactUiSizes.performer, lineHeight = 19.sp
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -270,7 +276,7 @@ private fun FeaturePositionDisplay(position: TasteFeaturePosition) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(position.feature.label, style = MaterialTheme.typography.titleMedium.copy(
-                fontSize = 16.sp
+                fontSize = CompactUiSizes.performer, lineHeight = 19.sp
             ), color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.size(8.dp))
             Text(position.feature.description, modifier = Modifier.weight(1f),

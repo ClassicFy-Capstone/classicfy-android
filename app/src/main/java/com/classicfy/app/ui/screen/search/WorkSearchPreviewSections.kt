@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classicfy.app.R
+import com.classicfy.app.ui.theme.CompactUiSizes
 
 // These exact composition IDs are curated from the bundled ATEPP Catalog.
 private val previewWorkIds = listOf(
@@ -89,7 +90,7 @@ private fun PreviewMusicSection(
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge.copy(
-                fontSize = 18.sp, lineHeight = 24.sp
+                fontSize = CompactUiSizes.pageTitle, lineHeight = 24.sp
             ),
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(horizontal = 24.dp)
@@ -128,7 +129,8 @@ private fun PreviewMusicCard(
         Spacer(Modifier.height(10.dp))
         Text(
             text = work.previewCardTitle(),
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = 12.sp, lineHeight = 17.sp),
             color = MaterialTheme.colorScheme.onBackground,
             minLines = 2,
             maxLines = 2,

@@ -55,7 +55,7 @@ class WorkSearchHomeDesignTest {
         val visual = compose.onNodeWithTag("work_search_field_visual", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
         assertEquals(48f, (field.bottom - field.top).value, 0.5f)
-        assertEquals(42f, (visual.bottom - visual.top).value, 0.5f)
+        assertEquals(38f, (visual.bottom - visual.top).value, 0.5f)
         assertTrue(field.left > 48.dp)
 
         compose.onNodeWithTag("work_search_field").performTextInput("Goldberg")
@@ -102,7 +102,7 @@ class WorkSearchHomeDesignTest {
         val visual = compose.onNodeWithTag("work_search_field_visual", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
         assertEquals(48f, (field.bottom - field.top).value, 0.5f)
-        assertEquals(42f, (visual.bottom - visual.top).value, 0.5f)
+        assertEquals(38f, (visual.bottom - visual.top).value, 0.5f)
         compose.onNodeWithTag("search_home_logo").assertExists()
         compose.onNodeWithText("이어서 탐색하기").assertExists()
         compose.onNodeWithTag("recent_work_${first.id}").assertExists()

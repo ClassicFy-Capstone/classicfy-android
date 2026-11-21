@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classicfy.app.R
+import com.classicfy.app.ui.theme.CompactUiSizes
 import com.classicfy.app.ui.component.FavoriteRemovalNotice
 import com.classicfy.app.ui.component.YouTubePlayerController
 import com.classicfy.app.ui.component.YouTubePlayerView
@@ -170,30 +171,33 @@ internal fun TastePerformanceListScreen(
             },
             modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 8.dp)
         )
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(4.dp))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 24.dp)
+                .testTag("taste_count_sort_row"),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = stringResource(R.string.taste_performance_count, filteredPerformances.size),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = CompactUiSizes.auxiliary, lineHeight = 16.sp),
                 color = MaterialTheme.colorScheme.onBackground
             )
             if (filteredPerformances.isNotEmpty()) {
                 Row(
                     modifier = Modifier
-                        .clickable { showSortSheet = true }
-                        .padding(vertical = 8.dp),
+                        .heightIn(min = 48.dp)
+                        .clickable { showSortSheet = true },
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = stringResource(sortLabelRes),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = CompactUiSizes.auxiliary, lineHeight = 16.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Icon(
@@ -210,7 +214,7 @@ internal fun TastePerformanceListScreen(
                 .weight(1f)
                 .fillMaxWidth(),
             state = listState,
-            contentPadding = PaddingValues(start = 24.dp, top = 12.dp, end = 24.dp, bottom = 24.dp)
+            contentPadding = PaddingValues(start = 24.dp, top = 4.dp, end = 24.dp, bottom = 24.dp)
         ) {
             if (filteredPerformances.isEmpty()) {
                 item {
@@ -223,7 +227,7 @@ internal fun TastePerformanceListScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 32.dp)
+                            .padding(top = 8.dp)
                     )
                 }
             } else {
@@ -362,7 +366,8 @@ private fun TasteSortOption(label: String, selected: Boolean, onClick: () -> Uni
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp,
+                lineHeight = 20.sp),
             color = if (selected) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)
@@ -384,39 +389,44 @@ private fun TasteSearchField(
         onValueChange = onQueryChange,
         modifier = modifier
             .height(48.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))
             .testTag("taste_search"),
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         textStyle = MaterialTheme.typography.bodyMedium.copy(
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = CompactUiSizes.searchText, lineHeight = 17.sp
         ),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         decorationBox = { innerTextField ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_search),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(12.dp))
-                Box(modifier = Modifier.weight(1f)) {
-                    if (query.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.taste_search_placeholder),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Row(
+                    modifier = Modifier.fillMaxWidth()
+                        .height(CompactUiSizes.searchVisualHeight)
+                        .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))
+                        .testTag("taste_search_visual")
+                        .padding(horizontal = CompactUiSizes.searchHorizontalPadding),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_search),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(CompactUiSizes.searchIcon)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (query.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.taste_search_placeholder),
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = CompactUiSizes.searchText, lineHeight = 17.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        innerTextField()
                     }
-                    innerTextField()
                 }
             }
         }
@@ -433,7 +443,7 @@ private fun TastePerformanceRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 76.dp)
+            .heightIn(min = 64.dp)
             .clickable(onClick = onClick)
             .testTag("taste_row_${performance.id}"),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -443,7 +453,8 @@ private fun TastePerformanceRow(
             Text(
                 text = "${performance.composer}: ${performance.work}",
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium
+                    fontSize = CompactUiSizes.listWork, lineHeight = 20.sp,
+                    fontWeight = FontWeight.Medium
                 ),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -453,7 +464,7 @@ private fun TastePerformanceRow(
             Text(
                 text = performance.performer,
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 15.sp, lineHeight = 21.sp
+                    fontSize = CompactUiSizes.performer, lineHeight = 19.sp
                 ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

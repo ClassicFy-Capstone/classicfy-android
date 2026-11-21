@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -25,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
 import com.classicfy.app.data.atepp.AteppCatalogAssets
@@ -38,6 +41,7 @@ import com.classicfy.app.ui.screen.performance.AlbumMarqueeOverflow
 import com.classicfy.app.ui.screen.performance.PerformanceSelectionScreen
 import com.classicfy.app.ui.screen.performance.PerformanceScreenSnapshot
 import com.classicfy.app.ui.screen.performance.RecommendationSort
+import com.classicfy.app.ui.screen.search.mockWorks
 import com.classicfy.app.ui.taste.TasteEraGroup
 import com.classicfy.app.ui.theme.ClassicFyTheme
 import java.io.File
@@ -83,6 +87,19 @@ class PerformanceSelectionRebuildTest {
         val density = compose.density.density
         compose.onNodeWithTag("performance_work_header")
             .assertTextEquals("바흐: 골드베르크 변주곡")
+        val workTitleLayout = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithTag("performance_work_header")
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(workTitleLayout) }
+        val sectionTitleLayout = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("연주 목록")
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(sectionTitleLayout) }
+        val workTitleSize = workTitleLayout.single().layoutInput.style.fontSize
+        val sectionTitleSize = sectionTitleLayout.single().layoutInput.style.fontSize
+        assertEquals(14.sp, workTitleSize)
+        assertEquals(18.sp, sectionTitleSize)
+        val workTitleTop = compose.onNodeWithTag("performance_work_header")
+            .fetchSemanticsNode().boundsInRoot.top / density
+        assertEquals(22f, workTitleTop, 1f)
         compose.onNodeWithTag("previous_work_button").assertIsNotEnabled()
         compose.onAllNodesWithContentDescription("뒤로가기").assertCountEquals(0)
         compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
@@ -119,6 +136,54 @@ class PerformanceSelectionRebuildTest {
             "bottom_bar=${height("bottom_bar_content")}")
         compose.runOnIdle { playback.release() }
     }
+
+    private fun assertLongWorkTitle(widthDp: Int, fontScale: Float) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val playback = PlaybackController(context)
+        val longWork = mockWorks.first().copy(title =
+            "바흐: 골드베르크 변주곡 아리아와 서른 개의 변주를 포함한 매우 긴 작품명 " +
+                "연주 화면에서 두 줄 말줄임표가 필요한 긴 제목과 추가 설명을 포함한 작품 " +
+                "이 텍스트는 일반 화면에서도 두 줄보다 길어져야 합니다")
+        val density = compose.density.density
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
+                ClassicFyTheme {
+                    Box(Modifier.width(widthDp.dp).height(700.dp)) {
+                        PerformanceSelectionScreen(
+                            workId = longWork.id, works = listOf(longWork),
+                            playbackController = playback,
+                            onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
+                            favoriteIds = emptySet(), onFavoriteToggle = {},
+                            onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
+                        )
+                    }
+                }
+            }
+        }
+        val title = compose.onNodeWithTag("performance_work_header")
+        title.assertTextEquals(longWork.title)
+        val layoutResults = mutableListOf<TextLayoutResult>()
+        title.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layoutResults) }
+        val layout = layoutResults.single()
+        assertEquals(14.sp, layout.layoutInput.style.fontSize)
+        assertEquals(2, layout.lineCount)
+        assertTrue("Long title must end with an ellipsis", layout.isLineEllipsized(1))
+        val titleBounds = title.fetchSemanticsNode().boundsInRoot
+        val divider = compose.onNodeWithTag("performance_header_divider")
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(22f, titleBounds.top / density, 1f)
+        assertTrue(titleBounds.right <= (widthDp - 24f) * density + 1f)
+        assertTrue(titleBounds.bottom < divider.top)
+        compose.runOnIdle { playback.release() }
+    }
+
+    @Test fun longWorkTitleUsesTwoLinesOnPixel9() = assertLongWorkTitle(412, 1f)
+
+    @Test fun longWorkTitleUsesTwoLinesOnPixel9LargeFont() = assertLongWorkTitle(412, 1.5f)
+
+    @Test fun longWorkTitleUsesTwoLinesAt320dp() = assertLongWorkTitle(320, 1f)
+
+    @Test fun longWorkTitleUsesTwoLinesAt320dpLargeFont() = assertLongWorkTitle(320, 1.5f)
 
     @Test fun bottomBarDestinationsKeepTheirClickCallbacks() {
         val clicks = mutableListOf<String>()
@@ -205,6 +270,16 @@ class PerformanceSelectionRebuildTest {
             }
         }
         val density = compose.density.density
+        val selectedTabLayout = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText("선택한 연주", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(selectedTabLayout) }
+        val workHeaderLayout = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithTag("performance_work_header")
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(workHeaderLayout) }
+        assertEquals(12.sp, selectedTabLayout.single().layoutInput.style.fontSize)
+        assertEquals(14.sp, workHeaderLayout.single().layoutInput.style.fontSize)
+        assertEquals(16f, compose.onNodeWithTag("performance_work_header")
+            .fetchSemanticsNode().boundsInRoot.top / density, 1f)
         for (label in listOf("선택한 연주", "전체 보기")) {
             val visual = compose.onNodeWithTag("selection_tab_visual_$label", useUnmergedTree = true)
                 .fetchSemanticsNode().boundsInRoot.height / density

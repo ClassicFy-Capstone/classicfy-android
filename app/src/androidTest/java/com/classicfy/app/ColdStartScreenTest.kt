@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -16,6 +17,7 @@ import com.classicfy.app.ui.screen.coldstart.EraSelectionScreen
 import com.classicfy.app.ui.taste.InitialEraChoice
 import com.classicfy.app.ui.theme.ClassicFyTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -65,6 +67,8 @@ class ColdStartScreenTest {
             }
         }
         compose.onNodeWithText("선택 완료").assertIsNotEnabled()
+        val buttonBounds = compose.onNodeWithText("선택 완료").getUnclippedBoundsInRoot()
+        assertTrue((buttonBounds.bottom - buttonBounds.top).value >= 48f)
         compose.onNodeWithText("시대 하나를 랜덤으로 골라드려요").assertIsDisplayed()
         compose.onNodeWithText("바로크").performClick()
         compose.onNodeWithText("낭만·인상주의").performClick()

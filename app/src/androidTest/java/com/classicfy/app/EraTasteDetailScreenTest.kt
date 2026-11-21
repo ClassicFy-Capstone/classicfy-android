@@ -11,8 +11,11 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Box
@@ -130,7 +133,7 @@ class EraTasteDetailScreenTest {
         assertEquals(listOf("테스트", "님은 ", "고전주의", "에서"),
             intro.spanStyles.map { intro.text.substring(it.start, it.end) })
         intro.spanStyles.forEachIndexed { index, range ->
-            assertEquals(if (index % 2 == 0) 20.sp else 17.sp, range.item.fontSize)
+            assertEquals(if (index % 2 == 0) 20.sp else 16.sp, range.item.fontSize)
             assertEquals(if (index % 2 == 0) FontWeight.Bold else FontWeight.Normal,
                 range.item.fontWeight)
         }
@@ -155,6 +158,10 @@ class EraTasteDetailScreenTest {
         listOf("ENERGY", "RUBATO", "CONNECTION").forEach { axis ->
             val tab = compose.onNodeWithTag("taste_axis_$axis")
             assertTrue(tab.fetchSemanticsNode().boundsInRoot.height >= 48f * density)
+            val labelResults = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithTag("taste_axis_label_$axis", useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(labelResults) }
+            assertEquals(14.sp, labelResults.single().layoutInput.style.fontSize)
             if (axis == "ENERGY") tab.assertIsSelected() else tab.assertIsNotSelected()
         }
         compose.onNodeWithTag("taste_axis_RUBATO").performClick()
@@ -213,6 +220,18 @@ class EraTasteDetailScreenTest {
         }
         assertTrue(tabs.zipWithNext().all { (left, right) -> left.right <= right.left })
         assertTrue(tabs.all { it.height >= 48f * density })
+        listOf("ENERGY", "RUBATO", "CONNECTION").forEachIndexed { index, axis ->
+            val label = compose.onNodeWithTag("taste_axis_label_$axis", useUnmergedTree = true)
+            val bounds = label.fetchSemanticsNode().boundsInRoot
+            assertTrue("$axis label=$bounds tab=${tabs[index]}",
+                bounds.top >= tabs[index].top - 1f && bounds.bottom <= tabs[index].bottom + 1f)
+            val layoutResults = mutableListOf<TextLayoutResult>()
+            label.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layoutResults) }
+            val layout = layoutResults.single()
+            assertEquals(14.sp, layout.layoutInput.style.fontSize)
+            assertEquals(layout.layoutInput.text.length,
+                layout.getLineEnd(layout.lineCount - 1, visibleEnd = true))
+        }
         compose.onNodeWithTag("taste_summary_intro")
             .assertTextEquals("클래식팬이름이아주긴사용자님은 낭만·인상주의에서")
     }

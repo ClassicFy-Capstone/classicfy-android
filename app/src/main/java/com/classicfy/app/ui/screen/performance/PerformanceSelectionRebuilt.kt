@@ -73,6 +73,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -82,6 +83,7 @@ import com.classicfy.app.ui.audio.PlaybackController
 import com.classicfy.app.ui.component.YouTubePlayerController
 import com.classicfy.app.ui.component.YouTubePlayerView
 import com.classicfy.app.ui.component.YouTubeHighlightControls
+import com.classicfy.app.ui.theme.CompactUiSizes
 import com.classicfy.app.ui.navigation.ClassicFyBottomBar
 import com.classicfy.app.ui.navigation.ClassicFyBottomDestination
 import com.classicfy.app.ui.screen.search.Work
@@ -233,20 +235,21 @@ internal fun PerformanceSelectionScreen(
             Modifier.weight(1f).fillMaxWidth()
                 .then(if (isPlainListing && allMode) Modifier
                     else Modifier.verticalScroll(contentScroll))
-                .padding(top = if (isPlainListing) 8.dp else 20.dp,
+                .padding(top = if (isPlainListing) 16.dp else 22.dp,
                     bottom = if (isPlainListing) 8.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(if (isPlainListing) 4.dp else 12.dp)
         ) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(work.performanceHeaderTitle(), style = MaterialTheme.typography.titleLarge,
+                verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text(work.performanceHeaderTitle(), style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = CompactUiSizes.performanceWorkTitle, lineHeight = 20.sp),
                     color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("performance_work_header"))
                 HorizontalDivider(Modifier.testTag("performance_header_divider"), thickness = 1.dp,
                     color = MaterialTheme.colorScheme.outline.copy(alpha = .35f))
                 Text("연주 목록", style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 18.sp, lineHeight = 22.sp),
+                    fontSize = CompactUiSizes.pageTitle, lineHeight = 22.sp),
                     color = MaterialTheme.colorScheme.onBackground)
             }
             if (isPlainListing) {
@@ -330,7 +333,8 @@ internal fun PerformanceSelectionScreen(
                                 if (expandedId == recommendation.performance.id) {
                                     Spacer(Modifier.height(6.dp))
                                     PerformancePlayback(recommendation, playbackController,
-                                        onDirectPlay, onVideoPlaybackStarted)
+                                        onDirectPlay, onVideoPlaybackStarted,
+                                        highlightTopSpacing = 5.dp)
                                 }
                                 HorizontalDivider(Modifier.padding(top = 4.dp),
                                     thickness = 1.dp,
@@ -367,7 +371,8 @@ internal fun PerformanceSelectionScreen(
                                 if (expandedId == recommendation.performance.id) {
                                     Spacer(Modifier.height(6.dp))
                                     PerformancePlayback(recommendation, playbackController,
-                                        onDirectPlay, onVideoPlaybackStarted)
+                                        onDirectPlay, onVideoPlaybackStarted,
+                                        highlightTopSpacing = 5.dp)
                                 }
                                 HorizontalDivider(
                                     Modifier.padding(top = 4.dp),
@@ -473,11 +478,17 @@ private fun PerformerHeader(
     val performance = recommendation.performance
     val albumTitle = performance.albumTitle
     val trackLength = performance.trackDurationSeconds?.let(::formatTrackDuration)
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth()) {
+    Row(Modifier.fillMaxWidth()
+        .then(if (expanded != null) Modifier.heightIn(min = 64.dp) else Modifier)
+        .testTag("performer_summary_${performance.id}"),
+        verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).then(if (expanded != null) Modifier.clickable(onClick = onExpand) else Modifier)) {
-            if (expanded != false) Text("연주자", style = MaterialTheme.typography.bodySmall,
+            if (expanded != false) Text("연주자", style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = CompactUiSizes.time, lineHeight = 16.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(performance.performer, style = MaterialTheme.typography.titleMedium,
+            Text(performance.performer, style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = CompactUiSizes.performer, lineHeight = 19.sp),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (albumTitle != null && trackLength != null) {
@@ -487,19 +498,21 @@ private fun PerformerHeader(
                     if (expanded == false) {
                         Text(albumTitle, modifier = Modifier.weight(1f)
                             .testTag("album_summary_" + performance.id),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = CompactUiSizes.album, lineHeight = 17.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     } else {
                         ScrollingAlbumTitle(albumTitle, performance.id, Modifier.weight(1f))
                     }
-                    Text(trackLength, style = MaterialTheme.typography.bodySmall,
+                    Text(trackLength, style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = CompactUiSizes.time, lineHeight = 16.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, softWrap = false,
                         modifier = Modifier.testTag("track_length_" + performance.id))
                 }
             }
-            if (expanded != false && featureTags.isNotEmpty()) {
+            if (expanded == null && featureTags.isNotEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp)
                     .testTag("performance_feature_tags_${performance.id}")) {
                     FlowRow(Modifier.fillMaxWidth(),
@@ -508,7 +521,8 @@ private fun PerformerHeader(
                         featureTags.forEach { tag ->
                             Text(tag.label,
                                 modifier = Modifier.testTag("feature_tag_${performance.id}_${tag.feature.name}"),
-                                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = CompactUiSizes.featureTag),
                                 color = MaterialTheme.colorScheme.primary)
                         }
                     }
@@ -544,6 +558,21 @@ private fun PerformerHeader(
             }
         }
     }
+    if (expanded == true && featureTags.isNotEmpty()) {
+        FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp)
+            .testTag("performance_feature_tags_${performance.id}"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            featureTags.forEach { tag ->
+                Text(tag.label,
+                    modifier = Modifier.testTag("feature_tag_${performance.id}_${tag.feature.name}"),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = CompactUiSizes.featureTag),
+                    color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+    }
 }
 
 @Composable
@@ -567,7 +596,8 @@ private fun PersonalizedSortControl(
         Column(horizontalAlignment = Alignment.End) {
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                Text(label, style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = CompactUiSizes.auxiliary, lineHeight = 16.sp),
                     maxLines = 1, color = color)
                 Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null,
                     modifier = Modifier.size(14.dp).rotate(90f), tint = color)
@@ -618,7 +648,8 @@ private fun ScrollingAlbumTitle(title: String, performanceId: String, modifier: 
             .onGloballyPositioned { contentWidth = it.size.width.toFloat() }
             .graphicsLayer { translationX = -offset.value }
             .testTag("album_summary_$performanceId"),
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = CompactUiSizes.album, lineHeight = 17.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
     }
@@ -629,7 +660,8 @@ private fun PerformancePlayback(
     recommendation: PerformanceRecommendation,
     playbackController: PlaybackController,
     onDirectPlay: (String) -> Unit,
-    onVideoPlaybackStarted: (YouTubePlayerController) -> Unit
+    onVideoPlaybackStarted: (YouTubePlayerController) -> Unit,
+    highlightTopSpacing: Dp = 4.dp
 ) {
     val performance = recommendation.performance
     val videoId = recommendation.videoId
@@ -661,7 +693,7 @@ private fun PerformancePlayback(
             enabled = visibleHeight >= minVisible,
             tagPrefix = "highlight",
             onPlayRequest = { playbackController.pause() },
-            modifier = Modifier.padding(top = 4.dp),
+            modifier = Modifier.padding(top = highlightTopSpacing),
             compactThumb = true
         )
         if (controller.failureMessage != null) {
