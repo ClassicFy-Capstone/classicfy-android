@@ -135,11 +135,14 @@ class PerformanceBrowsingNavigationTest {
     @Test fun previousThenNextRevisitsTheSameWorkAndSystemBackUsesTheSameTrail() {
         openDebussyFromSearch()
         val first = "Claude Debussy: Suite bergamasque: III. Clair de lune"
+        compose.onNodeWithTag("performance_work_header_background").assertExists()
         compose.onNodeWithTag("previous_work_button").assertIsNotEnabled()
         compose.onNodeWithTag("next_work_button").performClick()
+        compose.onNodeWithTag("performance_work_header_background").assertExists()
         val second = compose.onNodeWithTag("performance_work_header")
             .fetchSemanticsNode().config[SemanticsProperties.Text].single().text
         compose.onNodeWithTag("previous_work_button").assertIsEnabled().performClick()
+        compose.onNodeWithTag("performance_work_header_background").assertExists()
         compose.onNodeWithTag("performance_work_header").assertTextEquals(first)
         compose.onNodeWithTag("previous_work_button").assertIsNotEnabled()
         compose.onNodeWithTag("next_work_button").performClick()

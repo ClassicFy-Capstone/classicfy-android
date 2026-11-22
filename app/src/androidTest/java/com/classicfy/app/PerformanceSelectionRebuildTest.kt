@@ -103,16 +103,17 @@ class PerformanceSelectionRebuildTest {
         compose.onNodeWithTag("previous_work_button").assertIsNotEnabled()
         compose.onAllNodesWithContentDescription("뒤로가기").assertCountEquals(0)
         compose.onAllNodes(hasSetTextAction()).assertCountEquals(0)
-        val headerDivider = compose.onNodeWithTag("performance_header_divider")
+        compose.onNodeWithTag("performance_header_divider").assertDoesNotExist()
+        val headerBackground = compose.onNodeWithTag("performance_work_header_background")
+            .fetchSemanticsNode().boundsInRoot
+        val sectionTitle = compose.onNodeWithText("연주 목록")
             .fetchSemanticsNode().boundsInRoot
         val tabsDivider = compose.onNodeWithTag("performance_tabs_divider")
             .fetchSemanticsNode().boundsInRoot
-        assertEquals(1f, headerDivider.height / density, 1f)
+        assertEquals(10f, (sectionTitle.top - headerBackground.bottom) / density, 1f)
         assertEquals(1f, tabsDivider.height / density, 1f)
-        assertEquals(headerDivider.left, tabsDivider.left, 1f)
-        assertEquals(headerDivider.right, tabsDivider.right, 1f)
-        assertTrue(headerDivider.bottom < compose.onNodeWithText("연주 목록")
-            .fetchSemanticsNode().boundsInRoot.top)
+        assertEquals(24f, (tabsDivider.left - headerBackground.left) / density, 1f)
+        assertEquals(24f, (headerBackground.right - tabsDivider.right) / density, 1f)
         assertTrue(tabsDivider.top > compose.onNodeWithText("전체 보기")
             .fetchSemanticsNode().boundsInRoot.bottom)
         fun height(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true)
@@ -154,7 +155,8 @@ class PerformanceSelectionRebuildTest {
                             playbackController = playback,
                             onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
                             favoriteIds = emptySet(), onFavoriteToggle = {},
-                            onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
+                            onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {},
+                            modifier = Modifier.statusBarsPadding()
                         )
                     }
                 }
@@ -169,11 +171,19 @@ class PerformanceSelectionRebuildTest {
         assertEquals(2, layout.lineCount)
         assertTrue("Long title must end with an ellipsis", layout.isLineEllipsized(1))
         val titleBounds = title.fetchSemanticsNode().boundsInRoot
-        val divider = compose.onNodeWithTag("performance_header_divider")
+        val headerBackground = compose.onNodeWithTag("performance_work_header_background")
             .fetchSemanticsNode().boundsInRoot
-        assertEquals(22f, titleBounds.top / density, 1f)
+        compose.onNodeWithTag("performance_header_divider").assertDoesNotExist()
+        val sectionTitle = compose.onNodeWithText("연주 목록")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(headerBackground.top > 0f)
+        assertEquals(22f, (titleBounds.top - headerBackground.top) / density, 1f)
+        assertEquals(0f, headerBackground.left / density, 1f)
+        assertEquals(widthDp.toFloat(), headerBackground.right / density, 1f)
+        assertTrue(titleBounds.left >= headerBackground.left + 24f * density - 1f)
         assertTrue(titleBounds.right <= (widthDp - 24f) * density + 1f)
-        assertTrue(titleBounds.bottom < divider.top)
+        assertTrue(titleBounds.bottom < headerBackground.bottom)
+        assertEquals(10f, (sectionTitle.top - headerBackground.bottom) / density, 1f)
         compose.runOnIdle { playback.release() }
     }
 
@@ -528,6 +538,7 @@ class PerformanceSelectionRebuildTest {
         compose.onNodeWithText("다른 스타일 1").assertExists()
         compose.onNodeWithText("다른 스타일 2").assertExists()
         compose.onNodeWithText("개발용 Mock 영상", substring = true).assertDoesNotExist()
+        compose.onNodeWithTag("performance_work_header").performScrollTo()
         capture("performance_default.png")
         compose.onNodeWithText("다른 스타일 1").performClick()
         compose.onNodeWithText("앙겔라 휴이트").assertExists()

@@ -235,22 +235,27 @@ internal fun PerformanceSelectionScreen(
             Modifier.weight(1f).fillMaxWidth()
                 .then(if (isPlainListing && allMode) Modifier
                     else Modifier.verticalScroll(contentScroll))
-                .padding(top = if (isPlainListing) 16.dp else 22.dp,
-                    bottom = if (isPlainListing) 8.dp else 16.dp),
+                .padding(bottom = if (isPlainListing) 8.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(if (isPlainListing) 4.dp else 12.dp)
         ) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text(work.performanceHeaderTitle(), style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = CompactUiSizes.performanceWorkTitle, lineHeight = 20.sp),
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("performance_work_header"))
-                HorizontalDivider(Modifier.testTag("performance_header_divider"), thickness = 1.dp,
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = .35f))
-                Text("연주 목록", style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = CompactUiSizes.pageTitle, lineHeight = 22.sp),
-                    color = MaterialTheme.colorScheme.onBackground)
+            Column(Modifier.fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth()
+                    .testTag("performance_work_header_background")
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(horizontal = 24.dp)
+                    .padding(top = if (isPlainListing) 16.dp else 22.dp, bottom = 9.dp)) {
+                    Text(work.performanceHeaderTitle(), style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = CompactUiSizes.performanceWorkTitle, lineHeight = 20.sp),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("performance_work_header"))
+                }
+                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+                    Spacer(Modifier.height(10.dp))
+                    Text("연주 목록", style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = CompactUiSizes.pageTitle, lineHeight = 22.sp),
+                        color = MaterialTheme.colorScheme.onBackground)
+                }
             }
             if (isPlainListing) {
                 if (recommendations.isNotEmpty()) BoxWithConstraints(Modifier.fillMaxWidth()) {
