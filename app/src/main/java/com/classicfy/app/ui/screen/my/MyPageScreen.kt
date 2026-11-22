@@ -29,7 +29,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -179,7 +181,7 @@ internal fun MyEraTasteCards(
                     { { onTasteDetail(era) } }
                 TasteAnalysisStatus.PENDING -> null
             }
-            val cardModifier = Modifier.fillMaxWidth().height(76.dp)
+            val cardModifier = Modifier.fillMaxWidth().height(114.dp)
                 .clip(shape).background(MaterialTheme.colorScheme.surface)
                 .then(if (action == null) Modifier else Modifier.clickable(
                     role = Role.Button, onClick = action
@@ -191,7 +193,13 @@ internal fun MyEraTasteCards(
                     contentScale = ContentScale.Crop,
                     alignment = Alignment.TopCenter,
                     alpha = if (era == TasteEraGroup.BAROQUE) 0.8f else 1f,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize().then(
+                        if (era == TasteEraGroup.BAROQUE) Modifier.graphicsLayer {
+                            scaleX = 1.12f
+                            scaleY = 1.12f
+                            transformOrigin = TransformOrigin(0f, 0f)
+                        } else Modifier
+                    )
                 )
                 Row(
                     modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),

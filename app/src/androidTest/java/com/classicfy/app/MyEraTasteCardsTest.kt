@@ -1,7 +1,9 @@
 package com.classicfy.app
 
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.assert
@@ -15,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.classicfy.app.data.atepp.AteppCatalogAssets
@@ -84,6 +87,11 @@ class MyEraTasteCardsTest {
         assertEquals(cards[0].left, cards[1].left, 0.5f)
         assertEquals(cards[0].width, cards[1].width, 0.5f)
         assertEquals(cards[1].width, cards[2].width, 0.5f)
+        cards.forEach { card ->
+            assertEquals(114f, card.height / compose.density.density, 1f)
+        }
+        assertEquals(12f, (cards[1].top - cards[0].bottom) / compose.density.density, 1f)
+        assertEquals(12f, (cards[2].top - cards[1].bottom) / compose.density.density, 1f)
         compose.onAllNodesWithText("연주 취향 찾기", useUnmergedTree = true)
             .assertCountEquals(3)
         val promptLayout = mutableListOf<TextLayoutResult>()
@@ -151,6 +159,29 @@ class MyEraTasteCardsTest {
             .fetchSemanticsNode().boundsInRoot
         val prompt = compose.onAllNodesWithTag("my_create_prompt", useUnmergedTree = true)[2]
             .fetchSemanticsNode().boundsInRoot
+        assertTrue(title.right <= prompt.left)
+        assertTrue(prompt.right <= card.right && prompt.bottom <= card.bottom)
+    }
+
+    @Test fun narrowCardsKeepTitlesAndActionsInsideAtEnlargedFontScale() {
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 1.5f)) {
+                ClassicFyTheme {
+                    MyEraTasteCards(emptyMap(), onCreateTaste = {}, onTasteDetail = {},
+                        modifier = Modifier.width(272.dp))
+                }
+            }
+        }
+        val card = compose.onNodeWithTag("my_taste_ROMANTIC_IMPRESSIONIST")
+            .fetchSemanticsNode().boundsInRoot
+        val title = compose.onNodeWithText("낭만·인상주의", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val prompt = compose.onAllNodesWithTag("my_create_prompt", useUnmergedTree = true)[2]
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals(114f, card.height / compose.density.density, 1f)
+        assertTrue(title.left >= card.left && title.right <= card.right)
+        assertTrue(title.top >= card.top && title.bottom <= card.bottom)
         assertTrue(title.right <= prompt.left)
         assertTrue(prompt.right <= card.right && prompt.bottom <= card.bottom)
     }
