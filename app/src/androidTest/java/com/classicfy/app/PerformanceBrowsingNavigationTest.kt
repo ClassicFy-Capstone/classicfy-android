@@ -26,7 +26,7 @@ class PerformanceBrowsingNavigationTest {
         compose.onNodeWithText("개발용 · 홈 바로가기").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("Clair de lune")
         compose.onNode(hasSetTextAction()).performImeAction()
-        compose.onNodeWithText("Claude Debussy: Suite bergamasque: III. Clair de lune").performClick()
+        compose.onNodeWithText("Debussy: Suite bergamasque: III. Clair de lune").performClick()
         compose.onNodeWithText("선택한 연주").assertExists()
     }
 
@@ -127,14 +127,14 @@ class PerformanceBrowsingNavigationTest {
         compose.onAllNodesWithContentDescription("뒤로가기").assertCountEquals(0)
         Espresso.pressBack()
         compose.onNodeWithTag("performance_work_header")
-            .assertTextEquals("Claude Debussy: Suite bergamasque: III. Clair de lune")
+            .assertTextEquals("Debussy: Suite bergamasque: III. Clair de lune")
         Espresso.pressBack()
         compose.onNode(hasSetTextAction()).assertTextContains("Clair de lune")
     }
 
     @Test fun previousThenNextRevisitsTheSameWorkAndSystemBackUsesTheSameTrail() {
         openDebussyFromSearch()
-        val first = "Claude Debussy: Suite bergamasque: III. Clair de lune"
+        val first = "Debussy: Suite bergamasque: III. Clair de lune"
         compose.onNodeWithTag("performance_work_header_background").assertExists()
         compose.onNodeWithTag("previous_work_button").assertIsNotEnabled()
         compose.onNodeWithTag("next_work_button").performClick()
@@ -235,7 +235,7 @@ class PerformanceBrowsingNavigationTest {
         compose.onNodeWithText("다음 작품으로 넘어가기").performClick()
         Espresso.pressBack()
         compose.onNodeWithTag("performance_work_header")
-            .assertTextEquals("Claude Debussy: Suite bergamasque: III. Clair de lune")
+            .assertTextEquals("Debussy: Suite bergamasque: III. Clair de lune")
         compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
     }
 

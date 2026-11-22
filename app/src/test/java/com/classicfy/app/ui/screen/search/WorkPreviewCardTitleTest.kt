@@ -7,11 +7,11 @@ class WorkPreviewCardTitleTest {
     @Test fun composerIsAddedOnlyWhenMissingFromTheStartOfTheCatalogTitle() {
         fun work(composer: String, title: String) = Work("id", composer, title, null)
 
-        assertEquals("Claude Debussy: Clair de lune",
+        assertEquals("Debussy: Clair de lune",
             work("Claude Debussy", "Clair de lune").previewCardTitle())
-        assertEquals("Claude Debussy: Suite bergamasque",
+        assertEquals("Debussy: Suite bergamasque",
             work("Claude Debussy", "Claude Debussy: Suite bergamasque").previewCardTitle())
-        assertEquals("Claude Debussy Suite bergamasque",
+        assertEquals("Debussy: Suite bergamasque",
             work("Claude Debussy", "Claude Debussy Suite bergamasque").previewCardTitle())
         assertEquals("Bach: Bachianas",
             work("Bach", "Bachianas").previewCardTitle())

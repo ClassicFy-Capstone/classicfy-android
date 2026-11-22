@@ -1,5 +1,7 @@
 package com.classicfy.app.ui.screen.search
 
+import com.classicfy.app.ui.display.formatWorkDisplayTitle
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -370,7 +372,7 @@ private fun WorkSearchRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "${work.composer}: ${work.title}",
+            text = formatWorkDisplayTitle(work.composer, work.title),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,

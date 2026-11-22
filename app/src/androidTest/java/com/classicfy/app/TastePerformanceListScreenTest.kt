@@ -49,6 +49,23 @@ import org.junit.Test
 class TastePerformanceListScreenTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun favoriteRowShortensComposerButKeepsFullNameSearch() {
+        val performance = mockTastePerformances(setOf("bach_goldberg_0")).first()
+            .copy(composer = "Johann Sebastian Bach", work = "Goldberg Variations")
+        compose.setContent {
+            ClassicFyTheme {
+                TastePerformanceListScreen(
+                    performances = listOf(performance), addedAtById = emptyMap(),
+                    onRemoveFavorite = {}, onRestoreFavorite = {},
+                    onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
+                )
+            }
+        }
+        compose.onNodeWithText("Bach: Goldberg Variations").assertIsDisplayed()
+        compose.onNodeWithTag("taste_search").performTextInput("Johann Sebastian Bach")
+        compose.onNodeWithText("Bach: Goldberg Variations").assertIsDisplayed()
+    }
+
     @Test fun onlySavedFavoritesAppearAndCanBeRemoved() {
         val session = TasteSessionState()
         session.addFavorite("bach_goldberg_0")

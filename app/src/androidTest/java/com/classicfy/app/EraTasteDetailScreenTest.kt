@@ -1,10 +1,12 @@
 package com.classicfy.app
 
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -118,13 +120,20 @@ class EraTasteDetailScreenTest {
             ClassicFyTheme {
                 EraTasteDetailScreen(
                     nickname = "테스트", eraGroup = era, state = state,
-                    performances = mockTastePerformances(ids),
+                    performances = mockTastePerformances(ids).map {
+                        it.copy(composer = "Ludwig van Beethoven", work = "Piano Sonata No. 14")
+                    },
                     onBackClick = {}, onSearchTabClick = {},
                     onTasteTabClick = {}, onMyTabClick = {}
                 )
             }
         }
         compose.onNodeWithText("취향 상세 설명").assertIsDisplayed()
+        val firstPerformance = compose.onNodeWithTag("taste_performance_beethoven_moonlight_0")
+        val secondPerformance = compose.onNodeWithTag("taste_performance_beethoven_moonlight_1")
+        firstPerformance.performScrollTo().assert(hasText("Beethoven: Piano Sonata No. 14"))
+        secondPerformance.assert(hasText("Beethoven: Piano Sonata No. 14"))
+        compose.onAllNodesWithText("Beethoven: Piano Sonata No. 14").assertCountEquals(2)
         compose.onAllNodesWithText("취향 예시 · 아래 특징과 연주 개수는 설명을 위한 예시예요.")
             .assertCountEquals(0)
         compose.onNodeWithTag("taste_summary_intro").assertTextEquals("테스트님은 고전주의에서")

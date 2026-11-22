@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classicfy.app.R
+import com.classicfy.app.ui.display.formatWorkDisplayTitle
 import com.classicfy.app.ui.theme.CompactUiSizes
 
 // These exact composition IDs are curated from the bundled ATEPP Catalog.
@@ -40,18 +41,7 @@ private val baroquePreviewWorkIds = listOf(
     "atepp_composition_546", "atepp_composition_526", "atepp_composition_465"
 )
 
-/** Catalog titles may already contain their composer, especially in the ATEPP data. */
-internal fun Work.previewCardTitle(): String {
-    val composerName = composer.trim()
-    val workTitle = title.trim()
-    if (composerName.isEmpty()) return workTitle
-    if (workTitle.isEmpty()) return composerName
-    val remainder = workTitle.drop(composerName.length)
-    val alreadyPrefixed = workTitle.startsWith(composerName, ignoreCase = true) &&
-        (remainder.isEmpty() || remainder.first().isWhitespace() ||
-            remainder.first() in listOf(':', '：', '-', '–', '—'))
-    return if (alreadyPrefixed) workTitle else "$composerName: $workTitle"
-}
+internal fun Work.previewCardTitle(): String = formatWorkDisplayTitle(composer, title)
 
 @Composable
 internal fun WorkSearchPreviewSections(

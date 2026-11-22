@@ -234,6 +234,7 @@ class AbComparisonHighlightTest {
                 }
             }
         }
+        compose.onNodeWithText("Bach · ${pair.workTitle}").assertExists()
         val density = compose.density.density
         listOf("a", "b").forEach { side ->
             compose.onNodeWithTag("ab_${side}_highlight_playback_state").performScrollTo()

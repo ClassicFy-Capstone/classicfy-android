@@ -78,6 +78,7 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import com.classicfy.app.R
+import com.classicfy.app.ui.display.formatWorkDisplayTitle
 import com.classicfy.app.data.atepp.AteppIds
 import com.classicfy.app.ui.audio.PlaybackController
 import com.classicfy.app.ui.component.YouTubePlayerController
@@ -94,17 +95,7 @@ import kotlinx.coroutines.flow.collect
 internal val AlbumMarqueeOffset = SemanticsPropertyKey<Float>("AlbumMarqueeOffset")
 internal val AlbumMarqueeOverflow = SemanticsPropertyKey<Float>("AlbumMarqueeOverflow")
 
-/** Avoid repeating a catalog title that already starts with its composer. */
-internal fun Work.performanceHeaderTitle(): String {
-    val composerName = composer.trim()
-    val workTitle = title.trim()
-    if (composerName.isEmpty()) return workTitle
-    if (workTitle.isEmpty()) return composerName
-    val titleHasComposer = workTitle.startsWith(composerName, ignoreCase = true) &&
-        workTitle.drop(composerName.length).trimStart().firstOrNull() in
-            listOf(':', '：', '-', '–', '—')
-    return if (titleHasComposer) workTitle else "$composerName: $workTitle"
-}
+internal fun Work.performanceHeaderTitle(): String = formatWorkDisplayTitle(composer, title)
 
 /** Search and Cold Start share this screen; only the optional work browsing scope differs. */
 @Composable

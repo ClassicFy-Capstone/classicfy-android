@@ -1,5 +1,7 @@
 package com.classicfy.app.ui.navigation
 
+import com.classicfy.app.ui.display.formatWorkDisplayTitle
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -169,7 +171,7 @@ private fun MiniPlayer(host: MiniPlayerHost) {
                 .padding(vertical = 8.dp)
         ) {
             Text(
-                text = "${performance.composer}: ${performance.work}",
+                text = formatWorkDisplayTitle(performance.composer, performance.work),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,

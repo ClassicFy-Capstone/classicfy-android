@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsActions
@@ -149,7 +150,8 @@ class PerformanceSelectionRebuildTest {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(density, fontScale)) {
                 ClassicFyTheme {
-                    Box(Modifier.width(widthDp.dp).height(700.dp)) {
+                    Box(Modifier.width(widthDp.dp).height(700.dp)
+                        .testTag("test_work_container")) {
                         PerformanceSelectionScreen(
                             workId = longWork.id, works = listOf(longWork),
                             playbackController = playback,
@@ -173,15 +175,18 @@ class PerformanceSelectionRebuildTest {
         val titleBounds = title.fetchSemanticsNode().boundsInRoot
         val headerBackground = compose.onNodeWithTag("performance_work_header_background")
             .fetchSemanticsNode().boundsInRoot
+        val container = compose.onNodeWithTag("test_work_container")
+            .fetchSemanticsNode().boundsInRoot
         compose.onNodeWithTag("performance_header_divider").assertDoesNotExist()
         val sectionTitle = compose.onNodeWithText("연주 목록")
             .fetchSemanticsNode().boundsInRoot
-        assertTrue(headerBackground.top > 0f)
+        assertTrue("Header must have positive height", headerBackground.height > 0f)
+        assertTrue("Title must start inside the header", titleBounds.top >= headerBackground.top)
         assertEquals(22f, (titleBounds.top - headerBackground.top) / density, 1f)
-        assertEquals(0f, headerBackground.left / density, 1f)
-        assertEquals(widthDp.toFloat(), headerBackground.right / density, 1f)
+        assertEquals(container.left, headerBackground.left, 1f)
+        assertEquals(container.right, headerBackground.right, 1f)
         assertTrue(titleBounds.left >= headerBackground.left + 24f * density - 1f)
-        assertTrue(titleBounds.right <= (widthDp - 24f) * density + 1f)
+        assertTrue(titleBounds.right <= headerBackground.right - 24f * density + 1f)
         assertTrue(titleBounds.bottom < headerBackground.bottom)
         assertEquals(10f, (sectionTitle.top - headerBackground.bottom) / density, 1f)
         compose.runOnIdle { playback.release() }
@@ -675,7 +680,7 @@ class PerformanceSelectionRebuildTest {
         compose.onNodeWithText("개발용 · 홈 바로가기").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("Clair de lune")
         compose.onNode(hasSetTextAction()).performImeAction()
-        compose.onNodeWithText("Claude Debussy: Suite bergamasque: III. Clair de lune").performClick()
+        compose.onNodeWithText("Debussy: Suite bergamasque: III. Clair de lune").performClick()
         compose.onNodeWithText("선택한 연주").assertExists()
         capture("performance_real_search_route.png")
         compose.onNodeWithText("전체 보기").performClick()

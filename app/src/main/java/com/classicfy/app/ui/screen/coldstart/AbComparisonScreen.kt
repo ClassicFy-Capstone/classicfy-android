@@ -1,5 +1,7 @@
 package com.classicfy.app.ui.screen.coldstart
 
+import com.classicfy.app.ui.display.formatWorkDisplayTitle
+
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -115,7 +117,7 @@ internal fun AbComparisonScreen(
                 }
             } else {
                 Text(
-                    "${comparison.composer} · ${comparison.workTitle}",
+                    formatWorkDisplayTitle(comparison.composer, comparison.workTitle, " · "),
                     style = MaterialTheme.typography.headlineLarge.copy(
                         fontSize = CompactUiSizes.pageTitle, lineHeight = 24.sp
                     ),

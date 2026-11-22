@@ -77,11 +77,33 @@ class WorkSearchHomeDesignTest {
                     onMyTabClick = {})
             }
         }
-        compose.onNodeWithText(first.title).assertExists().performClick()
+        compose.onNodeWithText("Debussy: Suite bergamasque: III. Clair de lune")
+            .assertExists().performClick()
         compose.runOnIdle { assertEquals(first.id, chosen) }
-        compose.onNodeWithText("Claude Debussy: ${first.title}").assertDoesNotExist()
-        compose.onNodeWithText("Johann Sebastian Bach: Goldberg Variations").assertExists()
+        compose.onNodeWithText(first.title).assertDoesNotExist()
+        compose.onNodeWithText("Bach: Goldberg Variations").assertExists()
         compose.onNodeWithText("Antonio Vivaldi: The Four Seasons").assertExists()
+    }
+
+    @Test fun fullNameSurnameAndWorkTitleSearchShowTheSameShortDisplayName() {
+        val mozart = Work("mozart_k280", "Wolfgang Amadeus Mozart",
+            "Piano Sonata No. 2 in F Major, K. 280", null)
+        var selectedId: String? = null
+        compose.setContent {
+            ClassicFyTheme {
+                WorkSearchScreen(works = listOf(mozart), catalogWorks = emptyList(),
+                    onWorkClick = { selectedId = it },
+                    onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {})
+            }
+        }
+        for (query in listOf("Wolfgang Amadeus Mozart", "Mozart", "K. 280")) {
+            compose.onNodeWithTag("work_search_field").performTextInput(query)
+            compose.onNodeWithTag("work_search_field").performImeAction()
+            compose.onNodeWithText("Mozart: Piano Sonata No. 2 in F Major, K. 280")
+                .assertExists().performClick()
+            compose.runOnIdle { assertEquals(mozart.id, selectedId) }
+            compose.onNodeWithTag("search_results_back_button").performClick()
+        }
     }
 
     @Test fun narrowHeaderAtLargeFontKeepsSearchUsable() {

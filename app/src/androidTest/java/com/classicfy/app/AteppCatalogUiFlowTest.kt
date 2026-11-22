@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import com.classicfy.app.data.atepp.AteppCatalogAssets
+import com.classicfy.app.ui.display.formatWorkDisplayTitle
 import com.classicfy.app.ui.audio.PlaybackController
 import com.classicfy.app.ui.component.YouTubeHighlightControls
 import com.classicfy.app.ui.component.YouTubePlayerController
@@ -44,11 +45,11 @@ class AteppCatalogUiFlowTest {
         compose.onNodeWithText("개발용 · 홈 바로가기").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("Clair de lune")
         compose.onNode(hasSetTextAction()).performImeAction()
-        compose.onNodeWithText("Claude Debussy: Suite bergamasque: III. Clair de lune").performClick()
+        compose.onNodeWithText("Debussy: Suite bergamasque: III. Clair de lune").performClick()
 
         compose.onNodeWithText("선택한 연주").assertExists()
         compose.onNodeWithTag("performance_work_header")
-            .assertTextEquals("Claude Debussy: Suite bergamasque: III. Clair de lune")
+            .assertTextEquals("Debussy: Suite bergamasque: III. Clair de lune")
         compose.onNodeWithText("Emil Gilels").assertExists()
         val density = InstrumentationRegistry.getInstrumentation().targetContext
             .resources.displayMetrics.density
@@ -69,7 +70,7 @@ class AteppCatalogUiFlowTest {
             .fetchSemanticsNode().boundsInRoot
         assertTrue(sortButton.left > allTab.right)
         compose.onNodeWithTag("performance_work_header")
-            .assertTextEquals("Claude Debussy: Suite bergamasque: III. Clair de lune")
+            .assertTextEquals("Debussy: Suite bergamasque: III. Clair de lune")
         compose.onNodeWithTag("atepp_performance_list")
             .performScrollToNode(hasText("Daniel Barenboim"))
         compose.onNodeWithText("Daniel Barenboim").assertExists()
@@ -77,7 +78,7 @@ class AteppCatalogUiFlowTest {
 
         compose.onNodeWithText("취향").performClick()
         compose.onNodeWithText("찜한 연주 2개").assertExists()
-        compose.onAllNodesWithText("Claude Debussy: Suite bergamasque: III. Clair de lune")
+        compose.onAllNodesWithText("Debussy: Suite bergamasque: III. Clair de lune")
             .assertCountEquals(2)
         compose.onNodeWithText("Emil Gilels").assertExists()
         compose.onNodeWithText("Daniel Barenboim").assertExists()
@@ -123,7 +124,7 @@ class AteppCatalogUiFlowTest {
         compose.onNodeWithText("베토벤: 교향곡 5번 운명").assertDoesNotExist()
         compose.onNode(hasSetTextAction()).performTextInput(work.title)
         compose.onNode(hasSetTextAction()).performImeAction()
-        compose.onNodeWithText(work.composer + ": " + work.title).performClick()
+        compose.onNodeWithText(formatWorkDisplayTitle(work.composer, work.title)).performClick()
         compose.onNodeWithText("선택한 연주").assertExists()
         compose.onNodeWithText("연주 2").assertDoesNotExist()
         compose.onNodeWithText("전체 보기").performClick()
@@ -175,7 +176,8 @@ class AteppCatalogUiFlowTest {
         }
         compose.onNode(hasSetTextAction()).performTextInput(work.title)
         compose.onNode(hasSetTextAction()).performImeAction()
-        compose.onNodeWithText(work.composer + ": " + work.title).assertDoesNotExist()
+        compose.onNodeWithText(formatWorkDisplayTitle(work.composer, work.title))
+            .assertDoesNotExist()
     }
 
     @Test fun mozartK576ShowsOnlyFiveServiceCandidatesAndSortToggles() {

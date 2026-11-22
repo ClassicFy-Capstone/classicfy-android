@@ -1,5 +1,7 @@
 package com.classicfy.app.ui.screen.my
 
+import com.classicfy.app.ui.display.formatWorkDisplayTitle
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -236,7 +238,7 @@ private fun PerformanceAnalysisRow(
             .testTag("taste_performance_${performance.id}"),
             verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("${performance.composer}: ${performance.work}",
+                Text(formatWorkDisplayTitle(performance.composer, performance.work),
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = CompactUiSizes.listWork, lineHeight = 20.sp,
                         fontWeight = FontWeight.Medium

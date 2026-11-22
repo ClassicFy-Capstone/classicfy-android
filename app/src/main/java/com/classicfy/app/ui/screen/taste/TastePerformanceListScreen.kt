@@ -1,5 +1,7 @@
 package com.classicfy.app.ui.screen.taste
 
+import com.classicfy.app.ui.display.formatWorkDisplayTitle
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -451,7 +453,7 @@ private fun TastePerformanceRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "${performance.composer}: ${performance.work}",
+                text = formatWorkDisplayTitle(performance.composer, performance.work),
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = CompactUiSizes.listWork, lineHeight = 20.sp,
                     fontWeight = FontWeight.Medium
