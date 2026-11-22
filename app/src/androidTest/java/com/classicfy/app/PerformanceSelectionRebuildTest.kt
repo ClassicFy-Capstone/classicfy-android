@@ -128,7 +128,7 @@ class PerformanceSelectionRebuildTest {
                 touch + 1f / density >= 48f)
         }
         assertEquals(60f, height("bottom_bar_content"), 1f)
-        for (label in listOf("검색", "취향", "MY")) {
+        for (label in listOf("홈", "취향", "MY")) {
             val touch = height("bottom_destination_$label")
             assertTrue("$label bottom touch area=$touch", touch + 1f / density >= 48f)
         }
@@ -207,10 +207,44 @@ class PerformanceSelectionRebuildTest {
                 )
             }
         }
-        compose.onNodeWithTag("bottom_destination_검색").assertIsSelected().performClick()
+        compose.onNodeWithTag("bottom_destination_홈").assertIsSelected().performClick()
+        compose.onNodeWithText("검색").assertDoesNotExist()
         compose.onNodeWithTag("bottom_destination_취향").performClick()
         compose.onNodeWithTag("bottom_destination_MY").performClick()
         compose.runOnIdle { assertEquals(listOf("search", "favorites", "my"), clicks) }
+    }
+
+    @Test fun bottomBarLabelsStaySeparateAt320dpAndLargeFont() {
+        val deviceDensity = compose.density.density
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(deviceDensity, fontScale = 1.5f)) {
+                ClassicFyTheme {
+                    ClassicFyBottomBar(
+                        activeDestination = ClassicFyBottomDestination.SEARCH,
+                        onSearchClick = {}, onTasteClick = {}, onMyClick = {},
+                        modifier = Modifier.width(320.dp)
+                    )
+                }
+            }
+        }
+        val labels = listOf("홈", "취향", "MY")
+        val touches = labels.map { label ->
+            compose.onNodeWithText(label).assertIsDisplayed()
+            compose.onNodeWithTag("bottom_destination_$label")
+                .fetchSemanticsNode().boundsInRoot
+        }
+        val textBounds = labels.map { label ->
+            compose.onNodeWithText(label, useUnmergedTree = true)
+                .fetchSemanticsNode().boundsInRoot
+        }
+        assertEquals(60f, compose.onNodeWithTag("bottom_bar_content")
+            .fetchSemanticsNode().boundsInRoot.height / deviceDensity, 1f)
+        touches.forEach { assertTrue(it.width / deviceDensity >= 48f) }
+        textBounds.forEachIndexed { index, bounds ->
+            assertTrue(bounds.left >= touches[index].left && bounds.right <= touches[index].right)
+        }
+        assertTrue(textBounds[0].right < textBounds[1].left)
+        assertTrue(textBounds[1].right < textBounds[2].left)
     }
 
     @Test fun previousAndNextKeepSeparateTouchAreasAtLargeFontAndNarrowWidth() {
@@ -650,7 +684,7 @@ class PerformanceSelectionRebuildTest {
         compose.onNodeWithText("맞춤 정렬 준비 중").assertDoesNotExist()
         val nextButton = compose.onNodeWithTag("next_work_button")
         val beforeScroll = nextButton.fetchSemanticsNode().boundsInRoot
-        val bottomBarLabel = compose.onNodeWithText("검색").fetchSemanticsNode().boundsInRoot
+        val bottomBarLabel = compose.onNodeWithText("홈").fetchSemanticsNode().boundsInRoot
         val minimumHeight = with(compose.density) { 48.dp.toPx() }
         assertTrue("Next button is ${beforeScroll.height}px; 48dp is ${minimumHeight}px",
             beforeScroll.height + 1f >= minimumHeight)

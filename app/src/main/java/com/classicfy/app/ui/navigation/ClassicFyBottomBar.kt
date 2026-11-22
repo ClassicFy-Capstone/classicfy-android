@@ -24,6 +24,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -40,6 +48,34 @@ enum class ClassicFyBottomDestination {
     TASTE,
     MY
 }
+
+private val outlinedHomeIcon = ImageVector.Builder(
+    name = "OutlinedHome",
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 24f,
+    viewportHeight = 24f
+).apply {
+    path(
+        fill = null,
+        stroke = SolidColor(Color.White),
+        strokeLineWidth = 2f,
+        strokeLineCap = StrokeCap.Round,
+        strokeLineJoin = StrokeJoin.Round
+    ) {
+        moveTo(3f, 11f)
+        lineTo(12f, 3.5f)
+        lineTo(21f, 11f)
+        moveTo(5.5f, 9f)
+        lineTo(5.5f, 20f)
+        lineTo(18.5f, 20f)
+        lineTo(18.5f, 9f)
+        moveTo(9.5f, 20f)
+        lineTo(9.5f, 13.5f)
+        lineTo(14.5f, 13.5f)
+        lineTo(14.5f, 20f)
+    }
+}.build()
 
 @Composable
 fun ClassicFyBottomBar(
@@ -69,13 +105,16 @@ fun ClassicFyBottomBar(
         Box(Modifier.fillMaxWidth().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().height(60.dp).testTag("bottom_bar_content"),
                 verticalAlignment = Alignment.CenterVertically) {
-                BottomDestinationItem(stringResource(R.string.bottom_search), R.drawable.ic_search,
+                BottomDestinationItem(stringResource(R.string.bottom_home),
+                    rememberVectorPainter(outlinedHomeIcon),
                     activeDestination == ClassicFyBottomDestination.SEARCH, true, onSearchClick,
                     Modifier.weight(1f))
-                BottomDestinationItem(stringResource(R.string.bottom_taste), R.drawable.ic_taste,
+                BottomDestinationItem(stringResource(R.string.bottom_taste),
+                    painterResource(R.drawable.ic_taste),
                     activeDestination == ClassicFyBottomDestination.TASTE, onTasteClick != null,
                     { onTasteClick?.invoke() }, Modifier.weight(1f))
-                BottomDestinationItem(stringResource(R.string.bottom_my), R.drawable.ic_person,
+                BottomDestinationItem(stringResource(R.string.bottom_my),
+                    painterResource(R.drawable.ic_person),
                     activeDestination == ClassicFyBottomDestination.MY, onMyClick != null,
                     { onMyClick?.invoke() }, Modifier.weight(1f))
             }
@@ -86,7 +125,7 @@ fun ClassicFyBottomBar(
 @Composable
 private fun BottomDestinationItem(
     label: String,
-    icon: Int,
+    icon: Painter,
     selected: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
@@ -99,7 +138,7 @@ private fun BottomDestinationItem(
         contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Icon(painterResource(icon), contentDescription = null, Modifier.size(21.dp), tint = color)
+            Icon(icon, contentDescription = null, Modifier.size(21.dp), tint = color)
             Text(label, style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = 10.sp, lineHeight = 12.sp), color = color, maxLines = 1)
         }

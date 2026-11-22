@@ -54,7 +54,7 @@ class PerformanceBrowsingNavigationTest {
         val scrollBefore = compose.onNodeWithTag("atepp_performance_list")
             .fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
         compose.onNodeWithText("취향").performClick()
-        compose.onNodeWithText("검색").performClick()
+        compose.onNodeWithText("홈").performClick()
 
         compose.onNodeWithText("이어서 탐색하기").assertExists()
         compose.onNodeWithText("추천 작품").assertExists()
@@ -85,7 +85,7 @@ class PerformanceBrowsingNavigationTest {
             compose.onNodeWithTag("performance_work_header")
                 .assertTextEquals(works[index].performanceHeaderTitle())
         }
-        compose.onNodeWithText("검색").performClick()
+        compose.onNodeWithText("홈").performClick()
         compose.onNodeWithTag("recent_work_${works[5].id}").assertExists()
     }
 
@@ -95,18 +95,18 @@ class PerformanceBrowsingNavigationTest {
         val secondId = requireNotNull(service.nextWork("debussy_clair_de_lune")).id
         openDebussyFromSearch()
         compose.onNodeWithTag("next_work_button").performClick()
-        compose.onNodeWithText("검색").performClick()
+        compose.onNodeWithText("홈").performClick()
         compose.onNodeWithText("이어서 탐색하기").assertExists()
         compose.onNodeWithTag("recommended_work_debussy_clair_de_lune").performClick()
         compose.onNodeWithTag("previous_work_button").assertIsNotEnabled()
-        compose.onNodeWithText("검색").performClick()
+        compose.onNodeWithText("홈").performClick()
         compose.onNodeWithTag("recent_work_debussy_clair_de_lune").assertExists()
         compose.onNodeWithTag("recent_work_$secondId").assertDoesNotExist()
     }
 
     @Test fun logoutClearsContinuationCards() {
         openDebussyFromSearch()
-        compose.onNodeWithText("검색").performClick()
+        compose.onNodeWithText("홈").performClick()
         compose.onNodeWithText("이어서 탐색하기").assertExists()
         compose.onNodeWithText("MY").performClick()
         compose.onNodeWithText("로그아웃").performClick()
@@ -202,7 +202,7 @@ class PerformanceBrowsingNavigationTest {
         compose.onNodeWithTag("personalized_sort_control").assertDoesNotExist()
         compose.onNodeWithText("MY").performClick()
         compose.onNodeWithText("마이 페이지").assertExists()
-        compose.onNodeWithText("검색").performClick()
+        compose.onNodeWithText("홈").performClick()
         compose.onNodeWithText("작품명 또는 작곡가명 검색").assertExists()
     }
 
