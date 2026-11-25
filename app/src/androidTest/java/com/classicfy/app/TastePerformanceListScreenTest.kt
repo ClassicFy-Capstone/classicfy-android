@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
@@ -217,6 +218,33 @@ class TastePerformanceListScreenTest {
         compose.onNodeWithText("작곡가명").performClick()
         compose.onNodeWithText("가나다순").performClick()
         compose.onNodeWithTag("taste_expanded_bach_goldberg_0").assertExists()
+    }
+
+    @Test fun sortSheetHeadingsUseCompactTypeWithoutRemovingOptions() {
+        compose.setContent {
+            ClassicFyTheme {
+                TastePerformanceListScreen(
+                    performances = mockTastePerformances(setOf("bach_goldberg_0")),
+                    addedAtById = emptyMap(), onRemoveFavorite = {}, onRestoreFavorite = {},
+                    onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
+                )
+            }
+        }
+        compose.onNodeWithText("최근 추가순").performClick()
+        for (heading in listOf("정렬 기준", "정렬 방향")) {
+            val results = mutableListOf<TextLayoutResult>()
+            compose.onNodeWithText(heading)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+            assertEquals(14.sp, results.single().layoutInput.style.fontSize)
+        }
+        for (option in listOf("추가한 날짜", "작곡가명", "작품명", "오래된 추가순")) {
+            val node = compose.onNodeWithText(option).assertIsDisplayed()
+            val results = mutableListOf<TextLayoutResult>()
+            node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
+            assertEquals(13.sp, results.single().layoutInput.style.fontSize)
+            val row = node.onParent().getUnclippedBoundsInRoot()
+            assertTrue(row.bottom - row.top >= 48.dp)
+        }
     }
 
     @Test fun serviceFavoriteUsesItsOwnVideoAndNeverShowsHighlightControls() {

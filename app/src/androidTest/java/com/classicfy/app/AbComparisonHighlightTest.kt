@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.espresso.Espresso
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.classicfy.app.data.atepp.AteppCatalogAssets
@@ -135,6 +136,64 @@ class AbComparisonHighlightTest {
     private fun attemptFirstButtonPlayback(side: String) {
         openComparison()
         assertFirstButtonPlayback(side)
+    }
+
+    private fun openMyComparison() {
+        compose.setContent { ClassicFyTheme { ClassicFyApp() } }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("개발용 · 홈 바로가기").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("개발용 · 홈 바로가기").performClick()
+        compose.onNodeWithText("MY").performClick()
+        compose.onNodeWithTag("my_taste_CLASSICAL").performClick()
+        compose.onNodeWithText("Piano Sonata No. 2", substring = true).assertExists()
+        compose.onNodeWithText("선택 완료").assertIsNotEnabled()
+    }
+
+    private fun finishMyComparisonWithRealPlayback() {
+        openMyComparison()
+        compose.onNodeWithTag("ab_a_highlight_selection_row").performClick()
+        assertFirstButtonPlayback("a")
+        compose.onNodeWithText("선택 완료").assertIsNotEnabled()
+        assertFirstButtonPlayback("b")
+        compose.onNodeWithText("선택 완료").performScrollTo().assertIsEnabled().performClick()
+        compose.onNodeWithText("추천 보러 가기").assertIsDisplayed()
+        compose.onNodeWithText("마이 페이지").assertDoesNotExist()
+    }
+
+    @Test fun unfinishedMyComparisonReturnsWithoutRecordingPreference() {
+        openMyComparison()
+        compose.onNodeWithContentDescription("뒤로가기").performClick()
+        compose.onNodeWithText("마이 페이지").assertExists()
+        compose.onAllNodesWithText("연주 취향 찾기", useUnmergedTree = true)
+            .assertCountEquals(3)
+    }
+
+    @Test fun myComparisonCompletionBackReturnsToMyWithItsPreference() {
+        finishMyComparisonWithRealPlayback()
+        Espresso.pressBack()
+        compose.onNodeWithText("마이 페이지").assertExists()
+        compose.onAllNodesWithText("연주 취향 찾기", useUnmergedTree = true)
+            .assertCountEquals(2)
+        compose.onNodeWithTag("my_taste_CLASSICAL").assertExists()
+    }
+
+    @Test fun myComparisonCompletionOpensClassicalWorkAndReturnsToMyAfterBrowsing() {
+        finishMyComparisonWithRealPlayback()
+        compose.onNodeWithText("추천 보러 가기").performClick()
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithText("Piano Sonata No. 2", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("내 스타일 1").assertExists()
+        compose.onNodeWithText("선택한 연주").assertDoesNotExist()
+        compose.onNodeWithTag("next_work_button").performClick()
+        compose.onNodeWithTag("previous_work_button").assertIsEnabled().performClick()
+        compose.onNodeWithText("Piano Sonata No. 2", substring = true).assertExists()
+        Espresso.pressBack()
+        compose.onNodeWithText("마이 페이지").assertExists()
+        compose.onAllNodesWithText("연주 취향 찾기", useUnmergedTree = true)
+            .assertCountEquals(2)
     }
 
     private fun assertReplayAfterPeer(side: String) {

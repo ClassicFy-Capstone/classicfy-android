@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classicfy.app.R
+import com.classicfy.app.ui.screen.performance.PerformanceItem
 import com.classicfy.app.ui.display.formatWorkDisplayTitle
 import com.classicfy.app.ui.theme.CompactUiSizes
 
@@ -40,6 +41,7 @@ private val previewWorkIds = listOf(
 private val baroquePreviewWorkIds = listOf(
     "atepp_composition_546", "atepp_composition_526", "atepp_composition_465"
 )
+internal val homePreviewWorkIds = (previewWorkIds + baroquePreviewWorkIds).distinct()
 
 internal fun Work.previewCardTitle(): String = formatWorkDisplayTitle(composer, title)
 
@@ -48,52 +50,64 @@ internal fun WorkSearchPreviewSections(
     works: List<Work>,
     recentWorkIds: List<String>,
     onRecentWorkClick: (String) -> Unit,
-    onWorkClick: (String) -> Unit
+    onPerformanceClick: (String, String) -> Unit,
+    previewPerformances: Map<String, PerformanceItem>
 ) {
     val byId = works.associateBy(Work::id)
-    val recentWorks = recentWorkIds.take(5).mapNotNull(byId::get)
+    val recentWorks = recentWorkIds.take(5).mapNotNull(byId::get).map { PreviewCard(it) }
+    fun performanceCards(ids: List<String>) = ids.mapNotNull { id ->
+        val work = byId[id] ?: return@mapNotNull null
+        val performance = previewPerformances[id]
+            ?.takeIf { it.workId == id && it.performer.isNotBlank() }
+            ?: return@mapNotNull null
+        PreviewCard(work, performance)
+    }
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
         if (recentWorks.isNotEmpty()) {
             PreviewMusicSection("이어서 탐색하기", recentWorks,
-                baroqueArtwork = { it.era == MusicEra.BAROQUE },
-                onWorkClick = onRecentWorkClick, recent = true)
+                baroqueArtwork = { it.work.era == MusicEra.BAROQUE },
+                onCardClick = { onRecentWorkClick(it.work.id) }, recent = true)
         }
-        PreviewMusicSection("추천 작품", previewWorkIds.mapNotNull(byId::get),
-            baroqueArtwork = { false }, onWorkClick = onWorkClick,
-            cardTagPrefix = "recommended_work_")
-        PreviewMusicSection("바로크 시대", baroquePreviewWorkIds.mapNotNull(byId::get),
-            baroqueArtwork = { true }, onWorkClick = onWorkClick,
-            cardTagPrefix = "era_work_")
+        PreviewMusicSection("추천 연주", performanceCards(previewWorkIds),
+            baroqueArtwork = { false },
+            onCardClick = { onPerformanceClick(it.work.id, requireNotNull(it.performance).id) },
+            cardTagPrefix = "recommended_performance_")
+        // These are catalog recordings for a UI demo; their calmness is not verified.
+        PreviewMusicSection("차분한 바로크", performanceCards(baroquePreviewWorkIds),
+            baroqueArtwork = { true },
+            onCardClick = { onPerformanceClick(it.work.id, requireNotNull(it.performance).id) },
+            cardTagPrefix = "baroque_performance_")
     }
 }
+
+private data class PreviewCard(val work: Work, val performance: PerformanceItem? = null)
 
 @Composable
 private fun PreviewMusicSection(
     title: String,
-    cards: List<Work>,
-    baroqueArtwork: (Work) -> Boolean,
-    onWorkClick: (String) -> Unit,
+    cards: List<PreviewCard>,
+    baroqueArtwork: (PreviewCard) -> Boolean,
+    onCardClick: (PreviewCard) -> Unit,
     recent: Boolean = false,
     cardTagPrefix: String? = null
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = title,
+        Text(title,
             style = MaterialTheme.typography.titleLarge.copy(
-                fontSize = CompactUiSizes.pageTitle, lineHeight = 24.sp
-            ),
+                fontSize = CompactUiSizes.pageTitle, lineHeight = 24.sp),
             color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(horizontal = 24.dp)
-        )
+            modifier = Modifier.padding(horizontal = 24.dp))
         LazyRow(
             modifier = if (recent) Modifier.testTag("recent_work_row") else Modifier,
             contentPadding = PaddingValues(horizontal = 24.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(cards, key = Work::id) { work ->
-                PreviewMusicCard(work, baroqueArtwork(work),
-                    if (recent) "recent_work_${work.id}"
-                    else cardTagPrefix?.let { "$it${work.id}" }) { onWorkClick(work.id) }
+            items(cards, key = { it.performance?.id ?: it.work.id }) { card ->
+                PreviewMusicCard(card, baroqueArtwork(card),
+                    if (recent) "recent_work_${card.work.id}"
+                    else cardTagPrefix?.let { "$it${card.performance?.id}" }) {
+                    onCardClick(card)
+                }
             }
         }
     }
@@ -101,7 +115,7 @@ private fun PreviewMusicSection(
 
 @Composable
 private fun PreviewMusicCard(
-    work: Work, baroqueArtwork: Boolean, testTag: String?, onClick: () -> Unit
+    card: PreviewCard, baroqueArtwork: Boolean, testTag: String?, onClick: () -> Unit
 ) {
     Column(modifier = Modifier.width(144.dp)
         .then(if (testTag == null) Modifier else Modifier.testTag(testTag))
@@ -118,7 +132,7 @@ private fun PreviewMusicCard(
         }
         Spacer(Modifier.height(10.dp))
         Text(
-            text = work.previewCardTitle(),
+            text = card.work.previewCardTitle(),
             style = MaterialTheme.typography.titleMedium.copy(
                 fontSize = 12.sp, lineHeight = 17.sp),
             color = MaterialTheme.colorScheme.onBackground,
@@ -126,6 +140,14 @@ private fun PreviewMusicCard(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
+        card.performance?.let { performance ->
+            Spacer(Modifier.height(4.dp))
+            Text(performance.performer,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp,
+                    lineHeight = 15.sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

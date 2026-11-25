@@ -287,11 +287,12 @@ internal fun TastePerformanceListScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
-                    .padding(bottom = 32.dp)
+                    .padding(bottom = 24.dp)
             ) {
                 Text(
                     text = stringResource(R.string.taste_sort_criterion),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp,
+                        lineHeight = 20.sp),
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
                 )
                 Spacer(Modifier.height(8.dp))
@@ -313,15 +314,16 @@ internal fun TastePerformanceListScreen(
                         }
                     )
                 }
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(16.dp))
                 HorizontalDivider(
                     thickness = 1.dp,
                     color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
                 )
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(16.dp))
                 Text(
                     text = stringResource(R.string.taste_sort_direction),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp,
+                        lineHeight = 20.sp),
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
                 )
                 Spacer(Modifier.height(8.dp))
@@ -368,8 +370,8 @@ private fun TasteSortOption(label: String, selected: Boolean, onClick: () -> Uni
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp,
-                lineHeight = 20.sp),
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp,
+                lineHeight = 18.sp),
             color = if (selected) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f)

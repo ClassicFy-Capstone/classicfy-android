@@ -58,6 +58,7 @@ import com.classicfy.app.R
 import com.classicfy.app.ui.theme.CompactUiSizes
 import com.classicfy.app.ui.navigation.ClassicFyBottomBar
 import com.classicfy.app.ui.navigation.ClassicFyBottomDestination
+import com.classicfy.app.ui.screen.performance.PerformanceItem
 
 @Composable
 internal fun WorkSearchScreen(
@@ -69,7 +70,9 @@ internal fun WorkSearchScreen(
     works: List<Work> = emptyList(),
     catalogWorks: List<Work> = emptyList(),
     recentWorkIds: List<String> = emptyList(),
-    onRecentWorkClick: (String) -> Unit = {}
+    onRecentWorkClick: (String) -> Unit = {},
+    previewPerformances: Map<String, PerformanceItem> = emptyMap(),
+    onPerformanceClick: (String, String) -> Unit = { _, _ -> }
 ) {
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(""))
@@ -184,7 +187,7 @@ internal fun WorkSearchScreen(
             if (showPreview) {
                 item(key = "search_preview") {
                     WorkSearchPreviewSections(catalogWorks, recentWorkIds,
-                        onRecentWorkClick, onWorkClick)
+                        onRecentWorkClick, onPerformanceClick, previewPerformances)
                 }
             } else if (isTyping) {
                 if (suggestions.isEmpty()) {

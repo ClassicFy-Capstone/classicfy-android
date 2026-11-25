@@ -8,6 +8,25 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class WorkBrowseSessionTest {
+    @Test fun myAbEntryKeepsItsEraAndGeneralTabsOriginAcrossNavigationAndSaver() {
+        val session = WorkBrowseSession()
+        session.start("first", PerformanceEntrySource.MY_AB,
+            com.classicfy.app.ui.taste.TasteEraGroup.CLASSICAL)
+        assertEquals(PerformanceEntrySource.MY_AB, session.sourceFor("first"))
+        assertNull(session.homeSelectionFor("first"))
+        session.next("second")
+        assertEquals(PerformanceEntrySource.MY_AB, session.sourceFor("second"))
+        session.previous()
+        val saveScope = object : SaverScope {
+            override fun canBeSaved(value: Any): Boolean = true
+        }
+        val saved = with(WorkBrowseSession.Saver) { with(saveScope) { save(session) } }
+        val restored = requireNotNull(WorkBrowseSession.Saver.restore(requireNotNull(saved)))
+        assertEquals(com.classicfy.app.ui.taste.TasteEraGroup.CLASSICAL, restored.eraGroup)
+        assertEquals(PerformanceEntrySource.MY_AB, restored.sourceFor("first"))
+        assertEquals("second", restored.next("unrelated"))
+    }
+
     @Test fun fiveWorkLimitAlsoLimitsPreviousNavigationAndSnapshots() {
         val session = WorkBrowseSession()
         session.start("A", PerformanceEntrySource.SEARCH)
@@ -20,6 +39,27 @@ class WorkBrowseSessionTest {
         repeat(4) { session.previous() }
         assertEquals("B", session.trail.currentWorkId)
         assertNull(session.previous())
+    }
+
+    @Test fun homePerformanceOriginSurvivesNextPreviousAndSaverButRecentUsesGeneralEntry() {
+        val session = WorkBrowseSession()
+        session.start("A", PerformanceEntrySource.HOME_PERFORMANCE,
+            selectedPerformanceId = "A2")
+        assertEquals(PerformanceEntrySource.HOME_PERFORMANCE, session.sourceFor("A"))
+        assertEquals("A2", session.homeSelectionFor("A"))
+        session.next("B")
+        assertEquals(PerformanceEntrySource.SEARCH, session.sourceFor("B"))
+        session.previous()
+        val saveScope = object : SaverScope {
+            override fun canBeSaved(value: Any): Boolean = true
+        }
+        val saved = with(WorkBrowseSession.Saver) { with(saveScope) { save(session) } }
+        val restored = requireNotNull(WorkBrowseSession.Saver.restore(requireNotNull(saved)))
+        assertEquals(PerformanceEntrySource.HOME_PERFORMANCE, restored.sourceFor("A"))
+        assertEquals("A2", restored.homeSelectionFor("A"))
+        restored.useGeneralEntryForContinuation()
+        assertEquals(PerformanceEntrySource.SEARCH, restored.sourceFor("A"))
+        assertNull(restored.homeSelectionFor("A"))
     }
 
     @Test fun previousThenNextRevisitsForwardHistoryWithoutReordering() {

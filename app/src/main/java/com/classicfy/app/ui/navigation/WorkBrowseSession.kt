@@ -55,6 +55,8 @@ internal class WorkBrowseSession {
         private set
     var eraGroup by mutableStateOf<TasteEraGroup?>(null)
         private set
+    private var homeWorkId by mutableStateOf<String?>(null)
+    private var homePerformanceId by mutableStateOf<String?>(null)
     private val snapshots = mutableStateMapOf<String, PerformanceScreenSnapshot>()
 
     fun start(workId: String, source: PerformanceEntrySource,
@@ -62,6 +64,9 @@ internal class WorkBrowseSession {
         trail = WorkBrowseTrail.start(workId)
         entrySource = source
         eraGroup = era
+        homeWorkId = workId.takeIf { source == PerformanceEntrySource.HOME_PERFORMANCE &&
+            selectedPerformanceId != null }
+        homePerformanceId = selectedPerformanceId.takeIf { homeWorkId != null }
         snapshots.clear()
         if (selectedPerformanceId != null) {
             snapshots[workId] = PerformanceScreenSnapshot(selectedPerformanceId = selectedPerformanceId)
@@ -69,6 +74,22 @@ internal class WorkBrowseSession {
     }
 
     fun snapshotFor(workId: String): PerformanceScreenSnapshot? = snapshots[workId]
+
+    fun sourceFor(workId: String): PerformanceEntrySource =
+        if (workId == homeWorkId) PerformanceEntrySource.HOME_PERFORMANCE
+        else if (entrySource == PerformanceEntrySource.HOME_PERFORMANCE)
+            PerformanceEntrySource.SEARCH else entrySource
+
+    fun homeSelectionFor(workId: String): String? =
+        homePerformanceId.takeIf { workId == homeWorkId }
+
+    fun useGeneralEntryForContinuation() {
+        homeWorkId = null
+        homePerformanceId = null
+        if (entrySource == PerformanceEntrySource.HOME_PERFORMANCE) {
+            entrySource = PerformanceEntrySource.SEARCH
+        }
+    }
 
     fun saveSnapshot(workId: String, snapshot: PerformanceScreenSnapshot) {
         if (workId in trail.workIds) snapshots[workId] = snapshot
@@ -84,6 +105,10 @@ internal class WorkBrowseSession {
         val oldTrail = trail
         trail = trail.next(catalogNextWorkId)
         snapshots.keys.toList().filter { it !in trail.workIds }.forEach(snapshots::remove)
+        if (homeWorkId !in trail.workIds) {
+            homeWorkId = null
+            homePerformanceId = null
+        }
         return trail.currentWorkId?.takeIf { trail != oldTrail }
     }
 
@@ -98,6 +123,8 @@ internal class WorkBrowseSession {
         trail = WorkBrowseTrail.Empty
         entrySource = PerformanceEntrySource.BACK_STACK
         eraGroup = null
+        homeWorkId = null
+        homePerformanceId = null
         snapshots.clear()
     }
 
@@ -111,6 +138,8 @@ internal class WorkBrowseSession {
                     "cursor" to session.trail.cursor,
                     "source" to session.entrySource.name,
                     "era" to session.eraGroup?.name.orEmpty(),
+                    "homeWorkId" to session.homeWorkId.orEmpty(),
+                    "homePerformanceId" to session.homePerformanceId.orEmpty(),
                     "snapshots" to ArrayList(session.snapshots.flatMap { (workId, state) ->
                         listOf(workId, state.selectedPerformanceId.orEmpty(),
                             state.allMode.toString(), state.expandedPerformanceId.orEmpty(),
@@ -132,6 +161,9 @@ internal class WorkBrowseSession {
                     eraGroup = runCatching {
                         TasteEraGroup.valueOf(saved["era"] as String)
                     }.getOrNull()
+                    homeWorkId = (saved["homeWorkId"] as? String)?.takeIf { it in trail.workIds }
+                    homePerformanceId = (saved["homePerformanceId"] as? String)
+                        ?.takeIf { it.isNotBlank() && homeWorkId != null }
                     (saved["snapshots"] as? ArrayList<*>)?.filterIsInstance<String>()
                         ?.chunked(SNAPSHOT_FIELDS)?.filter { it.size == SNAPSHOT_FIELDS }
                         ?.forEach { fields ->

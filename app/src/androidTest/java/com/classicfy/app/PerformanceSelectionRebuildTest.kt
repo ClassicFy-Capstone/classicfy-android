@@ -320,7 +320,7 @@ class PerformanceSelectionRebuildTest {
         }
         val density = compose.density.density
         val selectedTabLayout = mutableListOf<TextLayoutResult>()
-        compose.onNodeWithText("선택한 연주", useUnmergedTree = true)
+        compose.onNodeWithText("내 스타일 1", useUnmergedTree = true)
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(selectedTabLayout) }
         val workHeaderLayout = mutableListOf<TextLayoutResult>()
         compose.onNodeWithTag("performance_work_header")
@@ -329,7 +329,9 @@ class PerformanceSelectionRebuildTest {
         assertEquals(14.sp, workHeaderLayout.single().layoutInput.style.fontSize)
         assertEquals(16f, compose.onNodeWithTag("performance_work_header")
             .fetchSemanticsNode().boundsInRoot.top / density, 1f)
-        for (label in listOf("선택한 연주", "전체 보기")) {
+        for (label in listOf("내 스타일 1", "내 스타일 2", "다른 스타일 1",
+            "다른 스타일 2", "전체 보기")) {
+            compose.onNodeWithTag("selection_tab_touch_$label").performScrollTo()
             val visual = compose.onNodeWithTag("selection_tab_visual_$label", useUnmergedTree = true)
                 .fetchSemanticsNode().boundsInRoot.height / density
             val touch = compose.onNodeWithTag("selection_tab_touch_$label", useUnmergedTree = true)
@@ -339,7 +341,7 @@ class PerformanceSelectionRebuildTest {
                 touch + 1f / density >= 48f)
             Log.i("ClassicFyMetrics", "after service $label visual=$visual touch=$touch")
         }
-        compose.onNodeWithText("전체 보기").performClick()
+        compose.onNodeWithTag("selection_tab_touch_전체 보기").performScrollTo().performClick()
         compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
         compose.onNodeWithText("맞춤 정렬 준비 중", useUnmergedTree = true).assertDoesNotExist()
         val sortText = compose.onNodeWithText("내 스타일과 가까운 순", useUnmergedTree = true)
@@ -383,7 +385,7 @@ class PerformanceSelectionRebuildTest {
         compose.onNodeWithTag("album_marquee_atepp_04932", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("연주자").assertExists()
         compose.onNodeWithText("앨범").assertDoesNotExist()
-        compose.onNodeWithText("전체 보기").performClick()
+        compose.onNodeWithTag("selection_tab_touch_전체 보기").performScrollTo().performClick()
         val index = service.performancesFor("atepp_composition_1067")
             .indexOfFirst { it.id == "atepp_04932" }
         assertTrue(index >= 0)
@@ -460,6 +462,7 @@ class PerformanceSelectionRebuildTest {
                 Box(Modifier.width(320.dp).height(700.dp)) {
                     PerformanceSelectionScreen(
                         workId = workId, initialPerformanceId = performanceId,
+                        homePerformanceEntry = true,
                         works = service.works, serviceCatalog = service, serviceOnly = true,
                         playbackController = playback,
                         onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
@@ -536,7 +539,7 @@ class PerformanceSelectionRebuildTest {
                 title.fetchSemanticsNode().boundsInRoot.left, 1f)
         }
         assertStartsAtFirstCharacter()
-        compose.onNodeWithText("전체 보기").performClick()
+        compose.onNodeWithTag("selection_tab_touch_전체 보기").performScrollTo().performClick()
         compose.onNodeWithTag("atepp_performance_list")
             .performScrollToNode(hasTestTag("expand_$id"))
         compose.onNodeWithTag("expand_$id").performClick()
@@ -624,18 +627,59 @@ class PerformanceSelectionRebuildTest {
                 )
             }
         }
-        compose.onAllNodesWithText("선택한 연주").assertCountEquals(1)
+        compose.onAllNodesWithText("내 스타일 1").assertCountEquals(1)
+        compose.onAllNodesWithText("선택한 연주").assertCountEquals(0)
         compose.onAllNodesWithText(candidate.performer).assertCountEquals(1)
         compose.onAllNodesWithTag("youtube_player").assertCountEquals(1)
         compose.onNodeWithText("현재 이 연주는 재생할 수 없습니다.").assertDoesNotExist()
-        compose.onNodeWithText("전체 보기").performClick()
-        compose.onAllNodesWithText("선택한 연주").assertCountEquals(1)
+        compose.onNodeWithTag("selection_tab_touch_전체 보기").performScrollTo().performClick()
+        compose.onAllNodesWithText("내 스타일 1").assertCountEquals(1)
         compose.onAllNodesWithText(candidate.performer).assertCountEquals(1)
         compose.onAllNodesWithContentDescription("연주 정보 펼치기").assertCountEquals(1)
         compose.onNodeWithTag("youtube_player").assertDoesNotExist()
         compose.onNodeWithContentDescription("연주 정보 펼치기").performClick()
         compose.onAllNodesWithTag("youtube_player").assertCountEquals(1)
         compose.onNodeWithText("현재 이 연주는 재생할 수 없습니다.").assertDoesNotExist()
+        compose.runOnIdle { playback.release() }
+    }
+
+    @Test fun generalServiceTabsShrinkWithActualCatalogCandidateCounts() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val playback = PlaybackController(context)
+        var workId by mutableStateOf("atepp_composition_1125")
+        compose.setContent {
+            ClassicFyTheme {
+                PerformanceSelectionScreen(
+                    workId = workId, works = service.works, serviceCatalog = service,
+                    serviceOnly = true, playbackController = playback,
+                    onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
+                    favoriteIds = emptySet(), onFavoriteToggle = {},
+                    onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
+                )
+            }
+        }
+        val cases = listOf(
+            "atepp_composition_1125" to 4,
+            "atepp_composition_108" to 3,
+            "atepp_composition_1256" to 2,
+            "atepp_composition_1082" to 1,
+            "atepp_composition_1163" to 0
+        )
+        val labels = listOf("내 스타일 1", "내 스타일 2", "다른 스타일 1", "다른 스타일 2")
+        cases.forEach { (id, count) ->
+            compose.runOnIdle { workId = id }
+            labels.forEachIndexed { index, label ->
+                if (index < count) compose.onNodeWithText(label).assertExists()
+                else compose.onNodeWithText(label).assertDoesNotExist()
+            }
+            compose.onNodeWithText("선택한 연주").assertDoesNotExist()
+            compose.onNodeWithText("시연용 추천 목록").assertDoesNotExist()
+            if (count == 0) {
+                compose.onNodeWithText("전체 보기").assertDoesNotExist()
+                compose.onNodeWithText("이 작품의 연주가 없습니다.").assertExists()
+            } else compose.onNodeWithText("전체 보기").assertExists()
+        }
         compose.runOnIdle { playback.release() }
     }
 
@@ -660,7 +704,11 @@ class PerformanceSelectionRebuildTest {
                 )
             }
         }
-        compose.onNodeWithText("선택한 연주").assertExists()
+        compose.onNodeWithText("내 스타일 1").assertExists()
+        compose.onNodeWithText("내 스타일 2").assertExists()
+        compose.onNodeWithText("다른 스타일 1").assertExists()
+        compose.onNodeWithText("다른 스타일 2").assertExists()
+        compose.onNodeWithText("선택한 연주").assertDoesNotExist()
         compose.onNodeWithTag("youtube_player").assertExists()
         compose.onNodeWithTag("previous_work_button").assertIsNotEnabled()
         compose.onNodeWithTag("next_work_button").assertIsEnabled().performClick()
@@ -681,9 +729,10 @@ class PerformanceSelectionRebuildTest {
         compose.onNode(hasSetTextAction()).performTextInput("Clair de lune")
         compose.onNode(hasSetTextAction()).performImeAction()
         compose.onNodeWithText("Debussy: Suite bergamasque: III. Clair de lune").performClick()
-        compose.onNodeWithText("선택한 연주").assertExists()
+        compose.onNodeWithText("내 스타일 1").assertExists()
+        compose.onNodeWithText("선택한 연주").assertDoesNotExist()
         capture("performance_real_search_route.png")
-        compose.onNodeWithText("전체 보기").performClick()
+        compose.onNodeWithTag("selection_tab_touch_전체 보기").performScrollTo().performClick()
         compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
         compose.onNodeWithText("내 스타일과 가까운 순", substring = true).assertExists()
         compose.onNodeWithText("맞춤 정렬 준비 중").assertDoesNotExist()
@@ -707,7 +756,8 @@ class PerformanceSelectionRebuildTest {
         compose.onNodeWithText("하이라이트 구간").assertIsDisplayed()
         compose.onNodeWithTag("highlight_toggle").assertIsDisplayed()
         assertEquals(beforeScroll.top, nextButton.fetchSemanticsNode().boundsInRoot.top, 1f)
-        compose.onNodeWithText("선택한 연주").performClick()
+        compose.onNodeWithTag("selection_tab_touch_내 스타일 1")
+            .performScrollTo().performClick()
         compose.onNodeWithTag("favorite_atepp_03104").performClick()
         capture("performance_favorited.png")
         compose.onNodeWithText("취향").performClick()
@@ -720,7 +770,7 @@ class PerformanceSelectionRebuildTest {
             hasAnyAncestor(hasTestTag("taste_expanded_atepp_03104"))).assertDoesNotExist()
         compose.onNodeWithTag("taste_full_atepp_03104_seek").assertExists()
         compose.onNodeWithTag("performance_work_header").assertDoesNotExist()
-        compose.onNodeWithText("선택한 연주").assertDoesNotExist()
+        compose.onNodeWithText("내 스타일 1").assertDoesNotExist()
         compose.onNodeWithTag("taste_search").assertExists()
         capture("performance_favorite_accordion.png")
     }

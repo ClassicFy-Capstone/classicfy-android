@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import androidx.compose.ui.test.*
@@ -47,16 +48,18 @@ class AteppCatalogUiFlowTest {
         compose.onNode(hasSetTextAction()).performImeAction()
         compose.onNodeWithText("Debussy: Suite bergamasque: III. Clair de lune").performClick()
 
-        compose.onNodeWithText("선택한 연주").assertExists()
+        compose.onNodeWithText("내 스타일 1").assertExists()
+        compose.onNodeWithText("선택한 연주").assertDoesNotExist()
         compose.onNodeWithTag("performance_work_header")
             .assertTextEquals("Debussy: Suite bergamasque: III. Clair de lune")
         compose.onNodeWithText("Emil Gilels").assertExists()
         val density = InstrumentationRegistry.getInstrumentation().targetContext
             .resources.displayMetrics.density
-        val selectedTab = compose.onNodeWithText("선택한 연주").fetchSemanticsNode().boundsInRoot
-        val allTab = compose.onNodeWithText("전체 보기").fetchSemanticsNode().boundsInRoot
+        val selectedTab = compose.onNodeWithText("내 스타일 1").getUnclippedBoundsInRoot()
+        val secondTab = compose.onNodeWithText("내 스타일 2").getUnclippedBoundsInRoot()
+        val allTab = compose.onNodeWithText("전체 보기").getUnclippedBoundsInRoot()
         assertTrue(allTab.left >= selectedTab.right)
-        assertTrue(allTab.left - selectedTab.right <= 16f * density)
+        assertTrue(secondTab.left - selectedTab.right <= 16.dp)
         val player = compose.onNodeWithTag("youtube_player").fetchSemanticsNode().boundsInRoot
         val highlightTitle = compose.onNodeWithText("하이라이트 구간")
             .fetchSemanticsNode().boundsInRoot
@@ -64,11 +67,12 @@ class AteppCatalogUiFlowTest {
             .fetchSemanticsNode().boundsInRoot
         assertTrue(highlightTitle.top - player.bottom > highlightBar.top - highlightTitle.bottom)
         compose.onNodeWithTag("favorite_atepp_03104").performClick()
-        compose.onNodeWithText("전체 보기").performClick()
+        compose.onNodeWithTag("selection_tab_touch_전체 보기").performScrollTo().performClick()
         compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
         val sortButton = compose.onNodeWithTag("personalized_sort_control")
             .fetchSemanticsNode().boundsInRoot
-        assertTrue(sortButton.left > allTab.right)
+        val screenRight = compose.onRoot().fetchSemanticsNode().boundsInRoot.right
+        assertTrue(screenRight - sortButton.right <= 28f * density)
         compose.onNodeWithTag("performance_work_header")
             .assertTextEquals("Debussy: Suite bergamasque: III. Clair de lune")
         compose.onNodeWithTag("atepp_performance_list")
@@ -118,16 +122,18 @@ class AteppCatalogUiFlowTest {
             }
         }
         assertEquals(471, service.catalogWorks.size)
-        compose.onNodeWithText("추천 작품").assertExists()
-        compose.onNodeWithText("바로크 시대").assertExists()
+        compose.onNodeWithText("추천 연주").assertExists()
+        compose.onNodeWithText("차분한 바로크").assertExists()
         compose.onNodeWithText("ATEPP 작품 479개").assertDoesNotExist()
         compose.onNodeWithText("베토벤: 교향곡 5번 운명").assertDoesNotExist()
         compose.onNode(hasSetTextAction()).performTextInput(work.title)
         compose.onNode(hasSetTextAction()).performImeAction()
         compose.onNodeWithText(formatWorkDisplayTitle(work.composer, work.title)).performClick()
-        compose.onNodeWithText("선택한 연주").assertExists()
+        compose.onNodeWithText("내 스타일 1").assertExists()
+        compose.onNodeWithText("내 스타일 2").assertDoesNotExist()
+        compose.onNodeWithText("선택한 연주").assertDoesNotExist()
         compose.onNodeWithText("연주 2").assertDoesNotExist()
-        compose.onNodeWithText("전체 보기").performClick()
+        compose.onNodeWithTag("selection_tab_touch_전체 보기").performScrollTo().performClick()
         compose.onNodeWithTag("atepp_performance_list").performScrollToIndex(0)
         compose.runOnIdle { playback.release() }
     }

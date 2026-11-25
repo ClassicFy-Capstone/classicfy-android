@@ -67,6 +67,7 @@ import com.classicfy.app.ui.screen.radio.RadioQueueScreen
 import com.classicfy.app.ui.screen.performance.mockPerformanceById
 import com.classicfy.app.ui.screen.performance.audioAssetPathFor
 import com.classicfy.app.ui.screen.search.WorkSearchScreen
+import com.classicfy.app.ui.screen.search.homePreviewWorkIds
 import com.classicfy.app.ui.screen.signup.SignUpScreen
 import com.classicfy.app.ui.screen.signup.SignUpCompleteScreen
 import com.classicfy.app.ui.screen.splash.SplashScreen
@@ -85,6 +86,12 @@ fun ClassicFyApp(unsureEraIndex: (Int) -> Int = { Random.Default.nextInt(it) }) 
     }
     val searchableWorks = remember(serviceCatalog) { serviceCatalog?.catalogWorks.orEmpty() }
     val selectionWorks = remember(serviceCatalog) { serviceCatalog?.works ?: mockWorks }
+    val homePreviewPerformances = remember(serviceCatalog) {
+        homePreviewWorkIds.mapNotNull { workId ->
+            serviceCatalog?.performancesFor(workId)?.firstOrNull()
+                ?.let { workId to it }
+        }.toMap()
+    }
     val resolvePerformance = { id: String ->
         if (id.startsWith("atepp_")) serviceCatalog?.performanceByAndroidId(id)
         else mockPerformanceById(id)
@@ -390,7 +397,10 @@ fun ClassicFyApp(unsureEraIndex: (Int) -> Int = { Random.Default.nextInt(it) }) 
                                     }
                                 } else if (source == AbEntrySource.MY && !tasteSession.hasTaste(era)) {
                                     tasteSession.recordCompletedAb(era, selectedId)
-                                    navController.popBackStack(ClassicFyDestination.MY_PAGE, false)
+                                    navController.navigate(ClassicFyDestination.myAbComplete(era)) {
+                                        popUpTo(ClassicFyDestination.MY_PAGE) { inclusive = false }
+                                        launchSingleTop = true
+                                    }
                                 }
                             }
                         },
@@ -420,16 +430,45 @@ fun ClassicFyApp(unsureEraIndex: (Int) -> Int = { Random.Default.nextInt(it) }) 
                     modifier = Modifier.padding(bottom = bottomContentPadding)
                 )
             }
+            composable(
+                route = ClassicFyDestination.MY_AB_COMPLETE,
+                arguments = listOf(navArgument("eraGroup") { type = NavType.StringType })
+            ) { backStackEntry ->
+                val era = runCatching {
+                    TasteEraGroup.valueOf(backStackEntry.arguments?.getString("eraGroup").orEmpty())
+                }.getOrNull()?.takeIf { it in tasteSession.completedAbByEra }
+                ColdStartCompleteScreen(
+                    onContinue = {
+                        val firstWork = serviceCatalog?.catalogWorks
+                            ?.firstOrNull { it.tasteEraGroup == era }
+                        if (era != null && firstWork != null) {
+                            browseSession.start(firstWork.id, PerformanceEntrySource.MY_AB, era)
+                        }
+                        navController.navigate(
+                            if (era != null && firstWork != null)
+                                ClassicFyDestination.performanceSelection(firstWork.id,
+                                    eraGroup = era, entrySource = PerformanceEntrySource.MY_AB)
+                            else ClassicFyDestination.MY_PAGE
+                        ) {
+                            popUpTo(ClassicFyDestination.MY_AB_COMPLETE) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    },
+                    modifier = Modifier.padding(bottom = bottomContentPadding)
+                )
+            }
             composable(ClassicFyDestination.WORK_SEARCH) {
                 WorkSearchScreen(
                     works = searchableWorks,
                     catalogWorks = serviceCatalog?.catalogWorks.orEmpty(),
+                    previewPerformances = homePreviewPerformances,
                     recentWorkIds = browseSession.trail.recentWorkIds,
                     onSearchTabClick = openEmptyWorkSearch,
                     onTasteTabClick = openTaste,
                     onMyTabClick = openMyPage,
                     onRecentWorkClick = { workId ->
                         browseSession.select(workId)?.let { selectedWorkId ->
+                            browseSession.useGeneralEntryForContinuation()
                             focusManager.clearFocus(force = true)
                             keyboardController?.hide()
                             navController.navigate(ClassicFyDestination.performanceSelection(
@@ -445,6 +484,16 @@ fun ClassicFyApp(unsureEraIndex: (Int) -> Int = { Random.Default.nextInt(it) }) 
                             workId, entrySource = PerformanceEntrySource.SEARCH
                         )) {
                             launchSingleTop = true
+                        }
+                    },
+                    onPerformanceClick = { workId, performanceId ->
+                        if (serviceCatalog?.performanceByAndroidId(performanceId)?.workId == workId) {
+                            browseSession.start(workId, PerformanceEntrySource.HOME_PERFORMANCE,
+                                selectedPerformanceId = performanceId)
+                            navController.navigate(ClassicFyDestination.performanceSelection(
+                                workId, selectedPerformanceId = performanceId,
+                                entrySource = PerformanceEntrySource.HOME_PERFORMANCE
+                            )) { launchSingleTop = true }
                         }
                     }
                 )
@@ -496,7 +545,9 @@ fun ClassicFyApp(unsureEraIndex: (Int) -> Int = { Random.Default.nextInt(it) }) 
                 val replaceCurrentWork: (String) -> Unit = { targetWorkId ->
                     navController.navigate(ClassicFyDestination.performanceSelection(
                         targetWorkId, eraGroup = browseSession.eraGroup,
-                        entrySource = browseSession.entrySource, depth = browseSession.trail.cursor
+                        selectedPerformanceId = browseSession.homeSelectionFor(targetWorkId),
+                        entrySource = browseSession.sourceFor(targetWorkId),
+                        depth = browseSession.trail.cursor
                     )) {
                         // Only the current work occupies the Nav back stack. The five-work
                         // trail and per-work snapshots live in browseSession above NavHost.
@@ -538,6 +589,7 @@ fun ClassicFyApp(unsureEraIndex: (Int) -> Int = { Random.Default.nextInt(it) }) 
                     onTasteTabClick = { leaveBrowsing(ClassicFyDestination.TASTE) },
                     onMyTabClick = { leaveBrowsing(ClassicFyDestination.MY_PAGE) },
                     initialPerformanceId = initialPerformanceId,
+                    homePerformanceEntry = entrySource == PerformanceEntrySource.HOME_PERFORMANCE,
                     browsingEra = entryEra
                 )
             }

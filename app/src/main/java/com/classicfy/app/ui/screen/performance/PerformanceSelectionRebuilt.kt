@@ -12,7 +12,6 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -97,6 +96,28 @@ internal val AlbumMarqueeOverflow = SemanticsPropertyKey<Float>("AlbumMarqueeOve
 
 internal fun Work.performanceHeaderTitle(): String = formatWorkDisplayTitle(composer, title)
 
+/** Catalog order supplies UI demo alternatives; no personal similarity is inferred. */
+internal fun homePerformanceRecommendations(
+    all: List<PerformanceRecommendation>, selectedId: String
+): List<Pair<String, PerformanceRecommendation>> {
+    val selected = all.firstOrNull { it.performance.id == selectedId } ?: return emptyList()
+    val others = all.filter { it.performance.id != selectedId }.take(3)
+    return listOf("선택한 연주" to selected) + others.mapIndexed { index, item ->
+        (if (index == 0) "내 스타일 1" else "다른 스타일 $index") to item
+    }
+}
+
+/** Temporary catalog-order labels for service works until ranking supplies real categories. */
+internal fun generalPerformanceRecommendations(
+    all: List<PerformanceRecommendation>, workId: String
+): List<Pair<String, PerformanceRecommendation>> = all.asSequence()
+    .filter { it.performance.workId == workId }
+    .distinctBy { it.performance.id }
+    .take(4)
+    .mapIndexed { index, item ->
+        (if (index < 2) "내 스타일 ${index + 1}" else "다른 스타일 ${index - 1}") to item
+    }.toList()
+
 /** Search and Cold Start share this screen; only the optional work browsing scope differs. */
 @Composable
 internal fun PerformanceSelectionScreen(
@@ -112,6 +133,7 @@ internal fun PerformanceSelectionScreen(
     onMyTabClick: () -> Unit,
     modifier: Modifier = Modifier,
     initialPerformanceId: String? = null,
+    homePerformanceEntry: Boolean = false,
     browsingEra: TasteEraGroup? = null,
     works: List<Work> = mockWorks,
     serviceCatalog: AteppServiceCatalog? = null,
@@ -125,6 +147,8 @@ internal fun PerformanceSelectionScreen(
     val work = works.find { it.id == workId } ?: return
     val isServiceWork = AteppIds.compositionId(work.id) != null
     val isPlainListing = isServiceWork || serviceOnly
+    val isHomePerformance = homePerformanceEntry && initialPerformanceId != null &&
+        serviceCatalog?.performanceByAndroidId(initialPerformanceId)?.workId == workId
     val tabs = remember(workId, serviceCatalog, serviceOnly, initialPerformanceId) {
         if (serviceOnly && !isServiceWork) {
             val demoAudio = mockPerformancesFor(work).filter {
@@ -133,8 +157,10 @@ internal fun PerformanceSelectionScreen(
             RecommendationTabs(demoAudio, emptyList(), emptyList())
         } else recommendationsFor(work, serviceCatalog)
     }
-    val recommendations = if (isPlainListing) {
-        tabs.all.map { "선택한 연주" to it }
+    val recommendations = if (isHomePerformance) {
+        homePerformanceRecommendations(tabs.all, requireNotNull(initialPerformanceId))
+    } else if (isPlainListing) {
+        generalPerformanceRecommendations(tabs.all, workId)
     } else {
         tabs.myStyle.mapIndexed { index, item -> "내 스타일 ${index + 1}" to item } +
             tabs.differentStyle.mapIndexed { index, item -> "다른 스타일 ${index + 1}" to item }
@@ -152,7 +178,7 @@ internal fun PerformanceSelectionScreen(
     }
     var expandedId by rememberSaveable(workId) {
         mutableStateOf(restoredState?.expandedPerformanceId?.takeIf { id ->
-            recommendations.any { it.second.performance.id == id }
+            tabs.all.any { it.performance.id == id }
         })
     }
     var sort by rememberSaveable(workId) {
@@ -248,35 +274,32 @@ internal fun PerformanceSelectionScreen(
                         color = MaterialTheme.colorScheme.onBackground)
                 }
             }
-            if (isPlainListing) {
-                if (recommendations.isNotEmpty()) BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val scrollable = maxWidth < 348.dp || LocalDensity.current.fontScale > 1.3f
+            if (isPlainListing && !isHomePerformance) {
+                if (recommendations.isNotEmpty()) {
                     Row(
-                        Modifier.fillMaxWidth()
-                            .then(if (scrollable) Modifier.horizontalScroll(tabScroll)
-                                else Modifier)
+                        Modifier.fillMaxWidth().horizontalScroll(tabScroll)
                             .padding(horizontal = 24.dp),
-                        horizontalArrangement = if (scrollable) Arrangement.spacedBy(8.dp)
-                            else Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            SelectionTab("선택한 연주", !allMode) {
+                        recommendations.forEach { (label, recommendation) ->
+                            SelectionTab(label,
+                                !allMode && selectedId == recommendation.performance.id) {
+                                selectedId = recommendation.performance.id
                                 allMode = false
                                 expandedId = null
                                 playbackController.pause()
                             }
-                            SelectionTab("전체 보기", allMode) {
-                                allMode = true
-                                expandedId = null
-                                playbackController.pause()
-                            }
                         }
-                        if (allMode) {
-                            PersonalizedSortControl(enabled = false, near = true, onClick = {})
+                        SelectionTab("전체 보기", allMode) {
+                            allMode = true
+                            expandedId = null
+                            playbackController.pause()
                         }
                     }
+                    if (allMode) PersonalizedSortControl(
+                        enabled = false, near = true, onClick = {},
+                        modifier = Modifier.align(Alignment.End).padding(end = 24.dp))
                 }
             } else {
                 Row(
@@ -323,7 +346,9 @@ internal fun PerformanceSelectionScreen(
                                     onExpand = {
                                         expandedId = if (expandedId == recommendation.performance.id) null
                                             else recommendation.performance.id
-                                        selectedId = recommendation.performance.id
+                                        if (!isHomePerformance && recommendations.any {
+                                                it.second.performance.id == recommendation.performance.id
+                                            }) selectedId = recommendation.performance.id
                                         playbackController.pause()
                                     })
                                 if (expandedId == recommendation.performance.id) {

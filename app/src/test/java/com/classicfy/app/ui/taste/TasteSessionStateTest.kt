@@ -12,6 +12,35 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TasteSessionStateTest {
+    @Test fun myAdditionalAbSelectionPreservesColdStartAndFavoritesAcrossSaver() {
+        val service = AteppServiceCatalog(File("src/main/assets/atepp_catalog.csv")
+            .inputStream().use(AteppCatalog::fromCsv))
+        val state = TasteSessionState()
+        state.eraResolver = { id ->
+            service.performanceByAndroidId(id)?.workId?.let { workId ->
+                service.works.find { it.id == workId }?.tasteEraGroup
+            }
+        }
+        state.completeColdStart(InitialEraChoice.BAROQUE,
+            TasteEraGroup.BAROQUE, "atepp_02075")
+        state.addFavorite("atepp_03104")
+        assertNull(state.completedAbByEra[TasteEraGroup.CLASSICAL])
+
+        state.recordCompletedAb(TasteEraGroup.CLASSICAL, "atepp_05755")
+        val saveScope = object : SaverScope {
+            override fun canBeSaved(value: Any): Boolean = true
+        }
+        val saved = with(TasteSessionState.Saver) { with(saveScope) { save(state) } }
+        val restored = requireNotNull(TasteSessionState.Saver.restore(requireNotNull(saved)))
+        restored.eraResolver = state.eraResolver
+        assertEquals("atepp_02075", restored.coldStartRecord?.preference?.performanceId)
+        assertEquals(InitialEraChoice.BAROQUE, restored.initialEraChoice)
+        assertEquals("atepp_05755", restored.completedAbByEra[TasteEraGroup.CLASSICAL]?.performanceId)
+        assertEquals(setOf("atepp_05755"),
+            restored.analysisPerformanceIdsFor(TasteEraGroup.CLASSICAL))
+        assertEquals(setOf("atepp_03104"), restored.favoritePerformanceIds)
+    }
+
     @Test fun everyCatalogPerformanceResolvesThroughItsWork() {
         val works = mockWorks.associateBy { it.id }
         for (performance in allMockPerformances()) {

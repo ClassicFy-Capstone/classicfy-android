@@ -5,7 +5,7 @@ import com.classicfy.app.ui.taste.InitialEraChoice
 import com.classicfy.app.ui.taste.TasteEraGroup
 
 internal enum class AbEntrySource { INITIAL, MY }
-internal enum class PerformanceEntrySource { COLD_START, SEARCH, FAVORITES, BACK_STACK }
+internal enum class PerformanceEntrySource { COLD_START, MY_AB, SEARCH, FAVORITES, BACK_STACK, HOME_PERFORMANCE }
 
 internal object ClassicFyDestination {
     const val SPLASH = "splash"
@@ -15,6 +15,7 @@ internal object ClassicFyDestination {
     const val COLD_START_ERA = "cold_start_era"
     const val AB_COMPARISON = "ab_comparison/{source}/{choice}/{eraGroup}"
     const val COLD_START_COMPLETE = "cold_start_complete"
+    const val MY_AB_COMPLETE = "my_ab_complete/{eraGroup}"
     const val WORK_SEARCH = "work_search"
     const val TASTE = "taste"
     const val MY_PAGE = "my_page"
@@ -28,6 +29,7 @@ internal object ClassicFyDestination {
         "ab_comparison/${source.name}/${choice.name}/${eraGroup?.name ?: "UNSET"}"
     fun myAbComparison(eraGroup: TasteEraGroup) =
         abComparison(AbEntrySource.MY, InitialEraChoice.valueOf(eraGroup.name), eraGroup)
+    fun myAbComplete(eraGroup: TasteEraGroup) = "my_ab_complete/${eraGroup.name}"
     fun eraTasteDetail(eraGroup: TasteEraGroup) = "era_taste_detail/${eraGroup.name}"
     fun performanceSelection(
         workId: String,
