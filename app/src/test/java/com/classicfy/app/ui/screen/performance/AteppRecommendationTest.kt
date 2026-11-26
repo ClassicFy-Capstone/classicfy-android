@@ -4,6 +4,13 @@ import com.classicfy.app.data.atepp.AteppCatalog
 import com.classicfy.app.ui.screen.search.mockWorks
 import com.classicfy.app.ui.screen.search.matchesSearch
 import com.classicfy.app.ui.screen.search.homePreviewWorkIds
+import com.classicfy.app.ui.screen.search.allHomeCuratedTracks
+import com.classicfy.app.ui.screen.search.recommendedHomeTracks
+import com.classicfy.app.ui.screen.search.exploringHomeTracks
+import com.classicfy.app.ui.screen.search.calmBaroqueHomeTracks
+import com.classicfy.app.ui.screen.search.softRomanticHomeTracks
+import com.classicfy.app.ui.screen.search.previewCardTitle
+import com.classicfy.app.ui.screen.search.recentHomeCoverFileName
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,6 +28,19 @@ class AteppRecommendationTest {
             File("src/main/assets/atepp_performance_display_metadata.csv")
                 .inputStream().use { display -> AteppCatalog.fromCsv(catalog, display) }
         }
+
+    @Test fun recentArtworkRequiresExactRecordingExceptForFiveDemoWorks() {
+        assertEquals(listOf("album_06.jpg", "album_07.jpg", "album_08.jpg",
+            "album_09.jpg", "album_10.jpg"), exploringHomeTracks.map {
+            recentHomeCoverFileName(it.workId, null)
+        })
+        for (track in recommendedHomeTracks + calmBaroqueHomeTracks + softRomanticHomeTracks) {
+            assertEquals(track.coverFileName,
+                recentHomeCoverFileName(track.workId, track.performanceId))
+            assertNull(recentHomeCoverFileName(track.workId, "atepp_unknown"))
+        }
+        assertNull(recentHomeCoverFileName("atepp_composition_unknown", null))
+    }
 
     @Test fun homeSelectionUsesTheClickedCatalogPerformanceWithoutDuplicateTabs() {
         val service = AteppServiceCatalog(source())
@@ -40,13 +60,22 @@ class AteppRecommendationTest {
 
     @Test fun everyHomePreviewWorkHasAnActualPlayableCatalogPerformance() {
         val service = AteppServiceCatalog(source())
-        assertEquals(6, homePreviewWorkIds.size)
-        homePreviewWorkIds.forEach { workId ->
-            val work = requireNotNull(service.catalogWorks.find { it.id == workId })
-            val item = requireNotNull(service.performancesFor(work.id).firstOrNull())
+        listOf(recommendedHomeTracks, exploringHomeTracks, calmBaroqueHomeTracks,
+            softRomanticHomeTracks).forEach { assertEquals(5, it.size) }
+        assertEquals(20, homePreviewWorkIds.size)
+        assertEquals(20, allHomeCuratedTracks.map { it.performanceId }.distinct().size)
+        assertEquals(19, allHomeCuratedTracks.map { it.coverFileName }.distinct().size)
+        allHomeCuratedTracks.forEach { track ->
+            val work = requireNotNull(service.catalogWorks.find { it.id == track.workId })
+            val item = requireNotNull(service.performanceByAndroidId(track.performanceId))
             assertEquals(work.id, item.workId)
             assertTrue(item.performer.isNotBlank())
             assertNotNull(service.metadataFor(item.id))
+        }
+        listOf("atepp_composition_559", "atepp_composition_555").forEach { workId ->
+            val work = requireNotNull(service.catalogWorks.find { it.id == workId })
+            assertTrue(work.previewCardTitle().startsWith("Bach: The Well-Tempered Clavier"))
+            assertFalse(work.previewCardTitle().contains("Bach: Bach, JS:"))
         }
     }
 

@@ -92,7 +92,7 @@ class PerformanceBrowsingNavigationTest {
         compose.onNodeWithTag("recent_work_${works[5].id}").assertExists()
     }
 
-    @Test fun recommendedCardStartsANewPathEvenWhenTheSameWorkIsRecent() {
+    @Test fun recommendedCardStartsANewPathEvenWhenHistoryExists() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
         val secondId = requireNotNull(service.nextWork("debussy_clair_de_lune")).id
@@ -100,16 +100,22 @@ class PerformanceBrowsingNavigationTest {
         compose.onNodeWithTag("next_work_button").performClick()
         compose.onNodeWithText("홈").performClick()
         compose.onNodeWithText("이어서 탐색하기").assertExists()
-        compose.onNodeWithTag("recommended_performance_atepp_03104").performClick()
+        compose.onNodeWithTag("recommended_performance_atepp_05412").performClick()
         compose.onNodeWithText("선택한 연주").assertExists()
         compose.onNodeWithText("내 스타일 1").assertExists()
         compose.onNodeWithText("다른 스타일 1").assertExists()
         compose.onNodeWithText("다른 스타일 2").assertExists()
-        compose.onNodeWithText("Emil Gilels").assertExists()
+        compose.onNodeWithText("Daniel Barenboim").assertExists()
         compose.onNodeWithTag("previous_work_button").assertIsNotEnabled()
         compose.onNodeWithText("홈").performClick()
-        compose.onNodeWithTag("recent_work_debussy_clair_de_lune").assertExists()
+        compose.onNodeWithTag("recent_work_atepp_composition_1132").assertExists()
+        compose.onNode(hasTestTag("recent_work_atepp_composition_1132") and
+            hasAnyDescendant(hasTestTag("home_cover_album_02.jpg")),
+            useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("recent_work_$secondId").assertDoesNotExist()
+        compose.onNodeWithTag("recent_work_atepp_composition_1132").performClick()
+        compose.onNodeWithText("내 스타일 1").assertExists()
+        compose.onNodeWithText("선택한 연주").assertDoesNotExist()
     }
 
     @Test fun homePerformanceSelectionRestoresAfterNextAndPrevious() {
@@ -118,33 +124,65 @@ class PerformanceBrowsingNavigationTest {
             compose.onAllNodesWithText("개발용 · 홈 바로가기").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("개발용 · 홈 바로가기").performClick()
-        compose.onNodeWithTag("recommended_performance_atepp_03104").performClick()
-        compose.onNodeWithText("Emil Gilels").assertExists()
+        compose.onNodeWithTag("recommended_performance_atepp_05412").performClick()
+        compose.onNodeWithText("Daniel Barenboim").assertExists()
         compose.onNodeWithTag("selection_tab_touch_전체 보기")
             .performScrollTo().performClick()
         compose.onNodeWithTag("atepp_performance_list").assertExists()
         compose.onNodeWithTag("selection_tab_touch_선택한 연주")
             .performScrollTo().performClick()
-        compose.onNodeWithText("Emil Gilels").assertExists()
+        compose.onNodeWithText("Daniel Barenboim").assertExists()
         compose.onNodeWithTag("next_work_button").performClick()
         compose.onNodeWithText("내 스타일 1").assertExists()
         compose.onNodeWithText("선택한 연주").assertDoesNotExist()
         compose.onNodeWithTag("previous_work_button").performClick()
         compose.onNodeWithText("내 스타일 1").assertExists()
-        compose.onNodeWithText("Emil Gilels").assertExists()
+        compose.onNodeWithText("Daniel Barenboim").assertExists()
     }
 
-    @Test fun baroqueMockCardOpensItsOwnCatalogPerformance() {
+    @Test fun baroqueCuratedCardOpensItsOwnCatalogPerformance() {
         compose.setContent { ClassicFyTheme { ClassicFyApp() } }
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("개발용 · 홈 바로가기").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("개발용 · 홈 바로가기").performClick()
         compose.onNodeWithText("차분한 바로크").assertExists()
-        compose.onNodeWithTag("baroque_performance_atepp_02648").performClick()
+        compose.onNodeWithTag("baroque_performance_atepp_02700").performClick()
         compose.onNodeWithText("선택한 연주").assertExists()
-        compose.onNodeWithText("Sviatoslav Richter").assertExists()
+        compose.onNodeWithText("Daniel Barenboim").assertExists()
         compose.onNodeWithText("시연용 추천 목록").assertDoesNotExist()
+        compose.onNodeWithText("홈").performClick()
+        compose.onNode(hasTestTag("recent_work_atepp_composition_559") and
+            hasAnyDescendant(hasTestTag("home_cover_album_11.jpg")),
+            useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun searchedWorkAndRomanticPerformanceUseTheirOwnEntryPolicies() {
+        compose.setContent { ClassicFyTheme { ClassicFyApp() } }
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("개발용 · 홈 바로가기").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("개발용 · 홈 바로가기").performClick()
+        compose.onNodeWithText("탐색중인 곡").assertDoesNotExist()
+        compose.onNodeWithTag("work_search_field").performTextInput("Gaspard de la Nuit")
+        compose.onNodeWithTag("work_search_field").performImeAction()
+        compose.onNodeWithText("Ravel: Gaspard de la nuit, M.55: Scarbo")
+            .performClick()
+        compose.onNodeWithText("내 스타일 1").assertExists()
+        compose.onNodeWithText("선택한 연주").assertDoesNotExist()
+        compose.onNodeWithText("홈").performClick()
+        compose.onNodeWithTag("romantic_performance_atepp_01120")
+            .performScrollTo()
+        compose.onNodeWithTag("work_search_content_list")
+            .performTouchInput { swipeUp() }
+        compose.onNodeWithTag("romantic_performance_atepp_01120")
+            .assertIsDisplayed().performClick()
+        compose.onNodeWithText("선택한 연주").assertExists()
+        compose.onNodeWithText("Vladimir Ashkenazy").assertExists()
+        compose.onNodeWithText("홈").performClick()
+        compose.onNode(hasTestTag("recent_work_atepp_composition_220") and
+            hasAnyDescendant(hasTestTag("home_cover_album_15.jpg")),
+            useUnmergedTree = true).assertExists()
     }
 
     @Test fun logoutClearsContinuationCards() {

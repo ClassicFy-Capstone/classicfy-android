@@ -70,6 +70,7 @@ internal fun WorkSearchScreen(
     works: List<Work> = emptyList(),
     catalogWorks: List<Work> = emptyList(),
     recentWorkIds: List<String> = emptyList(),
+    recentCoverPerformanceIds: Map<String, String> = emptyMap(),
     onRecentWorkClick: (String) -> Unit = {},
     previewPerformances: Map<String, PerformanceItem> = emptyMap(),
     onPerformanceClick: (String, String) -> Unit = { _, _ -> }
@@ -180,14 +181,16 @@ internal fun WorkSearchScreen(
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .testTag("work_search_content_list"),
             contentPadding = if (showPreview) PaddingValues(top = 24.dp, bottom = 16.dp)
                 else PaddingValues(horizontal = 24.dp, vertical = 16.dp)
         ) {
             if (showPreview) {
                 item(key = "search_preview") {
                     WorkSearchPreviewSections(catalogWorks, recentWorkIds,
-                        onRecentWorkClick, onPerformanceClick, previewPerformances)
+                        recentCoverPerformanceIds, onRecentWorkClick, onPerformanceClick,
+                        previewPerformances)
                 }
             } else if (isTyping) {
                 if (suggestions.isEmpty()) {

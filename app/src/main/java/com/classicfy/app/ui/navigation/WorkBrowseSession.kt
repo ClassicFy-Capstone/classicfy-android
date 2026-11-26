@@ -17,15 +17,15 @@ internal data class WorkBrowseTrail(
     val currentWorkId: String? get() = workIds.getOrNull(cursor)
     val previousWorkId: String? get() = workIds.getOrNull(cursor - 1)
     val forwardWorkId: String? get() = workIds.getOrNull(cursor + 1)
-    val recentWorkIds: List<String> get() = workIds.asReversed()
+    val recentWorkIds: List<String> get() = workIds.takeLast(MAX_WORKS).asReversed()
 
     fun previous(): WorkBrowseTrail =
         if (previousWorkId == null) this else copy(cursor = cursor - 1)
 
-    fun next(catalogNextWorkId: String?): WorkBrowseTrail {
+    fun next(catalogNextWorkId: String?, navigationLimit: Int = MAX_WORKS): WorkBrowseTrail {
         if (forwardWorkId != null) return copy(cursor = cursor + 1)
         if (catalogNextWorkId.isNullOrBlank() || catalogNextWorkId in workIds) return this
-        val limited = (workIds + catalogNextWorkId).takeLast(MAX_WORKS)
+        val limited = (workIds + catalogNextWorkId).takeLast(navigationLimit)
         return WorkBrowseTrail(limited, limited.lastIndex)
     }
 
@@ -39,8 +39,9 @@ internal data class WorkBrowseTrail(
 
         fun start(workId: String) = WorkBrowseTrail(listOf(workId), 0)
 
-        fun restore(workIds: List<String>, cursor: Int): WorkBrowseTrail {
-            val limited = workIds.distinct().takeLast(MAX_WORKS)
+        fun restore(workIds: List<String>, cursor: Int,
+                    navigationLimit: Int = MAX_WORKS): WorkBrowseTrail {
+            val limited = workIds.distinct().takeLast(navigationLimit)
             return if (limited.isEmpty()) Empty
             else WorkBrowseTrail(limited, cursor.coerceIn(0, limited.lastIndex))
         }
@@ -55,13 +56,17 @@ internal class WorkBrowseSession {
         private set
     var eraGroup by mutableStateOf<TasteEraGroup?>(null)
         private set
+    private var navigationLimit = WorkBrowseTrail.MAX_WORKS
     private var homeWorkId by mutableStateOf<String?>(null)
     private var homePerformanceId by mutableStateOf<String?>(null)
     private val snapshots = mutableStateMapOf<String, PerformanceScreenSnapshot>()
 
     fun start(workId: String, source: PerformanceEntrySource,
-              era: TasteEraGroup? = null, selectedPerformanceId: String? = null) {
+              era: TasteEraGroup? = null, selectedPerformanceId: String? = null,
+              navigationLimit: Int = WorkBrowseTrail.MAX_WORKS) {
         trail = WorkBrowseTrail.start(workId)
+        this.navigationLimit = navigationLimit.coerceIn(WorkBrowseTrail.MAX_WORKS,
+            WorkBrowseTrail.MAX_WORKS + 1)
         entrySource = source
         eraGroup = era
         homeWorkId = workId.takeIf { source == PerformanceEntrySource.HOME_PERFORMANCE &&
@@ -76,19 +81,24 @@ internal class WorkBrowseSession {
     fun snapshotFor(workId: String): PerformanceScreenSnapshot? = snapshots[workId]
 
     fun sourceFor(workId: String): PerformanceEntrySource =
-        if (workId == homeWorkId) PerformanceEntrySource.HOME_PERFORMANCE
+        if (entrySource == PerformanceEntrySource.HOME_PERFORMANCE && workId == homeWorkId)
+            PerformanceEntrySource.HOME_PERFORMANCE
         else if (entrySource == PerformanceEntrySource.HOME_PERFORMANCE)
             PerformanceEntrySource.SEARCH else entrySource
 
     fun homeSelectionFor(workId: String): String? =
-        homePerformanceId.takeIf { workId == homeWorkId }
+        homePerformanceId.takeIf {
+            entrySource == PerformanceEntrySource.HOME_PERFORMANCE && workId == homeWorkId
+        }
+
+    /** Retains only the exact home recording while its selected snapshot still matches. */
+    fun coverPerformanceFor(workId: String): String? =
+        homePerformanceId.takeIf { workId == homeWorkId &&
+            snapshots[workId]?.selectedPerformanceId == it }
 
     fun useGeneralEntryForContinuation() {
-        homeWorkId = null
-        homePerformanceId = null
-        if (entrySource == PerformanceEntrySource.HOME_PERFORMANCE) {
-            entrySource = PerformanceEntrySource.SEARCH
-        }
+        entrySource = PerformanceEntrySource.SEARCH
+        eraGroup = null
     }
 
     fun saveSnapshot(workId: String, snapshot: PerformanceScreenSnapshot) {
@@ -103,7 +113,7 @@ internal class WorkBrowseSession {
 
     fun next(catalogNextWorkId: String?): String? {
         val oldTrail = trail
-        trail = trail.next(catalogNextWorkId)
+        trail = trail.next(catalogNextWorkId, navigationLimit)
         snapshots.keys.toList().filter { it !in trail.workIds }.forEach(snapshots::remove)
         if (homeWorkId !in trail.workIds) {
             homeWorkId = null
@@ -123,6 +133,7 @@ internal class WorkBrowseSession {
         trail = WorkBrowseTrail.Empty
         entrySource = PerformanceEntrySource.BACK_STACK
         eraGroup = null
+        navigationLimit = WorkBrowseTrail.MAX_WORKS
         homeWorkId = null
         homePerformanceId = null
         snapshots.clear()
@@ -136,6 +147,7 @@ internal class WorkBrowseSession {
                 mapOf(
                     "workIds" to ArrayList(session.trail.workIds),
                     "cursor" to session.trail.cursor,
+                    "navigationLimit" to session.navigationLimit,
                     "source" to session.entrySource.name,
                     "era" to session.eraGroup?.name.orEmpty(),
                     "homeWorkId" to session.homeWorkId.orEmpty(),
@@ -151,9 +163,12 @@ internal class WorkBrowseSession {
             },
             restore = { saved ->
                 WorkBrowseSession().apply {
+                    navigationLimit = (saved["navigationLimit"] as? Int
+                        ?: WorkBrowseTrail.MAX_WORKS).coerceIn(WorkBrowseTrail.MAX_WORKS,
+                        WorkBrowseTrail.MAX_WORKS + 1)
                     trail = WorkBrowseTrail.restore(
                         (saved["workIds"] as? ArrayList<*>)?.filterIsInstance<String>().orEmpty(),
-                        saved["cursor"] as? Int ?: 0
+                        saved["cursor"] as? Int ?: 0, navigationLimit
                     )
                     entrySource = runCatching {
                         PerformanceEntrySource.valueOf(saved["source"] as String)

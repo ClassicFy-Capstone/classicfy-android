@@ -107,6 +107,24 @@ internal fun homePerformanceRecommendations(
     }
 }
 
+/** Uses the five demo works first, then resumes service catalog order without revisiting them. */
+internal fun nextSequencedServiceWork(
+    workId: String,
+    sequence: List<String>,
+    catalog: AteppServiceCatalog?
+): Work? {
+    val index = sequence.indexOf(workId)
+    if (index >= 0 && index < sequence.lastIndex) {
+        val nextId = sequence[index + 1]
+        return catalog?.catalogWorks?.firstOrNull { it.id == nextId }
+    }
+    var next = catalog?.nextWork(workId)
+    while (next != null && next.id in sequence) {
+        next = catalog?.nextWork(next.id)
+    }
+    return next
+}
+
 /** Temporary catalog-order labels for service works until ranking supplies real categories. */
 internal fun generalPerformanceRecommendations(
     all: List<PerformanceRecommendation>, workId: String
@@ -142,7 +160,8 @@ internal fun PerformanceSelectionScreen(
     forwardWorkId: String? = null,
     onPreviousWorkClick: () -> Unit = {},
     restoredState: PerformanceScreenSnapshot? = null,
-    onScreenStateChange: (PerformanceScreenSnapshot) -> Unit = {}
+    onScreenStateChange: (PerformanceScreenSnapshot) -> Unit = {},
+    browseSequence: List<String>? = null
 ) {
     val work = works.find { it.id == workId } ?: return
     val isServiceWork = AteppIds.compositionId(work.id) != null
@@ -217,7 +236,9 @@ internal fun PerformanceSelectionScreen(
         playbackController.pause()
         onWorkClick(it.id)
     }
-    val catalogNext = if (serviceOnly) serviceCatalog?.nextWork(workId)
+    val catalogNext = if (browseSequence != null)
+        nextSequencedServiceWork(workId, browseSequence, serviceCatalog)
+    else if (serviceOnly) serviceCatalog?.nextWork(workId)
     else if (isServiceWork && browsingEra == null)
         works.getOrNull(works.indexOfFirst { it.id == workId } + 1)
     else nextCatalogWork(workId, browsingEra)

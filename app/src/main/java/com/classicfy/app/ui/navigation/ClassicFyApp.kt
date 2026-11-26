@@ -67,7 +67,7 @@ import com.classicfy.app.ui.screen.radio.RadioQueueScreen
 import com.classicfy.app.ui.screen.performance.mockPerformanceById
 import com.classicfy.app.ui.screen.performance.audioAssetPathFor
 import com.classicfy.app.ui.screen.search.WorkSearchScreen
-import com.classicfy.app.ui.screen.search.homePreviewWorkIds
+import com.classicfy.app.ui.screen.search.allHomeCuratedTracks
 import com.classicfy.app.ui.screen.signup.SignUpScreen
 import com.classicfy.app.ui.screen.signup.SignUpCompleteScreen
 import com.classicfy.app.ui.screen.splash.SplashScreen
@@ -87,9 +87,10 @@ fun ClassicFyApp(unsureEraIndex: (Int) -> Int = { Random.Default.nextInt(it) }) 
     val searchableWorks = remember(serviceCatalog) { serviceCatalog?.catalogWorks.orEmpty() }
     val selectionWorks = remember(serviceCatalog) { serviceCatalog?.works ?: mockWorks }
     val homePreviewPerformances = remember(serviceCatalog) {
-        homePreviewWorkIds.mapNotNull { workId ->
-            serviceCatalog?.performancesFor(workId)?.firstOrNull()
-                ?.let { workId to it }
+        allHomeCuratedTracks.mapNotNull { track ->
+            serviceCatalog?.performanceByAndroidId(track.performanceId)
+                ?.takeIf { it.workId == track.workId }
+                ?.let { track.performanceId to it }
         }.toMap()
     }
     val resolvePerformance = { id: String ->
@@ -412,10 +413,15 @@ fun ClassicFyApp(unsureEraIndex: (Int) -> Int = { Random.Default.nextInt(it) }) 
                 ColdStartCompleteScreen(
                     onContinue = {
                         val era = tasteSession.coldStartRecord?.preference?.eraGroup
-                        val firstWork = serviceCatalog?.catalogWorks
-                            ?.firstOrNull { it.tasteEraGroup == era }
+                        val demoWorkIds = demoColdStartWorkIds(era, isDebuggable, serviceCatalog)
+                        val firstWork = serviceCatalog?.catalogWorks?.firstOrNull { work ->
+                            if (demoWorkIds != null) work.id == demoWorkIds.first()
+                            else work.tasteEraGroup == era
+                        }
                         if (firstWork != null) {
-                            browseSession.start(firstWork.id, PerformanceEntrySource.COLD_START, era)
+                            browseSession.start(firstWork.id, PerformanceEntrySource.COLD_START, era,
+                                navigationLimit = if (demoWorkIds != null) demoWorkIds.size + 1
+                                    else WorkBrowseTrail.MAX_WORKS)
                         }
                         navController.navigate(
                             if (firstWork != null) ClassicFyDestination.performanceSelection(
@@ -463,6 +469,9 @@ fun ClassicFyApp(unsureEraIndex: (Int) -> Int = { Random.Default.nextInt(it) }) 
                     catalogWorks = serviceCatalog?.catalogWorks.orEmpty(),
                     previewPerformances = homePreviewPerformances,
                     recentWorkIds = browseSession.trail.recentWorkIds,
+                    recentCoverPerformanceIds = browseSession.trail.recentWorkIds.mapNotNull {
+                        workId -> browseSession.coverPerformanceFor(workId)?.let { workId to it }
+                    }.toMap(),
                     onSearchTabClick = openEmptyWorkSearch,
                     onTasteTabClick = openTaste,
                     onMyTabClick = openMyPage,
@@ -590,7 +599,10 @@ fun ClassicFyApp(unsureEraIndex: (Int) -> Int = { Random.Default.nextInt(it) }) 
                     onMyTabClick = { leaveBrowsing(ClassicFyDestination.MY_PAGE) },
                     initialPerformanceId = initialPerformanceId,
                     homePerformanceEntry = entrySource == PerformanceEntrySource.HOME_PERFORMANCE,
-                    browsingEra = entryEra
+                    browsingEra = entryEra,
+                    browseSequence = if (entrySource == PerformanceEntrySource.COLD_START &&
+                        browseSession.entrySource == PerformanceEntrySource.COLD_START)
+                        demoColdStartWorkIds(entryEra, isDebuggable, serviceCatalog) else null
                 )
             }
             composable(ClassicFyDestination.TASTE) {

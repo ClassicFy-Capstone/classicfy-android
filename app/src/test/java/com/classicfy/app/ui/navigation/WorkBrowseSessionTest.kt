@@ -8,6 +8,29 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class WorkBrowseSessionTest {
+    @Test fun demoNavigationKeepsSixWorkBackPathButOnlyFiveRecentCardsAfterSaver() {
+        val session = WorkBrowseSession()
+        session.start("A", PerformanceEntrySource.COLD_START,
+            com.classicfy.app.ui.taste.TasteEraGroup.ROMANTIC_IMPRESSIONIST,
+            navigationLimit = 6)
+        listOf("B", "C", "D", "E", "F").forEach(session::next)
+        assertEquals(listOf("A", "B", "C", "D", "E", "F"), session.trail.workIds)
+        assertEquals(listOf("F", "E", "D", "C", "B"), session.trail.recentWorkIds)
+        val scope = object : SaverScope {
+            override fun canBeSaved(value: Any): Boolean = true
+        }
+        val saved = with(WorkBrowseSession.Saver) { with(scope) { save(session) } }
+        val restored = requireNotNull(WorkBrowseSession.Saver.restore(requireNotNull(saved)))
+        repeat(5) { restored.previous() }
+        assertEquals("A", restored.trail.currentWorkId)
+        assertNull(restored.previous())
+        repeat(5) { restored.next("unrelated") }
+        assertEquals("F", restored.trail.currentWorkId)
+        assertEquals("G", restored.next("G"))
+        assertEquals(listOf("B", "C", "D", "E", "F", "G"), restored.trail.workIds)
+        assertEquals(listOf("G", "F", "E", "D", "C"), restored.trail.recentWorkIds)
+    }
+
     @Test fun myAbEntryKeepsItsEraAndGeneralTabsOriginAcrossNavigationAndSaver() {
         val session = WorkBrowseSession()
         session.start("first", PerformanceEntrySource.MY_AB,
@@ -47,6 +70,7 @@ class WorkBrowseSessionTest {
             selectedPerformanceId = "A2")
         assertEquals(PerformanceEntrySource.HOME_PERFORMANCE, session.sourceFor("A"))
         assertEquals("A2", session.homeSelectionFor("A"))
+        assertEquals("A2", session.coverPerformanceFor("A"))
         session.next("B")
         assertEquals(PerformanceEntrySource.SEARCH, session.sourceFor("B"))
         session.previous()
@@ -57,9 +81,13 @@ class WorkBrowseSessionTest {
         val restored = requireNotNull(WorkBrowseSession.Saver.restore(requireNotNull(saved)))
         assertEquals(PerformanceEntrySource.HOME_PERFORMANCE, restored.sourceFor("A"))
         assertEquals("A2", restored.homeSelectionFor("A"))
+        assertEquals("A2", restored.coverPerformanceFor("A"))
         restored.useGeneralEntryForContinuation()
         assertEquals(PerformanceEntrySource.SEARCH, restored.sourceFor("A"))
         assertNull(restored.homeSelectionFor("A"))
+        assertEquals("A2", restored.coverPerformanceFor("A"))
+        restored.saveSnapshot("A", PerformanceScreenSnapshot(selectedPerformanceId = "A3"))
+        assertNull(restored.coverPerformanceFor("A"))
     }
 
     @Test fun previousThenNextRevisitsForwardHistoryWithoutReordering() {

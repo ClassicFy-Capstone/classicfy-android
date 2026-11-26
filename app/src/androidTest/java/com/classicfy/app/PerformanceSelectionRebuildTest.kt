@@ -720,6 +720,40 @@ class PerformanceSelectionRebuildTest {
         compose.runOnIdle { playback.release() }
     }
 
+    @Test fun demoColdStartSequenceContinuesIntoServiceCatalogAfterFifthWork() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        val playback = PlaybackController(context)
+        val sequence = listOf("atepp_composition_723", "atepp_composition_649",
+            "atepp_composition_1544", "atepp_composition_667", "atepp_composition_673")
+        var currentWorkId by mutableStateOf(sequence.first())
+        compose.setContent {
+            ClassicFyTheme {
+                PerformanceSelectionScreen(
+                    workId = currentWorkId, works = service.works,
+                    serviceCatalog = service, serviceOnly = true,
+                    playbackController = playback,
+                    browseSequence = sequence,
+                    onBackClick = {}, onWorkClick = { currentWorkId = it }, onDirectPlay = {},
+                    favoriteIds = emptySet(), onFavoriteToggle = {},
+                    onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
+                )
+            }
+        }
+        sequence.drop(1).forEach { expected ->
+            compose.onNodeWithTag("next_work_button").assertIsEnabled().performClick()
+            compose.runOnIdle { assertEquals(expected, currentWorkId) }
+        }
+        compose.onNodeWithText("준비된 작품을 모두 둘러봤어요.").assertDoesNotExist()
+        compose.onNodeWithTag("next_work_button").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals("atepp_composition_674", currentWorkId) }
+        compose.onNodeWithText("내 스타일 1").assertExists()
+        compose.onNodeWithText("선택한 연주").assertDoesNotExist()
+        compose.onNodeWithTag("next_work_button").assertIsEnabled().performClick()
+        compose.runOnIdle { assertEquals("atepp_composition_675", currentWorkId) }
+        compose.runOnIdle { playback.release() }
+    }
+
     @Test fun normalSearchRouteOpensTheSameSelectionScreen() {
         compose.setContent { ClassicFyTheme { ClassicFyApp() } }
         compose.waitUntil(10_000) {

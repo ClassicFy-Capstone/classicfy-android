@@ -1,6 +1,7 @@
 package com.classicfy.app.ui.screen.search
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,7 +26,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -34,33 +38,35 @@ import com.classicfy.app.ui.screen.performance.PerformanceItem
 import com.classicfy.app.ui.display.formatWorkDisplayTitle
 import com.classicfy.app.ui.theme.CompactUiSizes
 
-// These exact composition IDs are curated from the bundled ATEPP Catalog.
-private val previewWorkIds = listOf(
-    "debussy_clair_de_lune", "atepp_composition_123", "atepp_composition_1656"
-)
-private val baroquePreviewWorkIds = listOf(
-    "atepp_composition_546", "atepp_composition_526", "atepp_composition_465"
-)
-internal val homePreviewWorkIds = (previewWorkIds + baroquePreviewWorkIds).distinct()
-
-internal fun Work.previewCardTitle(): String = formatWorkDisplayTitle(composer, title)
+internal fun Work.previewCardTitle(): String {
+    // Two selected ATEPP Bach works already start with an abbreviated composer credit.
+    val homeTitle = if (composer == "Johann Sebastian Bach" &&
+        title.startsWith("Bach, JS:", ignoreCase = true)) {
+        title.substringAfter(':').trimStart()
+    } else title
+    return formatWorkDisplayTitle(composer, homeTitle)
+}
 
 @Composable
 internal fun WorkSearchPreviewSections(
     works: List<Work>,
     recentWorkIds: List<String>,
+    recentCoverPerformanceIds: Map<String, String>,
     onRecentWorkClick: (String) -> Unit,
     onPerformanceClick: (String, String) -> Unit,
     previewPerformances: Map<String, PerformanceItem>
 ) {
     val byId = works.associateBy(Work::id)
-    val recentWorks = recentWorkIds.take(5).mapNotNull(byId::get).map { PreviewCard(it) }
-    fun performanceCards(ids: List<String>) = ids.mapNotNull { id ->
-        val work = byId[id] ?: return@mapNotNull null
-        val performance = previewPerformances[id]
-            ?.takeIf { it.workId == id && it.performer.isNotBlank() }
+    val recentWorks = recentWorkIds.take(5).mapNotNull(byId::get).map { work ->
+        PreviewCard(work, coverFileName = recentHomeCoverFileName(
+            work.id, recentCoverPerformanceIds[work.id]))
+    }
+    fun performanceCards(tracks: List<HomeCuratedTrack>) = tracks.mapNotNull { track ->
+        val work = byId[track.workId] ?: return@mapNotNull null
+        val performance = previewPerformances[track.performanceId]
+            ?.takeIf { it.workId == track.workId && it.performer.isNotBlank() }
             ?: return@mapNotNull null
-        PreviewCard(work, performance)
+        PreviewCard(work, performance, track.coverFileName)
     }
     Column(verticalArrangement = Arrangement.spacedBy(24.dp)) {
         if (recentWorks.isNotEmpty()) {
@@ -68,19 +74,27 @@ internal fun WorkSearchPreviewSections(
                 baroqueArtwork = { it.work.era == MusicEra.BAROQUE },
                 onCardClick = { onRecentWorkClick(it.work.id) }, recent = true)
         }
-        PreviewMusicSection("추천 연주", performanceCards(previewWorkIds),
+        PreviewMusicSection("추천 연주", performanceCards(recommendedHomeTracks),
             baroqueArtwork = { false },
             onCardClick = { onPerformanceClick(it.work.id, requireNotNull(it.performance).id) },
             cardTagPrefix = "recommended_performance_")
-        // These are catalog recordings for a UI demo; their calmness is not verified.
-        PreviewMusicSection("차분한 바로크", performanceCards(baroquePreviewWorkIds),
+        // The category names come from the team's selected home dataset.
+        PreviewMusicSection("차분한 바로크", performanceCards(calmBaroqueHomeTracks),
             baroqueArtwork = { true },
             onCardClick = { onPerformanceClick(it.work.id, requireNotNull(it.performance).id) },
             cardTagPrefix = "baroque_performance_")
+        PreviewMusicSection("부드러운 낭만주의", performanceCards(softRomanticHomeTracks),
+            baroqueArtwork = { false },
+            onCardClick = { onPerformanceClick(it.work.id, requireNotNull(it.performance).id) },
+            cardTagPrefix = "romantic_performance_")
     }
 }
 
-private data class PreviewCard(val work: Work, val performance: PerformanceItem? = null)
+private data class PreviewCard(
+    val work: Work,
+    val performance: PerformanceItem? = null,
+    val coverFileName: String? = null
+)
 
 @Composable
 private fun PreviewMusicSection(
@@ -105,7 +119,7 @@ private fun PreviewMusicSection(
             items(cards, key = { it.performance?.id ?: it.work.id }) { card ->
                 PreviewMusicCard(card, baroqueArtwork(card),
                     if (recent) "recent_work_${card.work.id}"
-                    else cardTagPrefix?.let { "$it${card.performance?.id}" }) {
+                    else cardTagPrefix?.let { "$it${card.performance?.id ?: card.work.id}" }) {
                     onCardClick(card)
                 }
             }
@@ -128,7 +142,16 @@ private fun PreviewMusicCard(
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
-            if (baroqueArtwork) BaroqueArtwork() else RhythmArtwork()
+            val cover = homeCoverResource(LocalContext.current, card.coverFileName)
+            if (cover != null) {
+                Image(
+                    painter = painterResource(cover),
+                    contentDescription = "앨범 표지",
+                    modifier = Modifier.fillMaxSize()
+                        .testTag("home_cover_${card.coverFileName}"),
+                    contentScale = ContentScale.Crop
+                )
+            } else if (baroqueArtwork) BaroqueArtwork() else RhythmArtwork()
         }
         Spacer(Modifier.height(10.dp))
         Text(
