@@ -313,7 +313,7 @@ class TastePerformanceListScreenTest {
             .fetchSemanticsNode().config[SemanticsProperties.StateDescription]
         compose.waitUntil(35_000) { status().contains("준비 완료") }
         assertFalse("Opening the accordion must not autoplay", playingController?.isPlaying == true)
-        compose.onNodeWithTag("taste_full_player_$id").performTouchInput { click() }
+        compose.onNodeWithTag("taste_full_${id}_toggle").performClick()
         compose.waitUntil(30_000) { playingController?.isPlaying == true }
         val controller = requireNotNull(playingController)
         assertTrue("Full video must start before the highlight at $highlightStart",
@@ -432,7 +432,7 @@ class TastePerformanceListScreenTest {
 
         compose.onNodeWithTag("taste_row_$firstId").performClick()
         compose.waitUntil(35_000) { ready(firstId) }
-        compose.onNodeWithTag("taste_full_player_$firstId").performTouchInput { click() }
+        compose.onNodeWithTag("taste_full_${firstId}_toggle").performClick()
         compose.waitUntil(30_000) { playingController?.isPlaying == true }
         val oldController = requireNotNull(playingController)
         compose.onNodeWithTag("taste_row_$secondId").performClick()
@@ -443,7 +443,7 @@ class TastePerformanceListScreenTest {
         compose.onNodeWithTag("taste_row_$firstId").performClick()
         compose.waitUntil(35_000) { ready(firstId) }
         playingController = null
-        compose.onNodeWithTag("taste_full_player_$firstId").performTouchInput { click() }
+        compose.onNodeWithTag("taste_full_${firstId}_toggle").performClick()
         compose.waitUntil(30_000) { playingController?.isPlaying == true }
         val reopenedController = requireNotNull(playingController)
         compose.onNodeWithText("MY").performClick()

@@ -429,7 +429,7 @@ class AbComparisonHighlightTest {
         capture("ab_highlight_coldstart_complete.png")
         compose.onNodeWithText("추천 보러 가기").performClick()
         compose.waitUntil(15_000) {
-            compose.onAllNodesWithText("Clair de lune", substring = true)
+            compose.onAllNodesWithText("Scarbo", substring = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
     }

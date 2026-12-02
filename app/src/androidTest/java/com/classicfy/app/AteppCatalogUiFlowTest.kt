@@ -162,7 +162,7 @@ class AteppCatalogUiFlowTest {
         compose.onNodeWithTag("favorite_atepp_05798").assertDoesNotExist()
         compose.runOnIdle { selectedWork.value = "atepp_composition_1222" }
         compose.onNodeWithTag("favorite_$firstVisibleId").assertExists()
-        compose.onNodeWithText("전체 보기").performClick()
+        compose.onNodeWithTag("selection_tab_touch_전체 보기").performScrollTo().performClick()
         compose.onNodeWithTag("atepp_performance_list").performScrollToIndex(54)
         compose.runOnIdle { playback.release() }
     }
@@ -208,7 +208,7 @@ class AteppCatalogUiFlowTest {
         }
         compose.onNodeWithTag("favorite_atepp_05165").assertExists()
         compose.onNodeWithTag("favorite_atepp_05167").assertDoesNotExist()
-        compose.onNodeWithText("전체 보기").performClick()
+        compose.onNodeWithTag("selection_tab_touch_전체 보기").performScrollTo().performClick()
         ids.forEach { id ->
             compose.onNodeWithTag("atepp_performance_list")
                 .performScrollToNode(hasTestTag("favorite_$id"))

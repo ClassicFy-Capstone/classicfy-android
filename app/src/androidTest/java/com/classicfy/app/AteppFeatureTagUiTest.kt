@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
@@ -77,7 +78,7 @@ class AteppFeatureTagUiTest {
             .fetchSemanticsNode().boundsInRoot
         val selectedGapDp = (selectedHighlightLabel.top - player.bottom) / compose.density.density
         assertTrue("Selected video-to-label gap is ${selectedGapDp}dp", selectedGapDp in 11f..13f)
-        compose.onNodeWithText("전체 보기").performClick()
+        compose.onNodeWithTag("selection_tab_touch_전체 보기").performScrollTo().performClick()
         compose.onNodeWithTag("atepp_performance_list")
             .performScrollToNode(hasTestTag("expand_${first.id}"))
         val summaryBefore = compose.onNodeWithTag("performer_summary_${first.id}")

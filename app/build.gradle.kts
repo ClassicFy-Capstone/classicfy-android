@@ -37,6 +37,12 @@ android {
             )
         }
     }
+    // deviceRegression reuses the debug-only cover artwork; nonDebugRegression and release do not.
+    sourceSets {
+        getByName("deviceRegression") {
+            res.srcDir("src/debug/res")
+        }
+    }
     // Keep the normal debug test target unchanged unless device regression is requested.
     if (providers.gradleProperty("classicfy.deviceRegression").orNull == "true") {
         testBuildType = "deviceRegression"
