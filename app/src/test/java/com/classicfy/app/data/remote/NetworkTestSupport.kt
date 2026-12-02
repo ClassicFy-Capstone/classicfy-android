@@ -33,12 +33,13 @@ fun harness(
     token: String? = FAKE_TOKEN,
     connect: Duration = Duration.ofSeconds(5),
     read: Duration = Duration.ofSeconds(5),
-    call: Duration = Duration.ofSeconds(10)
+    call: Duration = Duration.ofSeconds(10),
+    basePath: String = "/api/"
 ): TestHarness {
     val server = MockWebServer().also { it.start() }
     val tokens = MutableToken(token)
     val config = ApiConfig.createForLoopbackTest(
-        server.url("/api/"), connectTimeout = connect, readTimeout = read,
+        server.url(basePath), connectTimeout = connect, readTimeout = read,
         writeTimeout = Duration.ofSeconds(5), callTimeout = call
     )
     return TestHarness(server, tokens, config, HttpClientFactory.create(config, tokens))
