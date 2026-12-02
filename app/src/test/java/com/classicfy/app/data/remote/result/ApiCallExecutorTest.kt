@@ -8,6 +8,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.SerializationException
 import okhttp3.MediaType.Companion.toMediaType
@@ -21,6 +24,7 @@ import retrofit2.HttpException
 import retrofit2.Response
 import okio.buffer
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicReference
 import java.io.InterruptedIOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -160,5 +164,62 @@ class ApiCallExecutorTest {
         // Known limit: a plain InterruptedIOException (not a cancellation) cannot be told apart
         // from OkHttp's call timeout without matching message text, so it maps to Timeout.
         assertSame(ApiError.Timeout, failure(InterruptedIOException("interrupted")))
+    }
+
+    /**
+     * Cancels the running coroutine from inside the call and then throws [t]. If executeApiCall
+     * returned a Failure, [returned] would be set; a correct executor throws instead.
+     */
+    private fun runCancelledWith(t: Throwable): Pair<Any?, Boolean> = runBlocking {
+        val returned = AtomicReference<ApiResult<Unit>?>(null)
+        val job = launch {
+            val r = executeApiCall<Unit> {
+                currentCoroutineContext().job.cancel()
+                throw t
+            }
+            returned.set(r) // only reachable if the cancellation was swallowed
+        }
+        job.join()
+        returned.get() to job.isCancelled
+    }
+
+    @Test fun cancellationWinsOverEveryKnownFailure() {
+        val failures = listOf<Throwable>(
+            IOException("x"), MissingAccessTokenException(), ForeignOriginException(),
+            SerializationException("x"), http(503, """{"detail":"x"}"""), http(401),
+            SocketTimeoutException("x"), InterruptedIOException("x")
+        )
+        for (t in failures) {
+            val (returned, cancelled) = runCancelledWith(t)
+            assertEquals("Failure must not be returned for ${t.javaClass.simpleName}", null, returned)
+            assertTrue("coroutine must end cancelled for ${t.javaClass.simpleName}", cancelled)
+        }
+    }
+
+    @Test fun errorBodyIsClosedEvenWhenTheCallerWasCancelled() {
+        var closed = false
+        val body = object : okhttp3.ResponseBody() {
+            override fun contentType() = null
+            override fun contentLength() = -1L
+            override fun source() = okio.Buffer().writeUtf8("""{"detail":"x"}""").also { }.let {
+                object : okio.ForwardingSource(it) {
+                    override fun close() { closed = true; super.close() }
+                }.buffer()
+            }
+        }
+        val raw = okhttp3.Response.Builder().code(500).message("m").protocol(okhttp3.Protocol.HTTP_1_1)
+            .request(okhttp3.Request.Builder().url("http://localhost/").build()).build()
+        val (returned, cancelled) = runCancelledWith(HttpException(Response.error<Any>(body, raw)))
+        assertEquals(null, returned)
+        assertTrue(cancelled)
+        assertTrue("error body must still be closed", closed)
+    }
+
+    @Test fun sameFailuresInAnActiveCoroutineStillReturnFailure() {
+        assertSame(ApiError.Network, failure(IOException("x")))
+        assertSame(ApiError.AuthenticationRequired, failure(MissingAccessTokenException()))
+        assertSame(ApiError.ForeignOrigin, failure(ForeignOriginException()))
+        assertSame(ApiError.ResponseContract, failure(SerializationException("x")))
+        assertEquals(503, failure(http(503)).httpStatus)
     }
 }

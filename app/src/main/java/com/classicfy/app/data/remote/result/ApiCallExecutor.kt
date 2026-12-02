@@ -16,33 +16,37 @@ import java.io.InterruptedIOException
  *
  * Policy:
  * - [CancellationException] is always rethrown; a cancelled coroutine never gets a Failure, even
- *   when OkHttp reports the cancel as an IOException (checked with ensureActive).
+ *   when the cancel surfaces as an IOException or overlaps any other known failure (every
+ *   failure path ends in ensureActive before a Failure is returned).
  * - Only known failure types are mapped. Programming errors (IllegalArgument/State, NPE, Error)
  *   are not caught: hiding them as "network failure" would mask bugs.
  * - No retry, no token refresh, no re-authentication here.
  * - [ApiConfigurationException] happens before a client exists, so it is handled by
  *   [configurationResult], not by this executor.
  */
-suspend fun <T> executeApiCall(call: suspend () -> T): ApiResult<T> =
-    try {
-        ApiResult.Success(call())
+suspend fun <T> executeApiCall(call: suspend () -> T): ApiResult<T> {
+    val error: ApiError = try {
+        return ApiResult.Success(call())
     } catch (e: CancellationException) {
         throw e
     } catch (e: HttpException) {
-        ApiResult.Failure(classifyHttp(e.code(), ApiErrorParser.parse(e.response()?.errorBody())))
+        // The error body is read and closed here, before the cancellation check below.
+        classifyHttp(e.code(), ApiErrorParser.parse(e.response()?.errorBody()))
     } catch (e: SerializationException) {
-        ApiResult.Failure(ApiError.ResponseContract)
+        ApiError.ResponseContract
     } catch (e: MissingAccessTokenException) { // IOException subclass: must precede IOException
-        ApiResult.Failure(ApiError.AuthenticationRequired)
+        ApiError.AuthenticationRequired
     } catch (e: ForeignOriginException) {
-        ApiResult.Failure(ApiError.ForeignOrigin)
+        ApiError.ForeignOrigin
     } catch (e: InterruptedIOException) { // SocketTimeoutException and OkHttp call timeout
-        currentCoroutineContext().ensureActive()
-        ApiResult.Failure(ApiError.Timeout)
+        ApiError.Timeout
     } catch (e: IOException) {
-        currentCoroutineContext().ensureActive()
-        ApiResult.Failure(ApiError.Network)
+        ApiError.Network
     }
+    // A known failure never hides a cancellation: if the caller was cancelled, this throws.
+    currentCoroutineContext().ensureActive()
+    return ApiResult.Failure(error)
+}
 
 /** Builds a client/config step that may throw [ApiConfigurationException]. */
 fun <T> configurationResult(create: () -> T): ApiResult<T> =

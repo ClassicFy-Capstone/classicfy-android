@@ -40,7 +40,8 @@ MockWebServer(테스트) 또는 향후 실제 Backend
 ## 3. Base URL 설정
 
 - Gradle Property: `-Pclassicfy.apiBaseUrl=https://<host>/` → `BuildConfig.API_BASE_URL`.
-- 형식 규칙(빌드 시 검증): `https://`, 호스트(선택 포트), 경로, 끝의 `/`. 자격 증명·쿼리·프래그먼트 불가.
+- Gradle 빌드 검증(기본 형식): `https://`, 호스트(선택 포트), `/`로 시작하는 경로, 허용 문자(`A-Za-z0-9._~/-`)만 허용한다. 이 정규식은 경로 끝의 `/`까지 강제하지 않는다.
+- `ApiConfig`의 최종 검증(URL 해석 후): HTTPS, 자격 증명·쿼리·프래그먼트 불가, 경로가 `/`로 끝나야 함. 끝 `/`가 없으면 `ApiConfigurationException`이다.
 - 값이 없으면 빈 문자열(미설정)이며, 이때 `ApiConfig.create("")`는 `ApiConfigurationException`을 던진다. 운영 주소는 확정되지 않았고 추정하지 않는다.
 - Base URL은 **서버 루트 또는 프록시 접두사**여야 한다. Endpoint 경로가 상대 경로(`api/v1/...`)이기 때문이다.
 

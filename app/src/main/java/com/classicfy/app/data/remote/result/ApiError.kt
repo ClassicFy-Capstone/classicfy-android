@@ -1,9 +1,12 @@
 package com.classicfy.app.data.remote.result
 
 /**
- * Structured failure of a Backend call. It holds classification and bounded, sanitized server
- * text only; it never holds tokens, URLs, request/response bodies or raw exceptions, and it has
- * no user-facing wording (the UI layer maps these to its own messages).
+ * Structured failure of a Backend call. It does not keep the request headers, the request URL,
+ * the raw response body or the original exception, and it has no user-facing wording.
+ *
+ * The bounded server `detail` it may carry is untrusted text and can itself contain sensitive
+ * values. Never log a whole [ApiError] or [ErrorDetail], and never show `detail` in the UI
+ * automatically: the UI layer maps the error type to its own safe message.
  */
 sealed interface ApiError {
     /** HTTP status when the failure came from a response, otherwise null. */
@@ -61,7 +64,11 @@ sealed interface ApiError {
     data object Configuration : ApiError
 }
 
-/** Sanitized, length-bounded server text. Untrusted: show it only after the UI decides to. */
+/**
+ * Length-bounded server text with control characters removed. This is not a secret filter: the
+ * server may put sensitive values in it. Do not log it (including via toString) or display it
+ * automatically.
+ */
 data class ErrorDetail(
     val message: String? = null,
     val issues: List<ValidationIssue> = emptyList()
