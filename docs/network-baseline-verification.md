@@ -4,7 +4,7 @@
 
 - 검증 일자: 2026-12-02 (로컬 Windows 11 개발 환경)
 - 브랜치: `feature/backend-api-integration` (원격에는 미생성)
-- 기준 HEAD: `227759a1ff741dc83d59caa7ed0035790e94fea6` (STEP 4 Commit). 이 문서와 `docs/backend-api-integration.md`는 미커밋 상태에서 작성되었다.
+- 기준 HEAD: `227759a1ff741dc83d59caa7ed0035790e94fea6` (STEP 4 Commit). 본 검증 기록은 STEP 4 완료 Commit `227759a`의 production 코드, 테스트 및 빌드 설정을 기준으로 작성되었다.
 - Android main: `f39ca1d73a770f463ccba86ec15c358c54dc9e6e`, Backend: `95bd6ed1bd22a4bd5621ea900bed3560d8f64fe2` (변경 0)
 - 환경: Gradle 9.4.1, AGP 9.2.1, Kotlin 2.2.10, JDK 21, compileSdk/targetSdk 37, minSdk 26
 - 해결된 네트워크 의존성(debug/release runtime classpath 동일): Retrofit 3.0.0, converter-kotlinx-serialization 3.0.0, OkHttp 4.12.0(okio 3.6.0), kotlinx-serialization-json/core 1.9.0, kotlinx-coroutines-core 1.9.0. MockWebServer 4.12.0은 unit test classpath에만 존재한다.
