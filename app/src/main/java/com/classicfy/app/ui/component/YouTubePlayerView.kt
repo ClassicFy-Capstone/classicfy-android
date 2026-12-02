@@ -52,6 +52,8 @@ class YouTubePlayerController {
         private set
     var currentTimeSeconds by mutableStateOf(0f)
         private set
+    var durationSeconds by mutableStateOf(0f)
+        private set
     var segmentEnded by mutableStateOf(false)
         private set
     var autoplayBlocked by mutableStateOf(false)
@@ -67,6 +69,7 @@ class YouTubePlayerController {
         isPlaying = false
         rendererGone = false
         currentTimeSeconds = 0f
+        durationSeconds = 0f
         segmentEnded = false
         autoplayBlocked = false
         failureMessage = null
@@ -118,6 +121,15 @@ class YouTubePlayerController {
         )
     }
 
+    /** Seek through the original video without applying highlight boundaries. */
+    fun seekToVideo(seconds: Float) {
+        if (!isReady || !seconds.isFinite() || durationSeconds <= 0f) return
+        debugEvent("full_video_seek_requested target=$seconds duration=$durationSeconds")
+        webView?.evaluateJavascript(
+            "window.classicfySeekToVideo(${seconds.coerceIn(0f, durationSeconds)});", null
+        )
+    }
+
     fun stop() {
         webView?.evaluateJavascript(
             "if (window.classicfyStop) window.classicfyStop();", null
@@ -133,6 +145,12 @@ class YouTubePlayerController {
     }
 
     internal fun onPlayerEvent(event: String) {
+        if (event.startsWith("duration:")) {
+            event.substringAfter(':').toFloatOrNull()
+                ?.takeIf { it.isFinite() && it > 0f }
+                ?.let { durationSeconds = it }
+            return
+        }
         if (event.startsWith("time:") || event.startsWith("seeked:") ||
             event.startsWith("started_at:")) {
             if (event.startsWith("started_at:")) debugEvent("iframe_$event")
@@ -190,6 +208,7 @@ class YouTubePlayerController {
         if (event.startsWith("error:")) {
             isReady = false
             isPlaying = false
+            durationSeconds = 0f
             autoplayBlocked = false
             failureMessage = status
         }
@@ -198,6 +217,7 @@ class YouTubePlayerController {
     internal fun onLoadError() {
         isReady = false
         isPlaying = false
+        durationSeconds = 0f
         status = "플레이어를 불러오지 못했습니다. 네트워크를 확인하세요."
         failureMessage = status
     }
@@ -208,6 +228,7 @@ class YouTubePlayerController {
         releaseCleanup = null
         isReady = false
         isPlaying = false
+        durationSeconds = 0f
         webView = null
         releasedView = WeakReference(view)
         (view.parent as? ViewGroup)?.removeView(view)
@@ -432,11 +453,29 @@ private fun playerHtml(videoId: String) = """
           player.seekTo(target, true);
           setTimeout(function() { report('seeked:' + player.getCurrentTime()); }, 150);
         };
+        window.classicfySeekToVideo = function(seconds) {
+          if (!ready) return;
+          var duration = player.getDuration();
+          if (!isFinite(duration) || duration <= 0) return;
+          segmentStart = null;
+          segmentEnd = null;
+          segmentEnded = false;
+          player.seekTo(Math.max(0, Math.min(duration, seconds)), true);
+          setTimeout(function() { report('seeked:' + player.getCurrentTime()); }, 150);
+        };
         window.classicfyStop = function() { if (ready) player.stopVideo(); };
         var segmentStart = null;
         var segmentEnd = null;
         var segmentEnded = false;
+        var reportedDuration = 0;
         setInterval(function() {
+          if (ready) {
+            var duration = player.getDuration();
+            if (isFinite(duration) && duration > 0 && duration !== reportedDuration) {
+              reportedDuration = duration;
+              report('duration:' + duration);
+            }
+          }
           if (ready) report('time:' + player.getCurrentTime());
           if (ready && segmentEnd !== null && player.getPlayerState() === YT.PlayerState.PLAYING &&
               player.getCurrentTime() >= segmentEnd) {

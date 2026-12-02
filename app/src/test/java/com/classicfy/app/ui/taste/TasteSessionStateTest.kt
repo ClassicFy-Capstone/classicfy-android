@@ -1,5 +1,6 @@
 package com.classicfy.app.ui.taste
 
+import androidx.compose.runtime.saveable.SaverScope
 import com.classicfy.app.data.atepp.AteppCatalog
 import com.classicfy.app.ui.screen.performance.AteppServiceCatalog
 import com.classicfy.app.ui.screen.performance.mockPerformanceById
@@ -11,6 +12,35 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TasteSessionStateTest {
+    @Test fun myAdditionalAbSelectionPreservesColdStartAndFavoritesAcrossSaver() {
+        val service = AteppServiceCatalog(File("src/main/assets/atepp_catalog.csv")
+            .inputStream().use(AteppCatalog::fromCsv))
+        val state = TasteSessionState()
+        state.eraResolver = { id ->
+            service.performanceByAndroidId(id)?.workId?.let { workId ->
+                service.works.find { it.id == workId }?.tasteEraGroup
+            }
+        }
+        state.completeColdStart(InitialEraChoice.BAROQUE,
+            TasteEraGroup.BAROQUE, "atepp_02075")
+        state.addFavorite("atepp_03104")
+        assertNull(state.completedAbByEra[TasteEraGroup.CLASSICAL])
+
+        state.recordCompletedAb(TasteEraGroup.CLASSICAL, "atepp_05755")
+        val saveScope = object : SaverScope {
+            override fun canBeSaved(value: Any): Boolean = true
+        }
+        val saved = with(TasteSessionState.Saver) { with(saveScope) { save(state) } }
+        val restored = requireNotNull(TasteSessionState.Saver.restore(requireNotNull(saved)))
+        restored.eraResolver = state.eraResolver
+        assertEquals("atepp_02075", restored.coldStartRecord?.preference?.performanceId)
+        assertEquals(InitialEraChoice.BAROQUE, restored.initialEraChoice)
+        assertEquals("atepp_05755", restored.completedAbByEra[TasteEraGroup.CLASSICAL]?.performanceId)
+        assertEquals(setOf("atepp_05755"),
+            restored.analysisPerformanceIdsFor(TasteEraGroup.CLASSICAL))
+        assertEquals(setOf("atepp_03104"), restored.favoritePerformanceIds)
+    }
+
     @Test fun everyCatalogPerformanceResolvesThroughItsWork() {
         val works = mockWorks.associateBy { it.id }
         for (performance in allMockPerformances()) {
@@ -159,21 +189,123 @@ class TasteSessionStateTest {
     }
 
     @Test fun initialOptionCanBeUnsureWithoutInventingAnotherEra() {
+        val service = AteppServiceCatalog(File("src/main/assets/atepp_catalog.csv")
+            .inputStream().use(AteppCatalog::fromCsv))
         val state = TasteSessionState()
+        state.eraResolver = { id ->
+            service.performanceByAndroidId(id)?.workId?.let { workId ->
+                service.works.find { it.id == workId }?.tasteEraGroup
+            }
+        }
+        assertEquals(TasteEraGroup.CLASSICAL, state.assignUnsureEra { 1 })
         state.completeColdStart(
-            InitialEraChoice.UNSURE, TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_03104"
+            InitialEraChoice.UNSURE, TasteEraGroup.CLASSICAL, "atepp_05753"
         )
         assertTrue(state.isColdStartCompleted)
         assertEquals(InitialEraChoice.UNSURE, state.initialEraChoice)
-        assertEquals(TasteEraGroup.ROMANTIC_IMPRESSIONIST, state.coldStartRecord?.preference?.eraGroup)
-        assertTrue(state.hasTaste(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
+        assertEquals(TasteEraGroup.CLASSICAL, state.coldStartRecord?.preference?.eraGroup)
+        assertTrue(state.hasTaste(TasteEraGroup.CLASSICAL))
         assertTrue(state.favoritePerformanceIds.isEmpty())
-        val ids = state.analysisPerformanceIdsFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST)
-        assertEquals(setOf("atepp_03104"), ids)
-        val result = requireNotNull(mockTasteAnalysisFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST, ids))
-        assertEquals(TasteAnalysisSource.MOCK, result.source)
-        assertEquals(TasteAnalysisStatus.MOCK_READY,
-            EraTasteUiState(TasteEraGroup.ROMANTIC_IMPRESSIONIST, ids, result).status)
+        val ids = state.analysisPerformanceIdsFor(TasteEraGroup.CLASSICAL)
+        assertEquals(setOf("atepp_05753"), ids)
+        assertNull(completedChoiceTasteAnalysisFor(TasteEraGroup.CLASSICAL, state))
+        assertEquals(TasteAnalysisStatus.PENDING,
+            EraTasteUiState(TasteEraGroup.CLASSICAL, ids).status)
+        assertThrows(IllegalArgumentException::class.java) {
+            TasteSessionState().apply { assignUnsureEra { 1 } }.completeColdStart(
+                InitialEraChoice.UNSURE, TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_03104")
+        }
+    }
+
+    @Test fun unsureDrawCoversThreeErasAndIsSavedBeforeComparisonCompletion() {
+        val saveScope = object : SaverScope {
+            override fun canBeSaved(value: Any): Boolean = true
+        }
+        TasteEraGroup.activeEntries.forEachIndexed { index, expected ->
+            val state = TasteSessionState()
+            assertEquals(expected, state.assignUnsureEra { index })
+            assertEquals(expected, state.assignUnsureEra {
+                fail("An existing Cold Start draw must never be repeated")
+                0
+            })
+            val saved = with(TasteSessionState.Saver) { with(saveScope) { save(state) } }
+            val restored = requireNotNull(TasteSessionState.Saver.restore(requireNotNull(saved)))
+            assertEquals(expected, restored.pendingUnsureEra)
+            assertEquals(expected, restored.assignUnsureEra {
+                fail("Restoration must retain the original draw")
+                0
+            })
+            restored.clearForLogout()
+            assertNull(restored.pendingUnsureEra)
+        }
+    }
+
+    @Test fun savedStateFromBeforeUnsureDrawFieldRemainsReadable() {
+        val service = AteppServiceCatalog(File("src/main/assets/atepp_catalog.csv")
+            .inputStream().use(AteppCatalog::fromCsv))
+        val state = TasteSessionState()
+        state.eraResolver = { id ->
+            service.performanceByAndroidId(id)?.workId?.let { workId ->
+                service.works.find { it.id == workId }?.tasteEraGroup
+            }
+        }
+        state.assignUnsureEra { 1 }
+        state.completeColdStart(InitialEraChoice.UNSURE,
+            TasteEraGroup.CLASSICAL, "atepp_05753")
+        val saveScope = object : SaverScope {
+            override fun canBeSaved(value: Any): Boolean = true
+        }
+        val saved = with(TasteSessionState.Saver) { with(saveScope) { save(state) } }
+        val savedList = requireNotNull(saved) as List<*>
+        val keyIndex = savedList.indexOf("unsureEra")
+        assertTrue(keyIndex >= 0)
+        val legacySaved = savedList.filterIndexed { index, _ ->
+            index != keyIndex && index != keyIndex + 1
+        }
+        val restored = requireNotNull(TasteSessionState.Saver.restore(legacySaved))
+        assertNull(restored.pendingUnsureEra)
+        assertEquals(InitialEraChoice.UNSURE, restored.initialEraChoice)
+        assertEquals(TasteEraGroup.CLASSICAL, restored.coldStartRecord?.preference?.eraGroup)
+        assertEquals("atepp_05753", restored.coldStartRecord?.preference?.performanceId)
+    }
+
+    @Test fun selectedServicePairsRestoreTheirOriginalChoiceAndStayPendingWithoutAiAnalysis() {
+        val service = AteppServiceCatalog(File("src/main/assets/atepp_catalog.csv")
+            .inputStream().use(AteppCatalog::fromCsv))
+        val cases = listOf(
+            Triple(InitialEraChoice.BAROQUE, TasteEraGroup.BAROQUE, "atepp_02075"),
+            Triple(InitialEraChoice.CLASSICAL, TasteEraGroup.CLASSICAL, "atepp_05755"),
+            Triple(InitialEraChoice.ROMANTIC_IMPRESSIONIST,
+                TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_00220"),
+            Triple(InitialEraChoice.UNSURE, TasteEraGroup.CLASSICAL, "atepp_05753")
+        )
+        val saveScope = object : SaverScope {
+            override fun canBeSaved(value: Any): Boolean = true
+        }
+        cases.forEach { (choice, era, id) ->
+            val state = TasteSessionState()
+            if (choice == InitialEraChoice.UNSURE) state.assignUnsureEra { 1 }
+            state.eraResolver = { performanceId ->
+                service.performanceByAndroidId(performanceId)?.workId?.let { workId ->
+                    service.works.find { it.id == workId }?.tasteEraGroup
+                }
+            }
+            state.completeColdStart(choice, era, id)
+            val saved = with(TasteSessionState.Saver) { with(saveScope) { save(state) } }
+            val restored = requireNotNull(TasteSessionState.Saver.restore(requireNotNull(saved)))
+            restored.eraResolver = state.eraResolver
+            assertEquals(choice, restored.initialEraChoice)
+            assertEquals(era, restored.coldStartRecord?.preference?.eraGroup)
+            assertEquals(id, restored.coldStartRecord?.preference?.performanceId)
+            assertEquals(id, restored.completedAbByEra[era]?.performanceId)
+            if (choice == InitialEraChoice.UNSURE) {
+                assertEquals(era, restored.pendingUnsureEra)
+            }
+            val ids = restored.analysisPerformanceIdsFor(era)
+            assertEquals(setOf(id), ids)
+            assertNull(completedChoiceTasteAnalysisFor(era, restored))
+            assertEquals(TasteAnalysisStatus.PENDING, EraTasteUiState(era, ids).status)
+        }
     }
 
     @Test fun completedColdStartExampleSurvivesSameEraServiceFavorite() {

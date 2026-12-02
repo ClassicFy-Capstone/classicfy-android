@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,7 +29,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -39,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.classicfy.app.R
+import com.classicfy.app.ui.theme.CompactUiSizes
 import com.classicfy.app.ui.navigation.ClassicFyBottomBar
 import com.classicfy.app.ui.navigation.ClassicFyBottomDestination
 import com.classicfy.app.ui.taste.TasteEraGroup
@@ -69,67 +73,71 @@ internal fun MyPageScreen(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
         ) {
-            Spacer(Modifier.height(20.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+                    .padding(horizontal = 24.dp).testTag("my_header_row"),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = stringResource(R.string.my_page_title),
                     style = MaterialTheme.typography.headlineLarge.copy(
-                        fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold
+                        fontSize = CompactUiSizes.myPageTitle, lineHeight = 26.sp,
+                        fontWeight = FontWeight.Bold
                     ),
                     color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(start = 24.dp)
+                    modifier = Modifier
                 )
                 TextButton(
                     onClick = onLogoutClick,
-                    modifier = Modifier
-                        .align(Alignment.CenterEnd)
-                        .padding(end = 16.dp)
+                    modifier = Modifier.height(48.dp),
+                    contentPadding = PaddingValues(0.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.my_logout),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = CompactUiSizes.auxiliary, lineHeight = 16.sp),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(6.dp))
             Row(
                 modifier = Modifier.padding(horizontal = 24.dp).fillMaxWidth()
+                    .testTag("my_profile_card")
                     .clip(RoundedCornerShape(16.dp))
                     .background(MaterialTheme.colorScheme.surface)
                     .clickable(role = Role.Button, onClick = onProfileClick)
-                    .heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+                    .heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(savedNickname,
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold
+                            fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold
                         ),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Spacer(Modifier.height(2.dp))
                     Text(savedId,
                         style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal
+                            fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Normal
                         ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null,
-                    modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(22.dp))
             Text("나의 연주 취향", style = MaterialTheme.typography.titleLarge.copy(
-                fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold
+                fontSize = CompactUiSizes.sectionTitle, lineHeight = 22.sp,
+                fontWeight = FontWeight.Bold
             ),
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.padding(horizontal = 24.dp))
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             MyEraTasteCards(
                 eraStates = eraStates,
                 onCreateTaste = onCreateTaste,
@@ -163,7 +171,7 @@ internal fun MyEraTasteCards(
     onTasteDetail: (TasteEraGroup) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         myEraOrder.forEach { era ->
             val state = eraStates[era] ?: EraTasteUiState(era, emptySet())
             val shape = RoundedCornerShape(16.dp)
@@ -173,7 +181,7 @@ internal fun MyEraTasteCards(
                     { { onTasteDetail(era) } }
                 TasteAnalysisStatus.PENDING -> null
             }
-            val cardModifier = Modifier.fillMaxWidth().height(88.dp)
+            val cardModifier = Modifier.fillMaxWidth().height(114.dp)
                 .clip(shape).background(MaterialTheme.colorScheme.surface)
                 .then(if (action == null) Modifier else Modifier.clickable(
                     role = Role.Button, onClick = action
@@ -185,16 +193,23 @@ internal fun MyEraTasteCards(
                     contentScale = ContentScale.Crop,
                     alignment = Alignment.TopCenter,
                     alpha = if (era == TasteEraGroup.BAROQUE) 0.8f else 1f,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.fillMaxSize().then(
+                        if (era == TasteEraGroup.BAROQUE) Modifier.graphicsLayer {
+                            scaleX = 1.12f
+                            scaleY = 1.12f
+                            transformOrigin = TransformOrigin(0f, 0f)
+                        } else Modifier
+                    )
                 )
                 Row(
-                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(era.cardTitle(), modifier = Modifier.weight(1f),
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold
+                            fontSize = 14.sp, lineHeight = 19.sp,
+                            fontWeight = FontWeight.SemiBold
                         ), color = MaterialTheme.colorScheme.onSurface, maxLines = 2,
                         overflow = TextOverflow.Ellipsis)
                     when (state.status) {
@@ -213,7 +228,7 @@ internal fun MyEraTasteCards(
                                 state.result?.axes?.forEach { axis ->
                                     Text(axis.keyword.label,
                                         style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 14.sp, lineHeight = 18.sp,
+                                            fontSize = 12.sp, lineHeight = 16.sp,
                                             fontWeight = FontWeight.SemiBold
                                         ), color = axis.keyword.color, maxLines = 1)
                                 }
@@ -223,7 +238,7 @@ internal fun MyEraTasteCards(
                 }
                 if (state.status == TasteAnalysisStatus.EMPTY) {
                     Box(Modifier.align(Alignment.BottomEnd)
-                        .padding(end = 16.dp, bottom = 14.dp)
+                        .padding(end = 14.dp, bottom = 10.dp)
                         .testTag("my_create_prompt")) {
                         CreateTastePrompt()
                     }
@@ -237,7 +252,7 @@ internal fun MyEraTasteCards(
 private fun CreateTastePrompt() {
     val accent = MaterialTheme.colorScheme.primary
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Canvas(Modifier.size(16.dp).testTag("my_create_plus")) {
+        Canvas(Modifier.size(14.dp).testTag("my_create_plus")) {
             val stroke = 1.5.dp.toPx()
             drawCircle(accent, radius = (size.minDimension - stroke) / 2f,
                 style = Stroke(stroke))
@@ -250,7 +265,7 @@ private fun CreateTastePrompt() {
         }
         Spacer(Modifier.width(4.dp))
         Text("연주 취향 찾기", style = MaterialTheme.typography.labelSmall.copy(
-            fontSize = 12.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium
+            fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium
         ), color = accent, maxLines = 1)
     }
 }

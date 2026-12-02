@@ -50,4 +50,19 @@ class YouTubePlayerControllerTest {
         assertEquals(15.203f, controller.currentTimeSeconds)
         assertTrue(controller.isPlaying)
     }
+    @Test fun originalVideoDurationAcceptsOnlyPositiveFiniteValues() {
+        val controller = YouTubePlayerController()
+        controller.onPlayerEvent("duration:270.5")
+        assertEquals(270.5f, controller.durationSeconds)
+        controller.onPlayerEvent("duration:0")
+        controller.onPlayerEvent("duration:NaN")
+        assertEquals(270.5f, controller.durationSeconds)
+        controller.onPlayerEvent("error:150")
+        assertEquals(0f, controller.durationSeconds)
+    }
+    @Test fun originalVideoTimeUsesMinutesAndSeconds() {
+        assertEquals("0:00", formatFullVideoTime(0f))
+        assertEquals("1:24", formatFullVideoTime(84f))
+        assertEquals("4:30", formatFullVideoTime(270f))
+    }
 }

@@ -1,8 +1,11 @@
 package com.classicfy.app.ui.screen.coldstart
 
+import com.classicfy.app.ui.display.formatWorkDisplayTitle
+
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,7 +44,7 @@ import com.classicfy.app.ui.component.YouTubeHighlightMetadata
 import com.classicfy.app.ui.component.YouTubePlayerController
 import com.classicfy.app.ui.component.YouTubePlayerView
 import com.classicfy.app.ui.taste.InitialEraChoice
-import com.classicfy.app.ui.theme.ClassicFyPrimaryButton
+import com.classicfy.app.ui.theme.CompactUiSizes
 import kotlinx.coroutines.delay
 
 @Composable
@@ -89,32 +91,35 @@ internal fun AbComparisonScreen(
         }
         Column(
             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(start = 24.dp, end = 24.dp, top = 18.dp, bottom = 32.dp)
+                .padding(start = 24.dp, end = 24.dp, top = 14.dp, bottom = 24.dp)
         ) {
             Text(
-                choice.label(), style = MaterialTheme.typography.bodyMedium,
+                choice.label(), style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = CompactUiSizes.secondary, lineHeight = 17.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.height(8.dp))
             if (comparison == null) {
                 Text(
                     "이 시대의 비교 영상은 준비 중이에요.",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = CompactUiSizes.sectionTitle, lineHeight = 22.sp),
                     color = MaterialTheme.colorScheme.onBackground
                 )
                 if (choice == InitialEraChoice.UNSURE) {
                     Spacer(Modifier.height(12.dp))
                     Text(
-                        "기본 비교 작품이 아직 정해지지 않았어요.",
-                        style = MaterialTheme.typography.bodyMedium,
+                        "비교 작품을 불러오지 못했어요.",
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = CompactUiSizes.secondary, lineHeight = 17.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             } else {
                 Text(
-                    "${comparison.composer} · ${comparison.workTitle}",
+                    formatWorkDisplayTitle(comparison.composer, comparison.workTitle, " · "),
                     style = MaterialTheme.typography.headlineLarge.copy(
-                        fontSize = 24.sp, lineHeight = 30.sp
+                        fontSize = CompactUiSizes.pageTitle, lineHeight = 24.sp
                     ),
                     color = MaterialTheme.colorScheme.onBackground
                 )
@@ -122,11 +127,11 @@ internal fun AbComparisonScreen(
                 Text(
                     "어떤 연주를 더 선호하시나요?",
                     style = MaterialTheme.typography.bodyLarge.copy(
-                        fontSize = 18.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold
+                        fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold
                     ),
                     color = MaterialTheme.colorScheme.onBackground
                 )
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(16.dp))
                 ComparisonVideo(
                     title = "연주 A", video = comparison.videoA,
                     controller = aController, selected = attempt.selected == AbSide.A,
@@ -148,7 +153,7 @@ internal fun AbComparisonScreen(
                     },
                     onSelect = { attempt = attempt.select(AbSide.A) }
                 )
-                Spacer(Modifier.height(22.dp))
+                Spacer(Modifier.height(16.dp))
                 ComparisonVideo(
                     title = "연주 B", video = comparison.videoB,
                     controller = bController, selected = attempt.selected == AbSide.B,
@@ -175,20 +180,21 @@ internal fun AbComparisonScreen(
                 Spacer(Modifier.height(16.dp))
                 Text(
                     "이 시대의 비교는 이미 완료했어요.",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = CompactUiSizes.secondary, lineHeight = 17.sp),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Spacer(Modifier.height(30.dp))
-            ClassicFyPrimaryButton(
+            Spacer(Modifier.height(20.dp))
+            ColdStartCompactButton(
+                label = "선택 완료",
                 onClick = {
-                    val pair = comparison ?: return@ClassicFyPrimaryButton
+                    val pair = comparison ?: return@ColdStartCompactButton
                     attempt.selectedPerformanceId(pair)?.let(onComplete)
                 },
                 enabled = comparison != null && attempt.canComplete && !alreadyCompleted,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().height(58.dp)
-            ) { Text("선택 완료", style = MaterialTheme.typography.labelLarge) }
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
@@ -206,26 +212,30 @@ private fun ComparisonVideo(
     Column {
         Row(
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .testTag("${tagPrefix}_selection_row")
                 .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ClassicFyRadioIndicator(selected)
+            Box(Modifier.testTag("${tagPrefix}_radio")) {
+                ClassicFyRadioIndicator(selected, outerSize = 17.dp, innerSize = 8.dp)
+            }
             Spacer(Modifier.width(12.dp))
             Text(
                 title, style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 18.sp, fontWeight = FontWeight.SemiBold
+                    fontSize = CompactUiSizes.performer, lineHeight = 19.sp,
+                    fontWeight = FontWeight.SemiBold
                 ),
                 color = if (selected) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onBackground
             )
         }
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
         YouTubePlayerView(
             videoId = video.videoId, controller = controller,
             modifier = Modifier.testTag("${tagPrefix}_player"),
             onPlaybackStarted = onPlaybackStarted
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(4.dp))
         YouTubeHighlightControls(
             startSeconds = video.startSeconds,
             endSeconds = video.endSeconds,
@@ -233,7 +243,8 @@ private fun ComparisonVideo(
             enabled = true,
             tagPrefix = tagPrefix,
             onPlayRequest = onPlayRequest,
-            showUnavailable = true
+            showUnavailable = true,
+            compactThumb = true
         )
     }
 }

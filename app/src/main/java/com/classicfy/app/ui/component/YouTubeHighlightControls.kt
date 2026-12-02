@@ -1,5 +1,6 @@
 package com.classicfy.app.ui.component
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,7 +8,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,10 +22,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlin.math.ceil
 
@@ -40,6 +45,7 @@ internal fun formatHighlightRemaining(start: Double, end: Double, current: Float
 }
 
 /** One controller per performance keeps both the highlight state and the IFrame independent. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun YouTubeHighlightControls(
     startSeconds: Double?,
@@ -49,7 +55,8 @@ internal fun YouTubeHighlightControls(
     tagPrefix: String,
     onPlayRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    showUnavailable: Boolean = false
+    showUnavailable: Boolean = false,
+    compactThumb: Boolean = false
 ) {
     val validRange = startSeconds != null && endSeconds != null && endSeconds > startSeconds
     if (!validRange && !showUnavailable) {
@@ -64,6 +71,8 @@ internal fun YouTubeHighlightControls(
     var pendingSeek by remember(controller) { mutableStateOf<Float?>(null) }
     var highlightRequested by remember(controller) { mutableStateOf(false) }
     var recoveryIssued by remember(controller) { mutableStateOf(false) }
+    val sliderInteractionSource = remember { MutableInteractionSource() }
+    val sliderEnabled = validRange && controller.isReady && enabled
     LaunchedEffect(pendingSeek) {
         if (pendingSeek != null) {
             delay(600)
@@ -84,8 +93,9 @@ internal fun YouTubeHighlightControls(
         }
     }
 
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("하이라이트 구간", style = MaterialTheme.typography.bodySmall,
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text("하이라이트 구간", style = MaterialTheme.typography.bodySmall.copy(
+            fontSize = 11.sp, lineHeight = 16.sp),
             color = MaterialTheme.colorScheme.onSurface)
         Row(Modifier.fillMaxWidth().testTag("${tagPrefix}_playback_state")
             .semantics { stateDescription = controller.status },
@@ -137,14 +147,25 @@ internal fun YouTubeHighlightControls(
                     }
                     dragging = false
                 },
-                enabled = validRange && controller.isReady && enabled,
-                modifier = Modifier.weight(1f).testTag("${tagPrefix}_seek")
+                enabled = sliderEnabled,
+                modifier = Modifier.weight(1f).testTag("${tagPrefix}_seek"),
+                interactionSource = sliderInteractionSource,
+                thumb = {
+                    SliderDefaults.Thumb(
+                        interactionSource = sliderInteractionSource,
+                        enabled = sliderEnabled,
+                        // Keep Material3's measured thumb and Slider gesture area unchanged.
+                        modifier = if (compactThumb) Modifier.graphicsLayer { scaleY = 16f / 44f }
+                            else Modifier
+                    )
+                }
             )
             Text(if (validRange) formatHighlightRemaining(requireNotNull(startSeconds),
                 requireNotNull(endSeconds), displayedTime,
                 controller.segmentEnded && !dragging && pendingSeek == null) else "--:--",
                 Modifier.padding(start = 8.dp).testTag("${tagPrefix}_remaining"),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp, lineHeight = 16.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!validRange) Text("구간 정보 준비 중", style = MaterialTheme.typography.bodySmall,

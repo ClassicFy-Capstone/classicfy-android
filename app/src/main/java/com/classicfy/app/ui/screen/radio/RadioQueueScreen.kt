@@ -1,5 +1,7 @@
 package com.classicfy.app.ui.screen.radio
 
+import com.classicfy.app.ui.display.formatWorkDisplayTitle
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -308,7 +310,7 @@ private fun RadioPerformanceRow(
                 .padding(vertical = 14.dp)
         ) {
             Text(
-                text = "${performance.composer}: ${performance.work}",
+                text = formatWorkDisplayTitle(performance.composer, performance.work),
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (isCurrent) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurface,

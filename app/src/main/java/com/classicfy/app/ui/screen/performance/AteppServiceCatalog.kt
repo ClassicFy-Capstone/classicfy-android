@@ -4,7 +4,15 @@ import com.classicfy.app.data.atepp.AteppCatalog
 import com.classicfy.app.data.atepp.AteppPerformance
 import com.classicfy.app.ui.component.YouTubeHighlightMetadata
 import com.classicfy.app.ui.screen.search.Work
+import com.classicfy.app.ui.screen.search.MusicEra
 import com.classicfy.app.ui.screen.search.mockWorks
+
+/** Team-selected Cold Start works. Other source compositions retain their existing era. */
+private val coldStartEraByWorkId = mapOf(
+    "atepp_composition_397" to MusicEra.BAROQUE,
+    "atepp_composition_1155" to MusicEra.CLASSICAL,
+    "atepp_composition_76" to MusicEra.ROMANTIC
+)
 
 /** A separate record of the two ranges checked for the initial service release. */
 internal object AteppReviewedHighlights {
@@ -42,15 +50,18 @@ internal class AteppServiceCatalog(private val source: AteppCatalog) {
     private val servicePerformances = source.performances.filter { performance ->
         playbackById[performance.androidPerformanceId]?.metadata != null
     }
+    private val featureTagIndex = AteppFeatureTagIndex(servicePerformances)
     private val serviceWorkIds = servicePerformances.mapTo(HashSet()) { it.androidWorkId }
     private val allCatalogWorks: List<Work> = source.compositions.map { composition ->
         val existing = mockById[composition.androidWorkId]
         val aliases = composition.titleVariants.filter { it != composition.title }
         existing?.copy(composer = composition.composer, title = composition.title,
+            era = coldStartEraByWorkId[composition.androidWorkId] ?: existing.era,
             listenCount = null,
             searchAliases = (listOf(existing.composer, existing.title) + aliases).distinct())
             ?: Work(composition.androidWorkId, composition.composer, composition.title,
-                listenCount = null, searchAliases = aliases)
+                listenCount = null, era = coldStartEraByWorkId[composition.androidWorkId],
+                searchAliases = aliases)
     }
     val catalogWorks: List<Work> = allCatalogWorks.filter { it.id in serviceWorkIds }
     private val catalogWorkIds = catalogWorks.mapTo(HashSet()) { it.id }
@@ -69,6 +80,7 @@ internal class AteppServiceCatalog(private val source: AteppCatalog) {
     fun performanceByAndroidId(id: String): PerformanceItem? = byAndroidId[id]?.let(::toItem)
     fun playbackFor(id: String): AteppPlaybackOption? = playbackById[id]
     fun metadataFor(id: String): YouTubeHighlightMetadata? = playbackFor(id)?.metadata
+    fun featureTagsFor(id: String): List<AteppFeatureTag> = featureTagIndex.tagsFor(id)
 
     private fun playbackOption(performance: AteppPerformance): AteppPlaybackOption {
         val youtube = performance.youtube

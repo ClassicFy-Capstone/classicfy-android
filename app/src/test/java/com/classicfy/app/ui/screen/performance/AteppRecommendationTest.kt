@@ -3,6 +3,14 @@ package com.classicfy.app.ui.screen.performance
 import com.classicfy.app.data.atepp.AteppCatalog
 import com.classicfy.app.ui.screen.search.mockWorks
 import com.classicfy.app.ui.screen.search.matchesSearch
+import com.classicfy.app.ui.screen.search.homePreviewWorkIds
+import com.classicfy.app.ui.screen.search.allHomeCuratedTracks
+import com.classicfy.app.ui.screen.search.recommendedHomeTracks
+import com.classicfy.app.ui.screen.search.exploringHomeTracks
+import com.classicfy.app.ui.screen.search.calmBaroqueHomeTracks
+import com.classicfy.app.ui.screen.search.softRomanticHomeTracks
+import com.classicfy.app.ui.screen.search.previewCardTitle
+import com.classicfy.app.ui.screen.search.recentHomeCoverFileName
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -20,6 +28,83 @@ class AteppRecommendationTest {
             File("src/main/assets/atepp_performance_display_metadata.csv")
                 .inputStream().use { display -> AteppCatalog.fromCsv(catalog, display) }
         }
+
+    @Test fun recentArtworkRequiresExactRecordingExceptForFiveDemoWorks() {
+        assertEquals(listOf("album_06.jpg", "album_07.jpg", "album_08.jpg",
+            "album_09.jpg", "album_10.jpg"), exploringHomeTracks.map {
+            recentHomeCoverFileName(it.workId, null)
+        })
+        for (track in recommendedHomeTracks + calmBaroqueHomeTracks + softRomanticHomeTracks) {
+            assertEquals(track.coverFileName,
+                recentHomeCoverFileName(track.workId, track.performanceId))
+            assertNull(recentHomeCoverFileName(track.workId, "atepp_unknown"))
+        }
+        assertNull(recentHomeCoverFileName("atepp_composition_unknown", null))
+    }
+
+    @Test fun homeSelectionUsesTheClickedCatalogPerformanceWithoutDuplicateTabs() {
+        val service = AteppServiceCatalog(source())
+        val work = requireNotNull(service.catalogWorks.find { it.id == "atepp_composition_123" })
+        val selected = requireNotNull(service.performanceByAndroidId("atepp_00445"))
+        val tabs = recommendationsFor(work, service)
+        val home = homePerformanceRecommendations(tabs.all, selected.id)
+        assertEquals(listOf("선택한 연주", "내 스타일 1", "다른 스타일 1",
+            "다른 스타일 2"), home.map { it.first })
+        assertEquals(selected.id, home.first().second.performance.id)
+        assertEquals(selected.performer, home.first().second.performance.performer)
+        assertEquals(service.metadataFor(selected.id)?.videoId, home.first().second.videoId)
+        assertEquals(4, home.map { it.second.performance.id }.distinct().size)
+        assertTrue(home.all { it.second.similarityScore == null })
+        assertTrue(homePerformanceRecommendations(tabs.all, "atepp_missing").isEmpty())
+    }
+
+    @Test fun everyHomePreviewWorkHasAnActualPlayableCatalogPerformance() {
+        val service = AteppServiceCatalog(source())
+        listOf(recommendedHomeTracks, exploringHomeTracks, calmBaroqueHomeTracks,
+            softRomanticHomeTracks).forEach { assertEquals(5, it.size) }
+        assertEquals(20, homePreviewWorkIds.size)
+        assertEquals(20, allHomeCuratedTracks.map { it.performanceId }.distinct().size)
+        assertEquals(19, allHomeCuratedTracks.map { it.coverFileName }.distinct().size)
+        allHomeCuratedTracks.forEach { track ->
+            val work = requireNotNull(service.catalogWorks.find { it.id == track.workId })
+            val item = requireNotNull(service.performanceByAndroidId(track.performanceId))
+            assertEquals(work.id, item.workId)
+            assertTrue(item.performer.isNotBlank())
+            assertNotNull(service.metadataFor(item.id))
+        }
+        listOf("atepp_composition_559", "atepp_composition_555").forEach { workId ->
+            val work = requireNotNull(service.catalogWorks.find { it.id == workId })
+            assertTrue(work.previewCardTitle().startsWith("Bach: The Well-Tempered Clavier"))
+            assertFalse(work.previewCardTitle().contains("Bach: Bach, JS:"))
+        }
+    }
+
+    @Test fun generalServiceTabsFollowCatalogOrderAndAvailableCandidateCount() {
+        val service = AteppServiceCatalog(source())
+        val cases = listOf(
+            "atepp_composition_1082" to listOf("내 스타일 1"),
+            "atepp_composition_1256" to listOf("내 스타일 1", "내 스타일 2"),
+            "atepp_composition_108" to listOf("내 스타일 1", "내 스타일 2", "다른 스타일 1"),
+            "atepp_composition_1125" to listOf("내 스타일 1", "내 스타일 2",
+                "다른 스타일 1", "다른 스타일 2")
+        )
+        cases.forEach { (workId, labels) ->
+            val work = requireNotNull(service.works.find { it.id == workId })
+            val all = recommendationsFor(work, service).all
+            val selected = generalPerformanceRecommendations(all, workId)
+            assertEquals(labels, selected.map { it.first })
+            assertEquals(all.take(4).map { it.performance.id },
+                selected.map { it.second.performance.id })
+            assertEquals(selected.size, selected.map { it.second.performance.id }.distinct().size)
+            assertTrue(selected.all { it.second.performance.workId == workId &&
+                it.second.similarityScore == null })
+        }
+        val noPlayableWork = requireNotNull(service.works.find {
+            it.id == "atepp_composition_1163"
+        })
+        assertTrue(generalPerformanceRecommendations(
+            recommendationsFor(noPlayableWork, service).all, noPlayableWork.id).isEmpty())
+    }
 
     @Test
     fun displayMetadataDoesNotChangeServiceOrderOrPlayback() {

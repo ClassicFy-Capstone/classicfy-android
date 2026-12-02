@@ -7,12 +7,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import androidx.compose.ui.test.*
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import com.classicfy.app.data.atepp.AteppCatalogAssets
+import com.classicfy.app.ui.display.formatWorkDisplayTitle
 import com.classicfy.app.ui.audio.PlaybackController
 import com.classicfy.app.ui.component.YouTubeHighlightControls
 import com.classicfy.app.ui.component.YouTubePlayerController
@@ -43,17 +46,20 @@ class AteppCatalogUiFlowTest {
         compose.onNodeWithText("개발용 · 홈 바로가기").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("Clair de lune")
         compose.onNode(hasSetTextAction()).performImeAction()
-        compose.onNodeWithText("Claude Debussy: Suite bergamasque: III. Clair de lune").performClick()
+        compose.onNodeWithText("Debussy: Suite bergamasque: III. Clair de lune").performClick()
 
-        compose.onNodeWithText("선택한 연주").assertExists()
-        compose.onAllNodesWithText("Suite bergamasque: III. Clair de lune").assertCountEquals(1)
+        compose.onNodeWithText("내 스타일 1").assertExists()
+        compose.onNodeWithText("선택한 연주").assertDoesNotExist()
+        compose.onNodeWithTag("performance_work_header")
+            .assertTextEquals("Debussy: Suite bergamasque: III. Clair de lune")
         compose.onNodeWithText("Emil Gilels").assertExists()
         val density = InstrumentationRegistry.getInstrumentation().targetContext
             .resources.displayMetrics.density
-        val selectedTab = compose.onNodeWithText("선택한 연주").fetchSemanticsNode().boundsInRoot
-        val allTab = compose.onNodeWithText("전체 보기").fetchSemanticsNode().boundsInRoot
+        val selectedTab = compose.onNodeWithText("내 스타일 1").getUnclippedBoundsInRoot()
+        val secondTab = compose.onNodeWithText("내 스타일 2").getUnclippedBoundsInRoot()
+        val allTab = compose.onNodeWithText("전체 보기").getUnclippedBoundsInRoot()
         assertTrue(allTab.left >= selectedTab.right)
-        assertTrue(allTab.left - selectedTab.right <= 16f * density)
+        assertTrue(secondTab.left - selectedTab.right <= 16.dp)
         val player = compose.onNodeWithTag("youtube_player").fetchSemanticsNode().boundsInRoot
         val highlightTitle = compose.onNodeWithText("하이라이트 구간")
             .fetchSemanticsNode().boundsInRoot
@@ -61,12 +67,14 @@ class AteppCatalogUiFlowTest {
             .fetchSemanticsNode().boundsInRoot
         assertTrue(highlightTitle.top - player.bottom > highlightBar.top - highlightTitle.bottom)
         compose.onNodeWithTag("favorite_atepp_03104").performClick()
-        compose.onNodeWithText("전체 보기").performClick()
+        compose.onNodeWithTag("selection_tab_touch_전체 보기").performScrollTo().performClick()
         compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
         val sortButton = compose.onNodeWithTag("personalized_sort_control")
             .fetchSemanticsNode().boundsInRoot
-        assertTrue(sortButton.left > allTab.right)
-        compose.onAllNodesWithText("Suite bergamasque: III. Clair de lune").assertCountEquals(1)
+        val screenRight = compose.onRoot().fetchSemanticsNode().boundsInRoot.right
+        assertTrue(screenRight - sortButton.right <= 28f * density)
+        compose.onNodeWithTag("performance_work_header")
+            .assertTextEquals("Debussy: Suite bergamasque: III. Clair de lune")
         compose.onNodeWithTag("atepp_performance_list")
             .performScrollToNode(hasText("Daniel Barenboim"))
         compose.onNodeWithText("Daniel Barenboim").assertExists()
@@ -74,7 +82,7 @@ class AteppCatalogUiFlowTest {
 
         compose.onNodeWithText("취향").performClick()
         compose.onNodeWithText("찜한 연주 2개").assertExists()
-        compose.onAllNodesWithText("Claude Debussy: Suite bergamasque: III. Clair de lune")
+        compose.onAllNodesWithText("Debussy: Suite bergamasque: III. Clair de lune")
             .assertCountEquals(2)
         compose.onNodeWithText("Emil Gilels").assertExists()
         compose.onNodeWithText("Daniel Barenboim").assertExists()
@@ -114,16 +122,18 @@ class AteppCatalogUiFlowTest {
             }
         }
         assertEquals(471, service.catalogWorks.size)
-        compose.onNodeWithText("추천 작품").assertExists()
-        compose.onNodeWithText("바로크 시대").assertExists()
+        compose.onNodeWithText("추천 연주").assertExists()
+        compose.onNodeWithText("차분한 바로크").assertExists()
         compose.onNodeWithText("ATEPP 작품 479개").assertDoesNotExist()
         compose.onNodeWithText("베토벤: 교향곡 5번 운명").assertDoesNotExist()
         compose.onNode(hasSetTextAction()).performTextInput(work.title)
         compose.onNode(hasSetTextAction()).performImeAction()
-        compose.onNodeWithText(work.composer + ": " + work.title).performClick()
-        compose.onNodeWithText("선택한 연주").assertExists()
+        compose.onNodeWithText(formatWorkDisplayTitle(work.composer, work.title)).performClick()
+        compose.onNodeWithText("내 스타일 1").assertExists()
+        compose.onNodeWithText("내 스타일 2").assertDoesNotExist()
+        compose.onNodeWithText("선택한 연주").assertDoesNotExist()
         compose.onNodeWithText("연주 2").assertDoesNotExist()
-        compose.onNodeWithText("전체 보기").performClick()
+        compose.onNodeWithTag("selection_tab_touch_전체 보기").performScrollTo().performClick()
         compose.onNodeWithTag("atepp_performance_list").performScrollToIndex(0)
         compose.runOnIdle { playback.release() }
     }
@@ -152,7 +162,7 @@ class AteppCatalogUiFlowTest {
         compose.onNodeWithTag("favorite_atepp_05798").assertDoesNotExist()
         compose.runOnIdle { selectedWork.value = "atepp_composition_1222" }
         compose.onNodeWithTag("favorite_$firstVisibleId").assertExists()
-        compose.onNodeWithText("전체 보기").performClick()
+        compose.onNodeWithTag("selection_tab_touch_전체 보기").performScrollTo().performClick()
         compose.onNodeWithTag("atepp_performance_list").performScrollToIndex(54)
         compose.runOnIdle { playback.release() }
     }
@@ -172,7 +182,8 @@ class AteppCatalogUiFlowTest {
         }
         compose.onNode(hasSetTextAction()).performTextInput(work.title)
         compose.onNode(hasSetTextAction()).performImeAction()
-        compose.onNodeWithText(work.composer + ": " + work.title).assertDoesNotExist()
+        compose.onNodeWithText(formatWorkDisplayTitle(work.composer, work.title))
+            .assertDoesNotExist()
     }
 
     @Test fun mozartK576ShowsOnlyFiveServiceCandidatesAndSortToggles() {
@@ -197,7 +208,7 @@ class AteppCatalogUiFlowTest {
         }
         compose.onNodeWithTag("favorite_atepp_05165").assertExists()
         compose.onNodeWithTag("favorite_atepp_05167").assertDoesNotExist()
-        compose.onNodeWithText("전체 보기").performClick()
+        compose.onNodeWithTag("selection_tab_touch_전체 보기").performScrollTo().performClick()
         ids.forEach { id ->
             compose.onNodeWithTag("atepp_performance_list")
                 .performScrollToNode(hasTestTag("favorite_$id"))
@@ -221,7 +232,7 @@ class AteppCatalogUiFlowTest {
             ClassicFyTheme {
                 TastePerformanceListScreen(
                     performances = visible, addedAtById = emptyMap(),
-                    onPerformanceClick = {}, onRemoveFavorite = {}, onRestoreFavorite = {},
+                    onRemoveFavorite = {}, onRestoreFavorite = {},
                     onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
                 )
             }
@@ -417,7 +428,7 @@ class AteppCatalogUiFlowTest {
         val before = remainingSeconds()
         compose.waitUntil(12_000) { remainingSeconds() <= before - 2 }
 
-        compose.onNodeWithContentDescription("뒤로가기").performClick()
+        Espresso.pressBack()
         compose.onNodeWithTag("returned_screen").assertExists()
         compose.waitUntil(10_000) { !mediaPlaying() }
 

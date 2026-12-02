@@ -1,5 +1,8 @@
 package com.classicfy.app.ui.screen.search
 
+import com.classicfy.app.ui.display.formatWorkDisplayTitle
+
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -35,10 +38,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -47,9 +53,12 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.classicfy.app.R
+import com.classicfy.app.ui.theme.CompactUiSizes
 import com.classicfy.app.ui.navigation.ClassicFyBottomBar
 import com.classicfy.app.ui.navigation.ClassicFyBottomDestination
+import com.classicfy.app.ui.screen.performance.PerformanceItem
 
 @Composable
 internal fun WorkSearchScreen(
@@ -59,7 +68,12 @@ internal fun WorkSearchScreen(
     onMyTabClick: () -> Unit,
     modifier: Modifier = Modifier,
     works: List<Work> = emptyList(),
-    catalogWorks: List<Work> = emptyList()
+    catalogWorks: List<Work> = emptyList(),
+    recentWorkIds: List<String> = emptyList(),
+    recentCoverPerformanceIds: Map<String, String> = emptyMap(),
+    onRecentWorkClick: (String) -> Unit = {},
+    previewPerformances: Map<String, PerformanceItem> = emptyMap(),
+    onPerformanceClick: (String, String) -> Unit = { _, _ -> }
 ) {
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(""))
@@ -107,28 +121,9 @@ internal fun WorkSearchScreen(
             // leaves the field and results usable while the keyboard is open.
             .imePadding()
     ) {
-        if (!hasSubmittedResults) {
-            Spacer(Modifier.height(20.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.work_search_title),
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(start = 24.dp)
-                )
-            }
-            Spacer(Modifier.height(20.dp))
-        }
+        Spacer(Modifier.height(16.dp))
         Row(
-            modifier = if (hasSubmittedResults) {
-                Modifier.fillMaxWidth().padding(top = 8.dp, end = 24.dp)
-            } else {
-                Modifier.fillMaxWidth().padding(horizontal = 24.dp)
-            },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             if (hasSubmittedResults) {
@@ -139,7 +134,7 @@ internal fun WorkSearchScreen(
                         focusManager.clearFocus()
                         keyboardController?.hide()
                     },
-                    modifier = Modifier.padding(start = 12.dp)
+                    modifier = Modifier.size(48.dp).testTag("search_results_back_button")
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_arrow_back),
@@ -147,8 +142,19 @@ internal fun WorkSearchScreen(
                         tint = MaterialTheme.colorScheme.onBackground
                     )
                 }
-                Spacer(Modifier.width(8.dp))
+            } else {
+                // The official PNG has transparent margins; enlarge it inside its 48dp slot.
+                Box(Modifier.size(48.dp).clipToBounds(),
+                    contentAlignment = Alignment.Center) {
+                    Image(
+                        painter = painterResource(R.drawable.classicfy_logo),
+                        contentDescription = null,
+                        modifier = Modifier.size(66.dp).testTag("search_home_logo"),
+                        contentScale = ContentScale.Fit
+                    )
+                }
             }
+            Spacer(Modifier.width(12.dp))
             WorkSearchField(
                 query = query,
                 onQueryChange = onQueryChange,
@@ -164,7 +170,9 @@ internal fun WorkSearchScreen(
                         if (isTyping) R.string.work_search_suggestions_title
                         else R.string.work_search_results_title
                     ),
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 18.sp, lineHeight = 24.sp
+                    ),
                     color = MaterialTheme.colorScheme.onBackground
                 )
             }
@@ -173,13 +181,16 @@ internal fun WorkSearchScreen(
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
+                .fillMaxWidth()
+                .testTag("work_search_content_list"),
             contentPadding = if (showPreview) PaddingValues(top = 24.dp, bottom = 16.dp)
                 else PaddingValues(horizontal = 24.dp, vertical = 16.dp)
         ) {
             if (showPreview) {
                 item(key = "search_preview") {
-                    WorkSearchPreviewSections(catalogWorks, onWorkClick)
+                    WorkSearchPreviewSections(catalogWorks, recentWorkIds,
+                        recentCoverPerformanceIds, onRecentWorkClick, onPerformanceClick,
+                        previewPerformances)
                 }
             } else if (isTyping) {
                 if (suggestions.isEmpty()) {
@@ -231,7 +242,9 @@ internal fun WorkSearchScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.work_search_no_results_title),
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontSize = 18.sp, lineHeight = 24.sp
+                            ),
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
@@ -268,39 +281,47 @@ private fun WorkSearchField(
         onValueChange = onQueryChange,
         modifier = modifier
             .height(48.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp)),
+            .testTag("work_search_field"),
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { onSearch() }),
         textStyle = MaterialTheme.typography.bodyMedium.copy(
-            color = MaterialTheme.colorScheme.onSurface
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = CompactUiSizes.searchText, lineHeight = 17.sp
         ),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         decorationBox = { innerTextField ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_search),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(Modifier.width(12.dp))
-                Box(modifier = Modifier.weight(1f)) {
-                    if (query.text.isEmpty()) {
-                        Text(
-                            text = placeholder,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(CompactUiSizes.searchVisualHeight)
+                        .background(MaterialTheme.colorScheme.surfaceVariant,
+                            RoundedCornerShape(14.dp))
+                        .testTag("work_search_field_visual")
+                        .padding(horizontal = CompactUiSizes.searchHorizontalPadding),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_search),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(CompactUiSizes.searchIcon)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (query.text.isEmpty()) {
+                            Text(
+                                text = placeholder,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = CompactUiSizes.searchText, lineHeight = 17.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        innerTextField()
                     }
-                    innerTextField()
                 }
             }
         }
@@ -357,7 +378,7 @@ private fun WorkSearchRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "${work.composer}: ${work.title}",
+            text = formatWorkDisplayTitle(work.composer, work.title),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,

@@ -8,28 +8,27 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.Icon
@@ -47,6 +46,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -55,12 +56,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -71,27 +69,72 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import com.classicfy.app.R
+import com.classicfy.app.ui.display.formatWorkDisplayTitle
 import com.classicfy.app.data.atepp.AteppIds
 import com.classicfy.app.ui.audio.PlaybackController
 import com.classicfy.app.ui.component.YouTubePlayerController
 import com.classicfy.app.ui.component.YouTubePlayerView
 import com.classicfy.app.ui.component.YouTubeHighlightControls
+import com.classicfy.app.ui.theme.CompactUiSizes
 import com.classicfy.app.ui.navigation.ClassicFyBottomBar
 import com.classicfy.app.ui.navigation.ClassicFyBottomDestination
 import com.classicfy.app.ui.screen.search.Work
 import com.classicfy.app.ui.screen.search.mockWorks
-import com.classicfy.app.ui.screen.search.matchesSearch
 import com.classicfy.app.ui.taste.TasteEraGroup
+import kotlinx.coroutines.flow.collect
 
 internal val AlbumMarqueeOffset = SemanticsPropertyKey<Float>("AlbumMarqueeOffset")
 internal val AlbumMarqueeOverflow = SemanticsPropertyKey<Float>("AlbumMarqueeOverflow")
+
+internal fun Work.performanceHeaderTitle(): String = formatWorkDisplayTitle(composer, title)
+
+/** Catalog order supplies UI demo alternatives; no personal similarity is inferred. */
+internal fun homePerformanceRecommendations(
+    all: List<PerformanceRecommendation>, selectedId: String
+): List<Pair<String, PerformanceRecommendation>> {
+    val selected = all.firstOrNull { it.performance.id == selectedId } ?: return emptyList()
+    val others = all.filter { it.performance.id != selectedId }.take(3)
+    return listOf("선택한 연주" to selected) + others.mapIndexed { index, item ->
+        (if (index == 0) "내 스타일 1" else "다른 스타일 $index") to item
+    }
+}
+
+/** Uses the five demo works first, then resumes service catalog order without revisiting them. */
+internal fun nextSequencedServiceWork(
+    workId: String,
+    sequence: List<String>,
+    catalog: AteppServiceCatalog?
+): Work? {
+    val index = sequence.indexOf(workId)
+    if (index >= 0 && index < sequence.lastIndex) {
+        val nextId = sequence[index + 1]
+        return catalog?.catalogWorks?.firstOrNull { it.id == nextId }
+    }
+    var next = catalog?.nextWork(workId)
+    while (next != null && next.id in sequence) {
+        next = catalog?.nextWork(next.id)
+    }
+    return next
+}
+
+/** Temporary catalog-order labels for service works until ranking supplies real categories. */
+internal fun generalPerformanceRecommendations(
+    all: List<PerformanceRecommendation>, workId: String
+): List<Pair<String, PerformanceRecommendation>> = all.asSequence()
+    .filter { it.performance.workId == workId }
+    .distinctBy { it.performance.id }
+    .take(4)
+    .mapIndexed { index, item ->
+        (if (index < 2) "내 스타일 ${index + 1}" else "다른 스타일 ${index - 1}") to item
+    }.toList()
 
 /** Search and Cold Start share this screen; only the optional work browsing scope differs. */
 @Composable
@@ -108,14 +151,23 @@ internal fun PerformanceSelectionScreen(
     onMyTabClick: () -> Unit,
     modifier: Modifier = Modifier,
     initialPerformanceId: String? = null,
+    homePerformanceEntry: Boolean = false,
     browsingEra: TasteEraGroup? = null,
     works: List<Work> = mockWorks,
     serviceCatalog: AteppServiceCatalog? = null,
-    serviceOnly: Boolean = false
+    serviceOnly: Boolean = false,
+    canGoPrevious: Boolean = false,
+    forwardWorkId: String? = null,
+    onPreviousWorkClick: () -> Unit = {},
+    restoredState: PerformanceScreenSnapshot? = null,
+    onScreenStateChange: (PerformanceScreenSnapshot) -> Unit = {},
+    browseSequence: List<String>? = null
 ) {
     val work = works.find { it.id == workId } ?: return
     val isServiceWork = AteppIds.compositionId(work.id) != null
     val isPlainListing = isServiceWork || serviceOnly
+    val isHomePerformance = homePerformanceEntry && initialPerformanceId != null &&
+        serviceCatalog?.performanceByAndroidId(initialPerformanceId)?.workId == workId
     val tabs = remember(workId, serviceCatalog, serviceOnly, initialPerformanceId) {
         if (serviceOnly && !isServiceWork) {
             val demoAudio = mockPerformancesFor(work).filter {
@@ -124,24 +176,51 @@ internal fun PerformanceSelectionScreen(
             RecommendationTabs(demoAudio, emptyList(), emptyList())
         } else recommendationsFor(work, serviceCatalog)
     }
-    val recommendations = if (isPlainListing) {
-        tabs.all.map { "선택한 연주" to it }
+    val recommendations = if (isHomePerformance) {
+        homePerformanceRecommendations(tabs.all, requireNotNull(initialPerformanceId))
+    } else if (isPlainListing) {
+        generalPerformanceRecommendations(tabs.all, workId)
     } else {
         tabs.myStyle.mapIndexed { index, item -> "내 스타일 ${index + 1}" to item } +
             tabs.differentStyle.mapIndexed { index, item -> "다른 스타일 ${index + 1}" to item }
     }
     val initialInTabs = recommendations.any { it.second.performance.id == initialPerformanceId }
+    val restoredSelectedId = restoredState?.selectedPerformanceId?.takeIf { id ->
+        recommendations.any { it.second.performance.id == id }
+    }
     var selectedId by rememberSaveable(workId) {
-        mutableStateOf(initialPerformanceId?.takeIf { initialInTabs }
+        mutableStateOf(restoredSelectedId ?: initialPerformanceId?.takeIf { initialInTabs }
             ?: recommendations.firstOrNull()?.second?.performance?.id)
     }
     var allMode by rememberSaveable(workId) {
-        mutableStateOf(false)
+        mutableStateOf(restoredState?.allMode ?: false)
     }
     var expandedId by rememberSaveable(workId) {
-        mutableStateOf<String?>(null)
+        mutableStateOf(restoredState?.expandedPerformanceId?.takeIf { id ->
+            tabs.all.any { it.performance.id == id }
+        })
     }
-    var sort by rememberSaveable(workId) { mutableStateOf(RecommendationSort.NEAR) }
+    var sort by rememberSaveable(workId) {
+        mutableStateOf(restoredState?.sort ?: RecommendationSort.NEAR)
+    }
+    val contentScroll = rememberSaveable(workId, saver = ScrollState.Saver) {
+        ScrollState(restoredState?.contentScroll ?: 0)
+    }
+    val listScroll = rememberSaveable(workId, saver = LazyListState.Saver) {
+        LazyListState(restoredState?.listIndex ?: 0, restoredState?.listOffset ?: 0)
+    }
+    val tabScroll = rememberSaveable(workId, saver = ScrollState.Saver) {
+        ScrollState(restoredState?.tabScroll ?: 0)
+    }
+    val currentOnScreenStateChange by rememberUpdatedState(onScreenStateChange)
+    val currentSnapshot = {
+        PerformanceScreenSnapshot(selectedId, allMode, expandedId, sort,
+            contentScroll.value, listScroll.firstVisibleItemIndex,
+            listScroll.firstVisibleItemScrollOffset, tabScroll.value)
+    }
+    LaunchedEffect(workId) {
+        snapshotFlow { currentSnapshot() }.collect { currentOnScreenStateChange(it) }
+    }
     val selected = recommendations.firstOrNull { it.second.performance.id == selectedId }?.second
         ?: recommendations.firstOrNull()?.second
     val sortedAll = if (isPlainListing || sort == RecommendationSort.NEAR) tabs.all
@@ -151,136 +230,101 @@ internal fun PerformanceSelectionScreen(
         if (activeVideoController !== started) activeVideoController?.stop()
         activeVideoController = started
     }
-    var query by rememberSaveable { mutableStateOf("") }
-    val searchActive = query.isNotBlank()
-    val browseWorks = if (serviceOnly) serviceCatalog?.catalogWorks.orEmpty() else works
-    val suggestions = remember(query, browseWorks) {
-        val term = query.trim()
-        if (term.isEmpty()) emptyList() else browseWorks.filter { it.matchesSearch(term) }.take(3)
-    }
-    val focusManager = LocalFocusManager.current
-    val keyboard = LocalSoftwareKeyboardController.current
     val chooseWork: (Work) -> Unit = {
-        query = ""
-        focusManager.clearFocus()
-        keyboard?.hide()
+        onScreenStateChange(currentSnapshot())
+        activeVideoController?.stop()
         playbackController.pause()
         onWorkClick(it.id)
     }
-    val next = if (serviceOnly) serviceCatalog?.nextWork(workId)
+    val catalogNext = if (browseSequence != null)
+        nextSequencedServiceWork(workId, browseSequence, serviceCatalog)
+    else if (serviceOnly) serviceCatalog?.nextWork(workId)
     else if (isServiceWork && browsingEra == null)
         works.getOrNull(works.indexOfFirst { it.id == workId } + 1)
     else nextCatalogWork(workId, browsingEra)
+    val next = forwardWorkId?.let { id -> works.firstOrNull { it.id == id } } ?: catalogNext
+    val goPrevious = {
+        onScreenStateChange(currentSnapshot())
+        activeVideoController?.stop()
+        playbackController.pause()
+        onPreviousWorkClick()
+    }
     val goBack = {
         if (allMode) {
             allMode = false
             expandedId = null
         } else {
+            onScreenStateChange(currentSnapshot())
+            activeVideoController?.stop()
+            playbackController.pause()
             onBackClick()
         }
+    }
+    val leaveViaTab: (() -> Unit) -> Unit = { destination ->
+        onScreenStateChange(currentSnapshot())
+        activeVideoController?.stop()
+        playbackController.pause()
+        destination()
     }
     BackHandler(onBack = goBack)
 
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
-        Row(
-            Modifier.fillMaxWidth().padding(top = 8.dp, end = 24.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = goBack, modifier = Modifier.padding(start = 12.dp)) {
-                Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.performance_back),
-                    tint = MaterialTheme.colorScheme.onBackground)
-            }
-            Spacer(Modifier.width(8.dp))
-            BasicTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.weight(1f).height(48.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp)),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { suggestions.firstOrNull()?.let(chooseWork) }),
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                decorationBox = { field ->
-                    Row(Modifier.fillMaxSize().padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.ic_search), null,
-                            Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.width(12.dp))
-                        Box(Modifier.weight(1f)) {
-                            if (query.isEmpty()) Text(stringResource(R.string.work_search_placeholder),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            field()
-                        }
-                    }
-                }
-            )
-        }
         Column(
             Modifier.weight(1f).fillMaxWidth()
                 .then(if (isPlainListing && allMode) Modifier
-                    else Modifier.verticalScroll(rememberScrollState()))
-                .padding(top = if (isPlainListing) 8.dp else 20.dp,
-                    bottom = if (isPlainListing) 8.dp else 16.dp),
+                    else Modifier.verticalScroll(contentScroll))
+                .padding(bottom = if (isPlainListing) 8.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(if (isPlainListing) 4.dp else 12.dp)
         ) {
-            if (searchActive) {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))) {
-                    if (suggestions.isEmpty()) Text("검색 결과가 없습니다.",
-                        Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    else suggestions.forEach { suggestion ->
-                        Text("${suggestion.composer}: ${suggestion.title}",
-                            Modifier.fillMaxWidth().clickable { chooseWork(suggestion) }.padding(16.dp),
-                            color = MaterialTheme.colorScheme.onSurface)
-                    }
+            Column(Modifier.fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth()
+                    .testTag("performance_work_header_background")
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(horizontal = 24.dp)
+                    .padding(top = if (isPlainListing) 16.dp else 22.dp, bottom = 9.dp)) {
+                    Text(work.performanceHeaderTitle(), style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = CompactUiSizes.performanceWorkTitle, lineHeight = 20.sp),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("performance_work_header"))
+                }
+                Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+                    Spacer(Modifier.height(10.dp))
+                    Text("연주 목록", style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = CompactUiSizes.pageTitle, lineHeight = 22.sp),
+                        color = MaterialTheme.colorScheme.onBackground)
                 }
             }
-            Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(work.title, style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onBackground)
-                Text(work.composer, style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (!isPlainListing) Spacer(Modifier.height(8.dp))
-                Text("연주 목록", style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 18.sp, lineHeight = 22.sp),
-                    color = MaterialTheme.colorScheme.onBackground)
-            }
-            if (isPlainListing) {
-                if (recommendations.isNotEmpty()) BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val scrollable = maxWidth < 348.dp || LocalDensity.current.fontScale > 1.3f
+            if (isPlainListing && !isHomePerformance) {
+                if (recommendations.isNotEmpty()) {
                     Row(
-                        Modifier.fillMaxWidth()
-                            .then(if (scrollable) Modifier.horizontalScroll(rememberScrollState())
-                                else Modifier)
+                        Modifier.fillMaxWidth().horizontalScroll(tabScroll)
                             .padding(horizontal = 24.dp),
-                        horizontalArrangement = if (scrollable) Arrangement.spacedBy(8.dp)
-                            else Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            SelectionTab("선택한 연주", !allMode) {
+                        recommendations.forEach { (label, recommendation) ->
+                            SelectionTab(label,
+                                !allMode && selectedId == recommendation.performance.id) {
+                                selectedId = recommendation.performance.id
                                 allMode = false
                                 expandedId = null
                                 playbackController.pause()
                             }
-                            SelectionTab("전체 보기", allMode) {
-                                allMode = true
-                                expandedId = null
-                                playbackController.pause()
-                            }
                         }
-                        if (allMode) {
-                            PersonalizedSortControl(enabled = false, near = true, onClick = {})
+                        SelectionTab("전체 보기", allMode) {
+                            allMode = true
+                            expandedId = null
+                            playbackController.pause()
                         }
                     }
+                    if (allMode) PersonalizedSortControl(
+                        enabled = false, near = true, onClick = {},
+                        modifier = Modifier.align(Alignment.End).padding(end = 24.dp))
                 }
             } else {
                 Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                    Modifier.fillMaxWidth().horizontalScroll(tabScroll)
                         .padding(horizontal = 24.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -299,6 +343,11 @@ internal fun PerformanceSelectionScreen(
                     }
                 }
             }
+            if (!isPlainListing || recommendations.isNotEmpty()) {
+                HorizontalDivider(Modifier.padding(horizontal = 24.dp)
+                    .testTag("performance_tabs_divider"), thickness = 1.dp,
+                    color = MaterialTheme.colorScheme.outline.copy(alpha = .35f))
+            }
             if (allMode && isPlainListing) {
                 if (sortedAll.isEmpty()) {
                     Text("이 작품의 연주가 없습니다.", Modifier.padding(horizontal = 24.dp),
@@ -306,23 +355,28 @@ internal fun PerformanceSelectionScreen(
                 } else {
                     LazyColumn(
                         modifier = Modifier.weight(1f).fillMaxWidth().testTag("atepp_performance_list"),
+                        state = listScroll,
                         contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 4.dp)
                     ) {
                         items(sortedAll, key = { it.performance.id }) { recommendation ->
                             Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                                 PerformerHeader(recommendation, favoriteIds, onFavoriteToggle,
+                                    featureTags = serviceCatalog?.featureTagsFor(recommendation.performance.id).orEmpty(),
                                     favoriteEnabled = !serviceOnly || isServiceWork,
                                     expanded = expandedId == recommendation.performance.id,
                                     onExpand = {
                                         expandedId = if (expandedId == recommendation.performance.id) null
                                             else recommendation.performance.id
-                                        selectedId = recommendation.performance.id
+                                        if (!isHomePerformance && recommendations.any {
+                                                it.second.performance.id == recommendation.performance.id
+                                            }) selectedId = recommendation.performance.id
                                         playbackController.pause()
                                     })
                                 if (expandedId == recommendation.performance.id) {
                                     Spacer(Modifier.height(6.dp))
                                     PerformancePlayback(recommendation, playbackController,
-                                        onDirectPlay, onVideoPlaybackStarted)
+                                        onDirectPlay, onVideoPlaybackStarted,
+                                        highlightTopSpacing = 5.dp)
                                 }
                                 HorizontalDivider(Modifier.padding(top = 4.dp),
                                     thickness = 1.dp,
@@ -348,6 +402,7 @@ internal fun PerformanceSelectionScreen(
                         key(recommendation.performance.id) {
                             Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                                 PerformerHeader(recommendation, favoriteIds, onFavoriteToggle,
+                                    featureTags = serviceCatalog?.featureTagsFor(recommendation.performance.id).orEmpty(),
                                     favoriteEnabled = !serviceOnly || isServiceWork,
                                     expanded = expandedId == recommendation.performance.id,
                                     onExpand = {
@@ -358,7 +413,8 @@ internal fun PerformanceSelectionScreen(
                                 if (expandedId == recommendation.performance.id) {
                                     Spacer(Modifier.height(6.dp))
                                     PerformancePlayback(recommendation, playbackController,
-                                        onDirectPlay, onVideoPlaybackStarted)
+                                        onDirectPlay, onVideoPlaybackStarted,
+                                        highlightTopSpacing = 5.dp)
                                 }
                                 HorizontalDivider(
                                     Modifier.padding(top = 4.dp),
@@ -373,6 +429,7 @@ internal fun PerformanceSelectionScreen(
                 Column(Modifier.padding(horizontal = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PerformerHeader(selected, favoriteIds, onFavoriteToggle,
+                        featureTags = serviceCatalog?.featureTagsFor(selected.performance.id).orEmpty(),
                         favoriteEnabled = !serviceOnly || isServiceWork)
                     key(selected.performance.id) {
                         PerformancePlayback(selected, playbackController, onDirectPlay, onVideoPlaybackStarted)
@@ -383,30 +440,47 @@ internal fun PerformanceSelectionScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        if (!searchActive) {
-            Column(Modifier.fillMaxWidth().testTag("next_work_footer")) {
-                HorizontalDivider(thickness = 1.dp,
-                    color = MaterialTheme.colorScheme.outline.copy(alpha = .35f))
+        Column(Modifier.fillMaxWidth().testTag("next_work_footer")) {
+            HorizontalDivider(thickness = 1.dp,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = .35f))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(
+                    onClick = goPrevious,
+                    enabled = canGoPrevious,
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        .testTag("previous_work_button"),
+                    contentPadding = PaddingValues(0.dp)
+                ) {
+                    Text("이전 작품으로 넘어가기", style = MaterialTheme.typography.labelMedium,
+                        color = if (canGoPrevious) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center)
+                }
                 TextButton(
                     onClick = { next?.let(chooseWork) },
                     enabled = next != null,
-                    modifier = Modifier.fillMaxWidth().height(48.dp).testTag("next_work_button"),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        .testTag("next_work_button"),
                     contentPadding = PaddingValues(0.dp)
                 ) {
                     Text("다음 작품으로 넘어가기", style = MaterialTheme.typography.labelMedium,
                         color = if (next != null) MaterialTheme.colorScheme.onSurface
-                            else MaterialTheme.colorScheme.onSurfaceVariant)
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center)
                 }
-                if (next == null) Text("준비된 작품을 모두 둘러봤어요.",
-                    Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (next == null) Text("준비된 작품을 모두 둘러봤어요.",
+                Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
             ClassicFyBottomBar(
                 activeDestination = ClassicFyBottomDestination.SEARCH,
-                onSearchClick = onSearchTabClick,
-                onTasteClick = onTasteTabClick,
-                onMyClick = onMyTabClick
+                onSearchClick = { leaveViaTab(onSearchTabClick) },
+                onTasteClick = { leaveViaTab(onTasteTabClick) },
+                onMyClick = { leaveViaTab(onMyTabClick) }
             )
         }
     }
@@ -438,6 +512,7 @@ private fun PerformerHeader(
     recommendation: PerformanceRecommendation,
     favoriteIds: Set<String>,
     onFavoriteToggle: (String) -> Unit,
+    featureTags: List<AteppFeatureTag> = emptyList(),
     favoriteEnabled: Boolean = true,
     expanded: Boolean? = null,
     onExpand: () -> Unit = {}
@@ -445,11 +520,17 @@ private fun PerformerHeader(
     val performance = recommendation.performance
     val albumTitle = performance.albumTitle
     val trackLength = performance.trackDurationSeconds?.let(::formatTrackDuration)
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth()) {
+    Row(Modifier.fillMaxWidth()
+        .then(if (expanded != null) Modifier.heightIn(min = 64.dp) else Modifier)
+        .testTag("performer_summary_${performance.id}"),
+        verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).then(if (expanded != null) Modifier.clickable(onClick = onExpand) else Modifier)) {
-            if (expanded != false) Text("연주자", style = MaterialTheme.typography.bodySmall,
+            if (expanded != false) Text("연주자", style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = CompactUiSizes.time, lineHeight = 16.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(performance.performer, style = MaterialTheme.typography.titleMedium,
+            Text(performance.performer, style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = CompactUiSizes.performer, lineHeight = 19.sp),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 3, overflow = TextOverflow.Ellipsis)
             if (albumTitle != null && trackLength != null) {
@@ -459,16 +540,34 @@ private fun PerformerHeader(
                     if (expanded == false) {
                         Text(albumTitle, modifier = Modifier.weight(1f)
                             .testTag("album_summary_" + performance.id),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = CompactUiSizes.album, lineHeight = 17.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     } else {
                         ScrollingAlbumTitle(albumTitle, performance.id, Modifier.weight(1f))
                     }
-                    Text(trackLength, style = MaterialTheme.typography.bodySmall,
+                    Text(trackLength, style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = CompactUiSizes.time, lineHeight = 16.sp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, softWrap = false,
                         modifier = Modifier.testTag("track_length_" + performance.id))
+                }
+            }
+            if (expanded == null && featureTags.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp)
+                    .testTag("performance_feature_tags_${performance.id}")) {
+                    FlowRow(Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        featureTags.forEach { tag ->
+                            Text(tag.label,
+                                modifier = Modifier.testTag("feature_tag_${performance.id}_${tag.feature.name}"),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = CompactUiSizes.featureTag),
+                                color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
                 }
             }
             recommendation.playbackState?.let { state ->
@@ -501,6 +600,21 @@ private fun PerformerHeader(
             }
         }
     }
+    if (expanded == true && featureTags.isNotEmpty()) {
+        FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp)
+            .testTag("performance_feature_tags_${performance.id}"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            featureTags.forEach { tag ->
+                Text(tag.label,
+                    modifier = Modifier.testTag("feature_tag_${performance.id}_${tag.feature.name}"),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = CompactUiSizes.featureTag),
+                    color = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+    }
 }
 
 @Composable
@@ -524,7 +638,8 @@ private fun PersonalizedSortControl(
         Column(horizontalAlignment = Alignment.End) {
             Row(verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                Text(label, style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = CompactUiSizes.auxiliary, lineHeight = 16.sp),
                     maxLines = 1, color = color)
                 Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null,
                     modifier = Modifier.size(14.dp).rotate(90f), tint = color)
@@ -575,7 +690,8 @@ private fun ScrollingAlbumTitle(title: String, performanceId: String, modifier: 
             .onGloballyPositioned { contentWidth = it.size.width.toFloat() }
             .graphicsLayer { translationX = -offset.value }
             .testTag("album_summary_$performanceId"),
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = CompactUiSizes.album, lineHeight = 17.sp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
     }
@@ -586,7 +702,8 @@ private fun PerformancePlayback(
     recommendation: PerformanceRecommendation,
     playbackController: PlaybackController,
     onDirectPlay: (String) -> Unit,
-    onVideoPlaybackStarted: (YouTubePlayerController) -> Unit
+    onVideoPlaybackStarted: (YouTubePlayerController) -> Unit,
+    highlightTopSpacing: Dp = 4.dp
 ) {
     val performance = recommendation.performance
     val videoId = recommendation.videoId
@@ -618,7 +735,8 @@ private fun PerformancePlayback(
             enabled = visibleHeight >= minVisible,
             tagPrefix = "highlight",
             onPlayRequest = { playbackController.pause() },
-            modifier = Modifier.padding(top = 4.dp)
+            modifier = Modifier.padding(top = highlightTopSpacing),
+            compactThumb = true
         )
         if (controller.failureMessage != null) {
             Text("다른 연주를 선택해 주세요.",
