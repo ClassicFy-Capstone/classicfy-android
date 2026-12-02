@@ -28,6 +28,26 @@ android {
             }
         }
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
+
+        // Supabase Auth origin and Publishable Key, supplied at build time. Both are public client
+        // settings (never a secret/service-role key). Empty means "not configured". The regexes
+        // admit no quote or backslash, so the values are safe inside a Java string literal, and the
+        // error messages never repeat the input. The app validates the pair again at runtime.
+        val supabaseUrl = providers.gradleProperty("classicfy.supabaseUrl").orNull.orEmpty().trim()
+        val supabasePublishableKey =
+            providers.gradleProperty("classicfy.supabasePublishableKey").orNull.orEmpty().trim()
+        if (supabaseUrl.isNotEmpty()) {
+            require(Regex("https://[A-Za-z0-9.-]+/?").matches(supabaseUrl)) {
+                "classicfy.supabaseUrl must be an https origin (host only, no credentials, port, path or query)"
+            }
+        }
+        if (supabasePublishableKey.isNotEmpty()) {
+            require(Regex("sb_publishable_[A-Za-z0-9_-]{16,200}").matches(supabasePublishableKey)) {
+                "classicfy.supabasePublishableKey must be a Supabase publishable key (sb_publishable_...)"
+            }
+        }
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", "\"$supabasePublishableKey\"")
     }
 
     buildTypes {
@@ -85,8 +105,11 @@ dependencies {
     implementation(libs.retrofit.converter.kotlinx.serialization)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.supabase.auth)
+    implementation(libs.ktor.client.android)
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.ktor.client.mock)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
