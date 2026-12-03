@@ -42,9 +42,7 @@ const val UI_TEST_PASSWORD = "fake-ui-password"
 @Composable
 fun TestClassicFyApp(unsureEraIndex: (Int) -> Int = { Random.Default.nextInt(it) }) {
     val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
-    val session = remember {
-        ClassicFyAppSession.forTesting(UiTestAuthGateway(), MemorySessionStore(), UiTestProfileApi(), scope)
-    }
+    val session = remember { fakeAppSession(scope) }
     DisposableEffect(Unit) { onDispose { scope.cancel() } }
     ClassicFyApp(
         session = session,
@@ -52,6 +50,10 @@ fun TestClassicFyApp(unsureEraIndex: (Int) -> Int = { Random.Default.nextInt(it)
         testHomeShortcut = { session.signIn(UI_TEST_EMAIL, UI_TEST_PASSWORD) is SignInOutcome.Success }
     )
 }
+
+/** The same fake-backed session as [TestClassicFyApp], for tests that launch the real MainActivity. */
+fun fakeAppSession(scope: CoroutineScope): ClassicFyAppSession =
+    ClassicFyAppSession.forTesting(UiTestAuthGateway(), MemorySessionStore(), UiTestProfileApi(), scope)
 
 private const val UI_TEST_USER = "aaaaaaaa-1111-4111-8111-111111111111"
 
