@@ -7,6 +7,7 @@ import com.classicfy.app.data.remote.RetrofitFactory
 import com.classicfy.app.data.remote.TestApi
 import com.classicfy.app.data.remote.auth.ForeignOriginException
 import com.classicfy.app.data.remote.auth.MissingAccessTokenException
+import com.classicfy.app.data.remote.auth.SessionBinding
 import com.classicfy.app.data.remote.json
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +30,8 @@ import java.util.concurrent.TimeUnit
 /**
  * The real Backend client (HttpClientFactory + AuthInterceptor + Retrofit) with the coordinator as
  * its AccessTokenProvider, against a local MockWebServer. Shows which token each request carries
- * through sign-in, refresh, user switch and sign-out.
+ * through sign-in, refresh, user switch and sign-out. Protected calls are bound to the session
+ * current when they start (STEP 5); an unbound protected call is never sent.
  */
 class AuthInterceptorSessionTest {
     private val clock = TestClock()
@@ -66,14 +68,16 @@ class AuthInterceptorSessionTest {
 
     private suspend fun authorizationOfNextProtectedCall(): String? {
         server.enqueue(json(ITEM_JSON))
-        api.item("x1")
+        api.boundItem("x1", SessionBinding(coordinator.currentGeneration(), USER_A))
         return server.takeRequest(5, TimeUnit.SECONDS)!!.getHeader("Authorization")
     }
 
-    private suspend fun assertProtectedCallIsBlocked() {
+    private suspend fun assertProtectedCallIsBlocked(
+        binding: SessionBinding? = SessionBinding(coordinator.currentGeneration(), USER_A)
+    ) {
         val before = server.requestCount
         try {
-            api.item("x1")
+            api.boundItem("x1", binding)
             fail("expected MissingAccessTokenException")
         } catch (_: MissingAccessTokenException) {
         }
@@ -126,6 +130,29 @@ class AuthInterceptorSessionTest {
         assertEquals("Bearer fake-access-A1", authorizationOfNextProtectedCall())
         signIn(testSession(USER_B, TEST_EMAIL_B, "fake-access-B1", "fake-refresh-B1", expiry))
         repeat(3) { assertEquals("Bearer fake-access-B1", authorizationOfNextProtectedCall()) }
+    }
+
+    @Test fun unboundProtectedCallIsNotSentEvenWithAUsableSession() = test {
+        signIn(testSession(USER_A, TEST_EMAIL_A, "fake-access-A1", "fake-refresh-A1", expiry))
+        assertProtectedCallIsBlocked(binding = null)
+        val before = server.requestCount
+        try {
+            api.item("x1")
+            fail("expected MissingAccessTokenException")
+        } catch (_: MissingAccessTokenException) {
+        }
+        assertEquals(before, server.requestCount)
+    }
+
+    @Test fun requestBoundToUserANeverCarriesUserBsToken() = test {
+        signIn(testSession(USER_A, TEST_EMAIL_A, "fake-access-A1", "fake-refresh-A1", expiry))
+        val boundToA = SessionBinding(coordinator.currentGeneration(), USER_A)
+        signIn(testSession(USER_B, TEST_EMAIL_B, "fake-access-B1", "fake-refresh-B1", expiry))
+        assertProtectedCallIsBlocked(boundToA)
+        // Same account signed in again is a new session too.
+        val boundToB = SessionBinding(coordinator.currentGeneration(), USER_B)
+        signIn(testSession(USER_B, TEST_EMAIL_B, "fake-access-B2", "fake-refresh-B2", expiry))
+        assertProtectedCallIsBlocked(boundToB)
     }
 
     @Test fun publicCallsStillCarryNoAuthorizationWhenSignedIn() = test {

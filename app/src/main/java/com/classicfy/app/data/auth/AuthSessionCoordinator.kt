@@ -4,7 +4,8 @@ import com.classicfy.app.data.auth.session.SessionClear
 import com.classicfy.app.data.auth.session.SessionLoad
 import com.classicfy.app.data.auth.session.SessionSave
 import com.classicfy.app.data.auth.session.SessionStore
-import com.classicfy.app.data.remote.auth.AccessTokenProvider
+import com.classicfy.app.data.remote.auth.SessionBinding
+import com.classicfy.app.data.remote.auth.SessionBoundTokenProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -51,7 +52,7 @@ class AuthSessionCoordinator(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val expirySkewMillis: Long = DEFAULT_EXPIRY_SKEW_MILLIS
-) : AccessTokenProvider {
+) : SessionBoundTokenProvider {
 
     private class Active(val generation: Long, val session: AuthSession)
     private class TokenSnapshot(val generation: Long, val value: String, val expiresAtMillis: Long)
@@ -92,13 +93,42 @@ class AuthSessionCoordinator(
     }
 
     /** The generation of the current session, for binding one request to one session (STEP 5). */
-    fun currentGeneration(): Long = generation.get()
+    override fun currentGeneration(): Long = generation.get()
 
     /** Like [currentToken], but only if the session is still the one of [expectedGeneration]. */
-    fun accessTokenFor(expectedGeneration: Long): String? {
+    override fun accessTokenFor(expectedGeneration: Long): String? {
         val snapshot = token.get() ?: return null
         if (snapshot.generation != expectedGeneration) return null
         return snapshot.takeIf { usable(it, generation.get()) }?.value
+    }
+
+    /**
+     * A binding for the current session if it has a usable token right now, else null. Reads
+     * memory only.
+     */
+    fun bindCurrentSession(): SessionBinding? = synchronized(lock) {
+        val current = active?.takeIf { it.generation == generation.get() } ?: return null
+        if (accessTokenFor(current.generation) == null) return null
+        SessionBinding(current.generation, current.session.user.id)
+    }
+
+    /**
+     * The Backend answered 401 to a request bound by [binding]. If that request's token is still
+     * the current one, it is not handed out again; the session itself, the stored file and the
+     * refresh token are kept, so an explicit retry refreshes first ([needsRefresh] becomes true).
+     * A 401 for an older session, or for a token that a refresh has already replaced, changes
+     * nothing. Never signs out and never refreshes by itself.
+     *
+     * @return true when the current token was blocked.
+     */
+    fun reportBackendRejected(binding: SessionBinding): Boolean = synchronized(lock) {
+        val sent = binding.sentToken ?: return false
+        val snapshot = token.get() ?: return false
+        if (binding.generation != generation.get() || snapshot.generation != binding.generation) return false
+        if (snapshot.value != sent) return false
+        token.set(null)
+        _state.value = AuthState.RecoveryRequired(retryable = true, reason = AuthErrorKind.REQUEST_REJECTED)
+        true
     }
 
     private fun usable(snapshot: TokenSnapshot, current: Long): Boolean =
