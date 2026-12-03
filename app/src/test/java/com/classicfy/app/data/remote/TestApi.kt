@@ -1,12 +1,14 @@
 package com.classicfy.app.data.remote
 
 import com.classicfy.app.data.remote.auth.RequiresAuth
+import com.classicfy.app.data.remote.auth.SessionBinding
 import kotlinx.serialization.Serializable
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.Tag
 
 /** Test-only contract; the real ClassicFy endpoints arrive in step 3. */
 @Serializable
@@ -22,6 +24,11 @@ interface TestApi {
     @RequiresAuth
     @GET("private/items/{id}")
     suspend fun item(@Path("id") id: String, @Query("q") query: String? = null): TestItem
+
+    /** Same endpoint, bound to one session (required with the session coordinator as provider). */
+    @RequiresAuth
+    @GET("private/items/{id}")
+    suspend fun boundItem(@Path("id") id: String, @Tag binding: SessionBinding?): TestItem
 
     @RequiresAuth
     @POST("private/items")

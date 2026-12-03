@@ -59,32 +59,36 @@ import androidx.compose.ui.unit.sp
 import com.classicfy.app.R
 import com.classicfy.app.ui.theme.ClassicFyPrimaryButton
 import com.classicfy.app.ui.theme.ClassicFyTheme
-import com.classicfy.app.ui.validation.isMockIdTaken
-import com.classicfy.app.ui.validation.MIN_PASSWORD_LENGTH
+import com.classicfy.app.data.repository.UserRepository
+import com.classicfy.app.ui.screen.login.looksLikeEmail
 
+/**
+ * Email sign-up. Only basic checks run here (an address, a password typed twice, a nickname the
+ * Backend would accept); password strength and whether the address is already registered are
+ * decided by the auth server. Passwords stay in plain `remember` state only.
+ */
 @Composable
 fun SignUpScreen(
-    onSignUpClick: (String) -> Unit,
-    modifier: Modifier = Modifier
+    onSignUpClick: (email: String, password: String, nickname: String) -> Unit,
+    modifier: Modifier = Modifier,
+    isSubmitting: Boolean = false,
+    errorMessage: String? = null
 ) {
     var id by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
     var nickname by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
-    val trimmedId = id.trim()
-    val idTaken = trimmedId.isNotEmpty() && isMockIdTaken(trimmedId)
-    val canSignUp = trimmedId.isNotEmpty() && !idTaken &&
-        password.length >= MIN_PASSWORD_LENGTH && nickname.isNotBlank()
-    val idStatus = when {
-        trimmedId.isEmpty() -> null
-        idTaken -> R.string.my_id_duplicate
-        else -> R.string.my_id_available
-    }
-    val passwordStatus = when {
-        password.isEmpty() -> null
-        password.length < MIN_PASSWORD_LENGTH ->
-            stringResource(R.string.password_change_min_length, MIN_PASSWORD_LENGTH)
-        else -> null
+    val email = id.trim()
+    val emailValid = looksLikeEmail(email)
+    val canSignUp = emailValid && password.isNotEmpty() && confirmation == password &&
+        UserRepository.normalizeNickname(nickname) != null && !isSubmitting
+    val idStatus = if (email.isNotEmpty() && !emailValid) R.string.login_email_invalid else null
+    val passwordStatus: String? = null
+    val confirmationStatus = when {
+        confirmation.isEmpty() -> null
+        confirmation == password -> R.string.password_change_match
+        else -> R.string.password_change_mismatch
     }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -146,6 +150,7 @@ fun SignUpScreen(
                     statusMessage = idStatus?.let { stringResource(it) },
                     keyboardOptions = KeyboardOptions(
                         autoCorrectEnabled = false,
+                        keyboardType = KeyboardType.Email,
                         imeAction = ImeAction.Next
                     ),
                     keyboardActions = KeyboardActions(
@@ -190,6 +195,27 @@ fun SignUpScreen(
                 )
                 Spacer(Modifier.height(40.dp))
                 SignUpInput(
+                    label = stringResource(R.string.password_change_confirm_label),
+                    placeholder = stringResource(R.string.password_change_confirm_placeholder),
+                    value = confirmation,
+                    onValueChange = { confirmation = it },
+                    statusMessage = confirmationStatus?.let { stringResource(it) },
+                    visualTransformation = if (passwordVisible) {
+                        VisualTransformation.None
+                    } else {
+                        PasswordVisualTransformation()
+                    },
+                    keyboardOptions = KeyboardOptions(
+                        autoCorrectEnabled = false,
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Next
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = { focusManager.moveFocus(FocusDirection.Down) }
+                    )
+                )
+                Spacer(Modifier.height(40.dp))
+                SignUpInput(
                     label = stringResource(R.string.sign_up_nickname_label),
                     placeholder = stringResource(R.string.sign_up_nickname_placeholder),
                     value = nickname,
@@ -206,12 +232,20 @@ fun SignUpScreen(
                         }
                     )
                 )
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 16.dp)
+                    )
+                }
                 Spacer(Modifier.height(buttonTopSpacing))
                 ClassicFyPrimaryButton(
                     onClick = {
                         keyboardController?.hide()
                         focusManager.clearFocus()
-                        onSignUpClick(nickname.trim())
+                        if (canSignUp) onSignUpClick(email, password, nickname.trim())
                     },
                     enabled = canSignUp,
                     modifier = Modifier
@@ -317,6 +351,6 @@ private fun SignUpInput(
 @Composable
 private fun SignUpScreenPreview() {
     ClassicFyTheme {
-        SignUpScreen(onSignUpClick = {})
+        SignUpScreen(onSignUpClick = { _, _, _ -> })
     }
 }

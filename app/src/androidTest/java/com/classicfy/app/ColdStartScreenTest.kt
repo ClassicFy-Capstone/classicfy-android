@@ -11,7 +11,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
-import com.classicfy.app.ui.navigation.ClassicFyApp
 import com.classicfy.app.ui.screen.coldstart.AbComparisonScreen
 import com.classicfy.app.ui.screen.coldstart.EraSelectionScreen
 import com.classicfy.app.ui.taste.InitialEraChoice
@@ -26,13 +25,13 @@ class ColdStartScreenTest {
 
     @Test fun mockLoginOpensEraSelectionInsteadOfLegacyPreference() {
         compose.setContent {
-            ClassicFyTheme { ClassicFyApp() }
+            ClassicFyTheme { TestClassicFyApp() }
         }
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithText("로그인").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithContentDescription("아이디").performTextInput("classicfy")
-        compose.onNodeWithContentDescription("비밀번호").performTextInput("1234")
+        compose.onNodeWithContentDescription("이메일").performTextInput(UI_TEST_EMAIL)
+        compose.onNodeWithContentDescription("비밀번호").performTextInput(UI_TEST_PASSWORD)
         compose.onNodeWithText("로그인").performClick()
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithText("어떤 시대를 선호하세요?").fetchSemanticsNodes().isNotEmpty()
@@ -42,7 +41,7 @@ class ColdStartScreenTest {
     }
 
     @Test fun debugShortcutSkipsColdStartButNormalLoginStillRequiresIt() {
-        compose.setContent { ClassicFyTheme { ClassicFyApp() } }
+        compose.setContent { ClassicFyTheme { TestClassicFyApp() } }
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithText("개발용 · 홈 바로가기").fetchSemanticsNodes().isNotEmpty()
         }
@@ -53,8 +52,8 @@ class ColdStartScreenTest {
         compose.onNodeWithText("MY").performClick()
         compose.onAllNodesWithText("연주 취향 찾기").assertCountEquals(3)
         compose.onNodeWithText("로그아웃").performClick()
-        compose.onNodeWithContentDescription("아이디").performTextInput("classicfy")
-        compose.onNodeWithContentDescription("비밀번호").performTextInput("1234")
+        compose.onNodeWithContentDescription("이메일").performTextInput(UI_TEST_EMAIL)
+        compose.onNodeWithContentDescription("비밀번호").performTextInput(UI_TEST_PASSWORD)
         compose.onNodeWithText("로그인").performClick()
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithText("어떤 시대를 선호하세요?").fetchSemanticsNodes().isNotEmpty()

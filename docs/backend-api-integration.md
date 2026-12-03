@@ -3,8 +3,9 @@
 ## 1. 목적과 현재 상태
 
 - Android 2단계에서 구축한 네트워크 계층의 구조와 사용 규칙을 기록한다. 이후 3~6단계 개발의 기준 문서이다.
-- 구현된 API는 **Health(`GET /health`)와 Composition 목록(`GET /api/v1/compositions`) 두 개**뿐이다.
-- 실제 Supabase Auth, 실제 Backend 연결, 운영 URL은 **아직 없다**. 앱의 기존 Mock/로컬 데이터 UI는 그대로이며, 네트워크 계층은 앱 실행 경로(`ClassicFyApp` 등)에 연결되어 있지 않다. 앱 시작 시 HTTP Client를 자동으로 만들지 않는다.
+- 2단계 API: Health(`GET /health`), Composition 목록(`GET /api/v1/compositions`).
+- 3단계(완료): 실제 Supabase Auth 로그인·회원가입·세션 복원·로그아웃과 사용자 프로필 API(`POST /api/v1/users/me/initialize`, `GET`/`PATCH /api/v1/users/me`)가 앱 실행 경로에 연결되었다. 구조·설정·검증 결과는 [8장](#8-supabase-auth와-사용자-프로필-android-3단계)을 참고한다.
+- 카탈로그·Cold Start·좋아요·추천 화면은 아직 기존 로컬 데이터를 사용한다.
 
 ## 2. 구조
 
@@ -102,7 +103,82 @@ val result = catalog.compositions(query = "chopin", eraGroup = EraGroupDto.ROMAN
 
 ## 7. 후속 단계 (미구현)
 
-- Android 3단계: 실제 Supabase Auth, 사용자 프로필, `AccessTokenProvider` 연결.
+- Android 3단계: 완료(8장).
 - Android 4단계: 실제 카탈로그 연동과 ID 전환.
 - Android 5단계: 좋아요, Cold Start 연동.
 - Android 6단계: 개인화 추천 연동.
+
+## 8. Supabase Auth와 사용자 프로필 (Android 3단계)
+
+### 8.1 구성
+
+| 위치 | 역할 |
+|---|---|
+| `data.auth.SupabaseAuthGateway` / `AuthSessionCoordinator` | supabase-kt로 로그인·가입·갱신·로그아웃. 세션 세대(generation)로 이전 세션의 응답을 무시 |
+| `data.auth.session.EncryptedSessionStore` | 세션을 기기 암호화 저장소에만 보관(평문·로그·SavedState·Navigation 인자 금지) |
+| `remote.auth.AuthInterceptor` + `SessionBinding` | 요청마다 사용자·세대를 묶어 Bearer 첨부. 401이면 세션 거부 처리. 같은 Origin에만 첨부 |
+| `data.repository.UserRepository` / `data.profile.UserProfileCoordinator` | 프로필 initialize·조회·닉네임 수정. 응답의 `userID`가 현재 사용자와 다르면 사용하지 않음 |
+| `session.ClassicFyAppSession` / `AppSessionHolder` | 프로세스당 1개. `AppGate`가 매번 현재 세션으로 계산되어, 현재 사용자·세대의 프로필이 있을 때만 서비스 화면(`Ready`)을 연다 |
+
+- 설정이 없거나 잘못되면 `AppGate.ConfigurationError` 화면이며 Mock 로그인으로 대체하지 않는다.
+- 로그아웃 결과: 로컬 정리가 보장되지 않으면(`NOT_GUARANTEED`) 로그인 화면에 안내를 표시한다. 서버 응답만으로 서버 세션 폐기를 확인했다고 표현하지 않는다(`REQUEST_COMPLETED_UNVERIFIED`는 폐기 확인이 아니다).
+
+### 8.2 실제 환경 설정 (Git에 비밀정보를 넣지 않음)
+
+필요한 Gradle Property 3개(모두 빌드 시 형식 검증, 앱 실행 시 재검증):
+
+| Property | 형식 |
+|---|---|
+| `classicfy.apiBaseUrl` | HTTPS, `/`로 끝남. 예: `https://<backend-host>/` |
+| `classicfy.supabaseUrl` | `https://<project-ref>.supabase.co` (HTTPS·도메인만, IP·localhost 불가) |
+| `classicfy.supabasePublishableKey` | `sb_publishable_…` (Secret·service_role·legacy JWT 키는 거부) |
+
+- 값은 저장소의 `gradle.properties`(Git 추적)에 쓰지 않는다. 다음 중 하나로 공급한다.
+  - 빌드 명령의 프로세스 환경 변수: `ORG_GRADLE_PROJECT_classicfy.apiBaseUrl` 등(검증 시 사용한 방식, 파일이 남지 않음).
+  - 사용자 Gradle 설정(`~/.gradle/gradle.properties`, 저장소 밖). 모든 프로젝트에 적용되므로 `classicfy.` 접두사 외 키를 넣지 않는다.
+  - `-P` 명령행 인자(셸 기록에 남을 수 있음).
+- `local.properties`는 Gradle Property로 읽히지 않으므로 이 용도로 쓰지 않는다.
+- DB 접속 문자열, Secret Key, 서버 SSH 키는 Android에 넣지 않는다.
+
+PowerShell 예(값은 저장소 밖 파일이나 비밀 관리 수단에서 읽어 넣는다):
+
+```powershell
+${env:ORG_GRADLE_PROJECT_classicfy.apiBaseUrl} = "https://<backend-host>/"
+${env:ORG_GRADLE_PROJECT_classicfy.supabaseUrl} = "<Supabase Project URL>"
+${env:ORG_GRADLE_PROJECT_classicfy.supabasePublishableKey} = "<Publishable Key>"
+.\gradlew.bat :app:assembleDebug
+```
+
+### 8.3 MVP 정책: Confirm Email OFF
+
+- 시연용 MVP는 Supabase Confirm Email을 **OFF**로 운영한다. 가입 응답에 세션이 오면 앱은 인증 안내 없이 바로 로그인하고 프로필 initialize 후 가입 시 입력한 닉네임을 적용한다.
+- ON일 때의 흐름(가입 후 인증 안내 화면, `SignUpOutcome.ConfirmationRequired`)은 코드에 남아 있으나 실제 환경에서 끝까지 검증하지 않았다. 다시 켜려면 Supabase의 Site URL/Redirect URL이 localhost가 아닌 실제 주소여야 한다.
+
+### 8.4 실제 서버 연동 검증 결과 (STEP 7, 2026-12-03)
+
+환경: AWS EC2 Backend(Nginx + Let's Encrypt IP 인증서, `https://<EC2 Public IP>/`), 기존 Supabase 프로젝트, Debug APK, 에뮬레이터 `Pixel_9_API_35`(Android 15), 전용 테스트 계정 A/B. 실제 UI로 확인:
+
+| 항목 | 결과 |
+|---|---|
+| Android의 HTTPS IP 인증서 신뢰(우회 없음) | 통과 |
+| 로그인(A) | 통과 |
+| Confirm Email OFF 가입 + 자동 로그인(B), 인증 안내 화면 없음 | 통과 |
+| 프로필 initialize, MY 페이지 닉네임·이메일 표시 | 통과 |
+| 닉네임 수정 후 앱 재실행 시 서버 값 유지 | 통과 |
+| 앱 강제 종료 후 세션 복원 | 통과 |
+| 로그아웃 후 로그인 화면, 재실행해도 로그인 화면 | 통과 |
+| A↔B 전환 시 이전 사용자의 프로필·이메일·시대 상태 미노출 | 통과 |
+| 수집한 logcat에 토큰·키 형태 문자열 | 0건 |
+
+JVM 테스트(MockWebServer·Fake)는 별도이며 실제 서버 검증이 아니다.
+
+### 8.5 알려진 제한사항
+
+1. Cold Start 상태는 아직 로컬에만 있으며(앱 재실행 시 다시 표시, 계정별 구분 없음) 실제 서버 연동은 Android 5단계에서 진행한다.
+2. 가입 시 입력한 닉네임은 메모리에만 보관되어, 가입 직후 프로필 반영 전에 프로세스가 종료되면 유실될 수 있다(MY에서 다시 설정).
+3. Confirm Email ON 흐름은 실제 환경에서 완전히 검증하지 않았다.
+4. 실제 서버 요청 로그(Nginx)는 SSH 허용 IP 변경으로 확인하지 못했다. 서버 반영은 앱 재실행 후 서버 값으로 확인했다.
+5. EC2 Public IP가 바뀌면(인스턴스 중지·시작, Elastic IP 미사용) HTTPS 인증서 재발급과 `classicfy.apiBaseUrl` 재설정·재빌드가 필요하다.
+6. 인증서는 약 6일짜리(shortlived)이다. 자동 갱신 dry-run은 통과했지만 실제 첫 자동 갱신 성공은 아직 확인하지 않았다. 시연 전 만료일을 확인한다.
+7. 에뮬레이터가 GPU 문제로 종료되면 소프트웨어 렌더링(`emulator -avd <AVD> -gpu swiftshader_indirect`)으로 실행한다.
+8. 로그아웃 시 서버 세션 폐기 여부를 확인하지 않았으므로, 서버 토큰이 완전히 폐기되었다고 주장하지 않는다.

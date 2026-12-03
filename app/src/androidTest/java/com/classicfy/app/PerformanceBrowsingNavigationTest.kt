@@ -6,7 +6,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.test.espresso.Espresso
 import androidx.test.platform.app.InstrumentationRegistry
 import com.classicfy.app.data.atepp.AteppCatalogAssets
-import com.classicfy.app.ui.navigation.ClassicFyApp
 import com.classicfy.app.ui.screen.performance.AteppServiceCatalog
 import com.classicfy.app.ui.screen.performance.performanceHeaderTitle
 import com.classicfy.app.ui.theme.ClassicFyTheme
@@ -19,7 +18,7 @@ class PerformanceBrowsingNavigationTest {
     @get:Rule val compose = createComposeRule()
 
     private fun openDebussyFromSearch() {
-        compose.setContent { ClassicFyTheme { ClassicFyApp() } }
+        compose.setContent { ClassicFyTheme { TestClassicFyApp() } }
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("개발용 · 홈 바로가기").fetchSemanticsNodes().isNotEmpty()
         }
@@ -119,7 +118,7 @@ class PerformanceBrowsingNavigationTest {
     }
 
     @Test fun homePerformanceSelectionRestoresAfterNextAndPrevious() {
-        compose.setContent { ClassicFyTheme { ClassicFyApp() } }
+        compose.setContent { ClassicFyTheme { TestClassicFyApp() } }
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("개발용 · 홈 바로가기").fetchSemanticsNodes().isNotEmpty()
         }
@@ -141,7 +140,7 @@ class PerformanceBrowsingNavigationTest {
     }
 
     @Test fun baroqueCuratedCardOpensItsOwnCatalogPerformance() {
-        compose.setContent { ClassicFyTheme { ClassicFyApp() } }
+        compose.setContent { ClassicFyTheme { TestClassicFyApp() } }
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("개발용 · 홈 바로가기").fetchSemanticsNodes().isNotEmpty()
         }
@@ -158,7 +157,7 @@ class PerformanceBrowsingNavigationTest {
     }
 
     @Test fun searchedWorkAndRomanticPerformanceUseTheirOwnEntryPolicies() {
-        compose.setContent { ClassicFyTheme { ClassicFyApp() } }
+        compose.setContent { ClassicFyTheme { TestClassicFyApp() } }
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("개발용 · 홈 바로가기").fetchSemanticsNodes().isNotEmpty()
         }

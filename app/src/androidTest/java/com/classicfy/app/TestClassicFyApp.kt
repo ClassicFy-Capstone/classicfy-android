@@ -1,0 +1,106 @@
+package com.classicfy.app
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import com.classicfy.app.data.auth.AuthErrorKind
+import com.classicfy.app.data.auth.AuthGateway
+import com.classicfy.app.data.auth.AuthResult
+import com.classicfy.app.data.auth.AuthSession
+import com.classicfy.app.data.auth.AuthUser
+import com.classicfy.app.data.auth.SignUpOutcome
+import com.classicfy.app.data.auth.session.SessionClear
+import com.classicfy.app.data.auth.session.SessionLoad
+import com.classicfy.app.data.auth.session.SessionSave
+import com.classicfy.app.data.auth.session.SessionStore
+import com.classicfy.app.data.remote.api.ClassicFyApi
+import com.classicfy.app.data.remote.auth.SessionBinding
+import com.classicfy.app.data.remote.dto.CompositionPageDto
+import com.classicfy.app.data.remote.dto.EraGroupDto
+import com.classicfy.app.data.remote.dto.HealthResponseDto
+import com.classicfy.app.data.remote.dto.NicknameUpdateDto
+import com.classicfy.app.data.remote.dto.UserProfileDto
+import com.classicfy.app.session.ClassicFyAppSession
+import com.classicfy.app.session.SignInOutcome
+import com.classicfy.app.ui.navigation.ClassicFyApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlin.random.Random
+
+/** Any well-formed address signs in to this fake account in UI tests. */
+const val UI_TEST_EMAIL = "listener@example.test"
+const val UI_TEST_PASSWORD = "fake-ui-password"
+
+/**
+ * ClassicFyApp with explicitly injected fake auth (STEP 6). It replaces the earlier mock login:
+ * fakes of the existing AuthGateway, SessionStore and ClassicFyApi drive the real coordinators, so
+ * the app's own sign-in, profile and gate logic still runs. The login screen's home shortcut is
+ * only offered because this test passes it; the app itself never does.
+ */
+@Composable
+fun TestClassicFyApp(unsureEraIndex: (Int) -> Int = { Random.Default.nextInt(it) }) {
+    val scope = remember { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
+    val session = remember { fakeAppSession(scope) }
+    DisposableEffect(Unit) { onDispose { scope.cancel() } }
+    ClassicFyApp(
+        session = session,
+        unsureEraIndex = unsureEraIndex,
+        testHomeShortcut = { session.signIn(UI_TEST_EMAIL, UI_TEST_PASSWORD) is SignInOutcome.Success }
+    )
+}
+
+/** The same fake-backed session as [TestClassicFyApp], for tests that launch the real MainActivity. */
+fun fakeAppSession(scope: CoroutineScope): ClassicFyAppSession =
+    ClassicFyAppSession.forTesting(UiTestAuthGateway(), MemorySessionStore(), UiTestProfileApi(), scope)
+
+private const val UI_TEST_USER = "aaaaaaaa-1111-4111-8111-111111111111"
+
+private class UiTestAuthGateway : AuthGateway {
+    private var counter = 0
+    private fun session(email: String): AuthSession {
+        counter++
+        return AuthSession(
+            AuthUser(UI_TEST_USER, email), "fake-ui-access-$counter", "fake-ui-refresh-$counter",
+            System.currentTimeMillis() / 1000 + 3600
+        )
+    }
+    override suspend fun signUp(email: String, password: String): AuthResult<SignUpOutcome> =
+        AuthResult.Success(SignUpOutcome.ConfirmationRequired)
+    override suspend fun signIn(email: String, password: String): AuthResult<AuthSession> =
+        AuthResult.Success(session(email))
+    override suspend fun refresh(refreshToken: String): AuthResult<AuthSession> =
+        AuthResult.Success(session(UI_TEST_EMAIL))
+    override suspend fun fetchUser(accessToken: String): AuthResult<AuthUser> =
+        AuthResult.Failure(AuthErrorKind.UNEXPECTED_RESPONSE)
+    override suspend fun signOut(session: AuthSession): AuthResult<Unit> = AuthResult.Success(Unit)
+}
+
+private class MemorySessionStore : SessionStore {
+    @Volatile private var stored: AuthSession? = null
+    override fun load(): SessionLoad = stored?.let { SessionLoad.Loaded(it) } ?: SessionLoad.None
+    override fun save(session: AuthSession): SessionSave {
+        stored = session
+        return SessionSave.Saved
+    }
+    override fun clear(): SessionClear {
+        stored = null
+        return SessionClear.Cleared
+    }
+}
+
+private class UiTestProfileApi : ClassicFyApi {
+    @Volatile private var nickname: String? = "클래식팬"
+    private fun profile(binding: SessionBinding) = UserProfileDto(binding.userId, nickname, listOf(0, 0, 0), null)
+    override suspend fun health(): HealthResponseDto = error("not used in UI tests")
+    override suspend fun compositions(
+        query: String?, eraGroup: EraGroupDto?, limit: Int?, offset: Int?, binding: SessionBinding?
+    ): CompositionPageDto = error("not used in UI tests")
+    override suspend fun initializeMyProfile(binding: SessionBinding) = profile(binding)
+    override suspend fun myProfile(binding: SessionBinding) = profile(binding)
+    override suspend fun updateMyNickname(body: NicknameUpdateDto, binding: SessionBinding): UserProfileDto {
+        nickname = body.nickname
+        return profile(binding)
+    }
+}

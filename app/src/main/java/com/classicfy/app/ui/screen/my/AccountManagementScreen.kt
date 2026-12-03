@@ -62,13 +62,21 @@ internal fun validateAccountChanges(
     else -> AccountValidation.VALID
 }
 
+/**
+ * @param passwordChangeEnabled the password fields are the earlier mock UI. The app keeps them
+ *   hidden (false) because no real password change exists yet; only screen tests turn them on.
+ * @param errorMessage fixed wording for a failed save; the previous nickname stays in place.
+ */
 @Composable
 internal fun AccountManagementScreen(
     savedNickname: String,
     savedId: String,
     onBackClick: () -> Unit,
     onSaveClick: (String, String?) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    passwordChangeEnabled: Boolean = false,
+    isSaving: Boolean = false,
+    errorMessage: String? = null
 ) {
     var nickname by remember(savedNickname) { mutableStateOf(savedNickname) }
     var newPassword by remember { mutableStateOf("") }
@@ -138,6 +146,7 @@ internal fun AccountManagementScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 12.dp, top = 4.dp)
                 )
+                if (passwordChangeEnabled) {
                 Spacer(Modifier.height(24.dp))
                 AccountField(
                     label = stringResource(R.string.password_change_new_label),
@@ -154,6 +163,7 @@ internal fun AccountManagementScreen(
                     password = true,
                     tag = "account_confirmation"
                 )
+                }
                 if (attemptedSave && validation != AccountValidation.VALID) {
                     val message = when (validation) {
                         AccountValidation.EMPTY_NICKNAME -> R.string.account_management_nickname_required
@@ -171,14 +181,26 @@ internal fun AccountManagementScreen(
                         modifier = Modifier.padding(start = 12.dp, top = 8.dp)
                     )
                 }
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage,
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(start = 12.dp, top = 8.dp)
+                    )
+                }
                 Spacer(Modifier.height(32.dp))
                 ClassicFyPrimaryButton(
                     onClick = {
                         attemptedSave = true
-                        if (validation == AccountValidation.VALID) {
-                            onSaveClick(nickname.trim(), newPassword.takeIf { it.isNotEmpty() })
+                        if (validation == AccountValidation.VALID && !isSaving) {
+                            onSaveClick(
+                                nickname.trim(),
+                                newPassword.takeIf { passwordChangeEnabled && it.isNotEmpty() }
+                            )
                         }
                     },
+                    enabled = !isSaving,
                     modifier = Modifier.fillMaxWidth().height(56.dp).testTag("account_save"),
                     shape = RoundedCornerShape(14.dp)
                 ) {

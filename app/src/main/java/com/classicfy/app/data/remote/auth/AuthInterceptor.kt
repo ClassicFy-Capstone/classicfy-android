@@ -8,6 +8,10 @@ import retrofit2.Invocation
 /**
  * Adds the Bearer header only to [RequiresAuth] methods, and only for the configured origin.
  * A missing, blank or malformed token stops the call before anything is sent.
+ *
+ * With a [SessionBoundTokenProvider] the token comes from the session named by the request's
+ * [SessionBinding] tag; a protected request without a binding is not sent. Reads memory only:
+ * no network, disk, blocking wait or refresh happens here.
  */
 internal class AuthInterceptor(
     private val baseUrl: HttpUrl,
@@ -23,8 +27,16 @@ internal class AuthInterceptor(
             // A public call must not carry credentials, even if a caller added a header by hand.
             return chain.proceed(request.newBuilder().removeHeader("Authorization").build())
         }
-        val token = tokens.currentToken()
+        val binding = request.tag(SessionBinding::class.java)
+        val token = if (tokens is SessionBoundTokenProvider) {
+            // No fallback to the current session: an unbound request has no owner to check.
+            binding ?: throw MissingAccessTokenException()
+            tokens.accessTokenFor(binding.generation)
+        } else {
+            tokens.currentToken()
+        }
         if (token.isNullOrBlank() || !TOKEN_FORMAT.matches(token)) throw MissingAccessTokenException()
+        binding?.sentToken = token
         return chain.proceed(request.newBuilder().header("Authorization", "Bearer $token").build())
     }
 

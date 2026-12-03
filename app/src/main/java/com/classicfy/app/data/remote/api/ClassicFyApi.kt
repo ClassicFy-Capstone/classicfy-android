@@ -1,11 +1,18 @@
 package com.classicfy.app.data.remote.api
 
 import com.classicfy.app.data.remote.auth.RequiresAuth
+import com.classicfy.app.data.remote.auth.SessionBinding
 import com.classicfy.app.data.remote.dto.CompositionPageDto
 import com.classicfy.app.data.remote.dto.EraGroupDto
 import com.classicfy.app.data.remote.dto.HealthResponseDto
+import com.classicfy.app.data.remote.dto.NicknameUpdateDto
+import com.classicfy.app.data.remote.dto.UserProfileDto
+import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.PATCH
+import retrofit2.http.POST
 import retrofit2.http.Query
+import retrofit2.http.Tag
 
 /**
  * Representative Backend endpoints. Paths are relative on purpose: they are appended to the
@@ -13,6 +20,9 @@ import retrofit2.http.Query
  *
  * A non-2xx status is thrown as retrofit2.HttpException (code and error body preserved) and is
  * never returned as data; step 4 turns it into a common result type.
+ *
+ * Protected methods take a [SessionBinding] tag. With the session coordinator as token provider a
+ * protected request without one is not sent (see AuthInterceptor).
  */
 interface ClassicFyApi {
     /** No authentication; success only means the Backend process answered. */
@@ -29,6 +39,22 @@ interface ClassicFyApi {
         @Query("q") query: String? = null,
         @Query("eraGroup") eraGroup: EraGroupDto? = null,
         @Query("limit") limit: Int? = null,
-        @Query("offset") offset: Int? = null
+        @Query("offset") offset: Int? = null,
+        @Tag binding: SessionBinding? = null
     ): CompositionPageDto
+
+    /** Creates the caller's profile with DB defaults, or returns the existing one unchanged. No body. */
+    @RequiresAuth
+    @POST("api/v1/users/me/initialize")
+    suspend fun initializeMyProfile(@Tag binding: SessionBinding): UserProfileDto
+
+    /** 404 when the profile was never initialized (the Backend does not create it here). */
+    @RequiresAuth
+    @GET("api/v1/users/me")
+    suspend fun myProfile(@Tag binding: SessionBinding): UserProfileDto
+
+    /** Changes the nickname only; 404 without a profile, 422 for a nickname the Backend refuses. */
+    @RequiresAuth
+    @PATCH("api/v1/users/me")
+    suspend fun updateMyNickname(@Body body: NicknameUpdateDto, @Tag binding: SessionBinding): UserProfileDto
 }

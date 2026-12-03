@@ -16,7 +16,6 @@ import androidx.test.espresso.Espresso
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.classicfy.app.data.atepp.AteppCatalogAssets
-import com.classicfy.app.ui.navigation.ClassicFyApp
 import com.classicfy.app.ui.screen.coldstart.AbComparisonScreen
 import com.classicfy.app.ui.screen.coldstart.comparisonFor
 import com.classicfy.app.ui.screen.performance.AteppServiceCatalog
@@ -55,13 +54,13 @@ class AbComparisonHighlightTest {
         onDraw: ((Int) -> Int)? = null
     ) {
         compose.setContent {
-            ClassicFyTheme { ClassicFyApp(unsureEraIndex = onDraw ?: { unsureIndex }) }
+            ClassicFyTheme { TestClassicFyApp(unsureEraIndex = onDraw ?: { unsureIndex }) }
         }
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("로그인").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithContentDescription("아이디").performTextInput("classicfy")
-        compose.onNodeWithContentDescription("비밀번호").performTextInput("1234")
+        compose.onNodeWithContentDescription("이메일").performTextInput(UI_TEST_EMAIL)
+        compose.onNodeWithContentDescription("비밀번호").performTextInput(UI_TEST_PASSWORD)
         compose.onNodeWithText("로그인").performClick()
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText(choice).fetchSemanticsNodes().isNotEmpty()
@@ -139,7 +138,7 @@ class AbComparisonHighlightTest {
     }
 
     private fun openMyComparison() {
-        compose.setContent { ClassicFyTheme { ClassicFyApp() } }
+        compose.setContent { ClassicFyTheme { TestClassicFyApp() } }
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("개발용 · 홈 바로가기").fetchSemanticsNodes().isNotEmpty()
         }
