@@ -59,16 +59,16 @@ private data class SelectedPerformance(
 
 private val configuredPairs = mapOf(
     TasteEraGroup.BAROQUE to (
-        SelectedPerformance("atepp_02075", "02075", "Th8hYK-E7io", 295.2031, 330.6333) to
-            SelectedPerformance("atepp_02077", "02077", "O2JpZCaipIU", 286.8372, 318.0352)
+        SelectedPerformance("performance_2075", "02075", "Th8hYK-E7io", 295.2031, 330.6333) to
+            SelectedPerformance("performance_2077", "02077", "O2JpZCaipIU", 286.8372, 318.0352)
     ),
     TasteEraGroup.CLASSICAL to (
-        SelectedPerformance("atepp_05753", "05753", "s36kwRwMIrE", 452.6815, 488.3696) to
-            SelectedPerformance("atepp_05755", "05755", "ahkIj0Z38Mk", 428.3159, 463.2450)
+        SelectedPerformance("performance_5753", "05753", "s36kwRwMIrE", 452.6815, 488.3696) to
+            SelectedPerformance("performance_5755", "05755", "ahkIj0Z38Mk", 428.3159, 463.2450)
     ),
     TasteEraGroup.ROMANTIC_IMPRESSIONIST to (
-        SelectedPerformance("atepp_00206", "00206", "tnnJUe4r6uo", 6.9174, 22.4518) to
-            SelectedPerformance("atepp_00220", "00220", "g5MQyldBHvw", 7.8529, 25.8249)
+        SelectedPerformance("performance_206", "00206", "tnnJUe4r6uo", 6.9174, 22.4518) to
+            SelectedPerformance("performance_220", "00220", "g5MQyldBHvw", 7.8529, 25.8249)
     )
 )
 

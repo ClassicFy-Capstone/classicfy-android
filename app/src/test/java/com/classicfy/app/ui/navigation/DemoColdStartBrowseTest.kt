@@ -18,9 +18,9 @@ class DemoColdStartBrowseTest {
         val catalog = service()
         val ids = demoColdStartWorkIds(TasteEraGroup.ROMANTIC_IMPRESSIONIST,
             isDebuggable = true, catalog = catalog)
-        assertEquals(listOf("atepp_composition_723", "atepp_composition_649",
-            "atepp_composition_1544", "atepp_composition_667",
-            "atepp_composition_673"), ids)
+        assertEquals(listOf("composition_723", "composition_649",
+            "composition_1544", "composition_667",
+            "composition_673"), ids)
         val session = WorkBrowseSession()
         session.start(requireNotNull(ids).first(), PerformanceEntrySource.COLD_START,
             TasteEraGroup.ROMANTIC_IMPRESSIONIST, navigationLimit = ids.size + 1)
@@ -31,7 +31,7 @@ class DemoColdStartBrowseTest {
         }
         assertEquals(ids.asReversed(), session.trail.recentWorkIds)
         val sixth = requireNotNull(nextSequencedServiceWork(ids.last(), ids, catalog))
-        assertEquals("atepp_composition_674", sixth.id)
+        assertEquals("composition_674", sixth.id)
         assertTrue(sixth.id !in ids)
         assertTrue(catalog.performancesFor(sixth.id).isNotEmpty())
         session.next(sixth.id)
@@ -43,12 +43,12 @@ class DemoColdStartBrowseTest {
         }
         assertNull(session.previous())
         assertEquals(ids[1], session.next("unrelated"))
-        assertEquals("atepp_composition_675",
+        assertEquals("composition_675",
             nextSequencedServiceWork(sixth.id, ids, catalog)?.id)
         val beforeRepeatedWork = catalog.catalogWorks[
-            catalog.catalogWorks.indexOfFirst { it.id == "atepp_composition_1544" } - 1]
-        assertEquals("atepp_composition_1544", catalog.nextWork(beforeRepeatedWork.id)?.id)
-        assertEquals(catalog.nextWork("atepp_composition_1544")?.id,
+            catalog.catalogWorks.indexOfFirst { it.id == "composition_1544" } - 1]
+        assertEquals("composition_1544", catalog.nextWork(beforeRepeatedWork.id)?.id)
+        assertEquals(catalog.nextWork("composition_1544")?.id,
             nextSequencedServiceWork(beforeRepeatedWork.id, ids, catalog)?.id)
         session.select(ids[2])
         session.useGeneralEntryForContinuation()

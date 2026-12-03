@@ -308,7 +308,7 @@ class PerformanceSelectionRebuildTest {
         compose.setContent {
             ClassicFyTheme {
                 PerformanceSelectionScreen(
-                    workId = "atepp_composition_1067", works = service.works,
+                    workId = "composition_1067", works = service.works,
                     serviceCatalog = service, serviceOnly = true,
                     playbackController = playback,
                     onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
@@ -364,13 +364,13 @@ class PerformanceSelectionRebuildTest {
     @Test fun serviceAlbumAndTrackLengthAppearInBothTabsAndExpandedDetails() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
-        val album = requireNotNull(service.performanceByAndroidId("atepp_04932")?.albumTitle)
+        val album = requireNotNull(service.performanceByAndroidId("performance_4932")?.albumTitle)
         val playback = PlaybackController(context)
         compose.setContent {
             ClassicFyTheme {
                 PerformanceSelectionScreen(
-                    workId = "atepp_composition_1067",
-                    initialPerformanceId = "atepp_04932",
+                    workId = "composition_1067",
+                    initialPerformanceId = "performance_4932",
                     works = service.works, serviceCatalog = service, serviceOnly = true,
                     playbackController = playback,
                     onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
@@ -379,40 +379,40 @@ class PerformanceSelectionRebuildTest {
                 )
             }
         }
-        compose.onNodeWithTag("album_summary_atepp_04932").assertTextEquals(album)
-        compose.onNodeWithTag("track_length_atepp_04932").assertTextEquals("8:16")
-        compose.onNodeWithTag("album_marquee_atepp_04932", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("album_summary_performance_4932").assertTextEquals(album)
+        compose.onNodeWithTag("track_length_performance_4932").assertTextEquals("8:16")
+        compose.onNodeWithTag("album_marquee_performance_4932", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("연주자").assertExists()
         compose.onNodeWithText("앨범").assertDoesNotExist()
         compose.onNodeWithTag("selection_tab_touch_전체 보기").performScrollTo().performClick()
-        val index = service.performancesFor("atepp_composition_1067")
-            .indexOfFirst { it.id == "atepp_04932" }
+        val index = service.performancesFor("composition_1067")
+            .indexOfFirst { it.id == "performance_4932" }
         assertTrue(index >= 0)
         compose.onNodeWithTag("atepp_performance_list").performScrollToIndex(index)
-        compose.onNodeWithTag("album_summary_atepp_04932", useUnmergedTree = true)
+        compose.onNodeWithTag("album_summary_performance_4932", useUnmergedTree = true)
             .assertTextEquals(album)
-        compose.onNodeWithTag("track_length_atepp_04932", useUnmergedTree = true)
+        compose.onNodeWithTag("track_length_performance_4932", useUnmergedTree = true)
             .assertTextEquals("8:16")
-        val favoriteBounds = compose.onNodeWithTag("favorite_atepp_04932")
+        val favoriteBounds = compose.onNodeWithTag("favorite_performance_4932")
             .fetchSemanticsNode().boundsInRoot
-        val expandBounds = compose.onNodeWithTag("expand_atepp_04932")
+        val expandBounds = compose.onNodeWithTag("expand_performance_4932")
             .fetchSemanticsNode().boundsInRoot
         val minTouch = with(compose.density) { 48.dp.toPx() }
         assertTrue(favoriteBounds.width + 1f >= minTouch)
         assertTrue(expandBounds.width + 1f >= minTouch)
         assertTrue("Favorite should sit immediately left of expand",
             kotlin.math.abs(expandBounds.left - favoriteBounds.right) <= 1f)
-        compose.onNodeWithTag("album_summary_atepp_04932", useUnmergedTree = true)
+        compose.onNodeWithTag("album_summary_performance_4932", useUnmergedTree = true)
             .performClick()
-        compose.onNodeWithTag("album_marquee_atepp_04932", useUnmergedTree = true).assertExists()
-        compose.onNodeWithTag("album_summary_atepp_04932", useUnmergedTree = true)
+        compose.onNodeWithTag("album_marquee_performance_4932", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("album_summary_performance_4932", useUnmergedTree = true)
             .assertTextEquals(album)
         compose.onNodeWithText("연주자").assertExists()
         compose.onNodeWithText("앨범").assertDoesNotExist()
         compose.onNodeWithText("원본 음반 트랙 길이 8:16").assertDoesNotExist()
-        compose.onAllNodesWithTag("track_length_atepp_04932", useUnmergedTree = true)
+        compose.onAllNodesWithTag("track_length_performance_4932", useUnmergedTree = true)
             .assertCountEquals(1)
-        compose.onNodeWithTag("favorite_atepp_04932").assertExists()
+        compose.onNodeWithTag("favorite_performance_4932").assertExists()
         compose.onNodeWithTag("youtube_player").assertExists()
         compose.onNodeWithTag("next_work_button").assertIsDisplayed()
         compose.runOnIdle { playback.release() }
@@ -421,15 +421,15 @@ class PerformanceSelectionRebuildTest {
     @Test fun longAlbumRemainsAccessibleAtLargeFontOnNarrowScreen() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
-        val album = requireNotNull(service.performanceByAndroidId("atepp_04932")?.albumTitle)
+        val album = requireNotNull(service.performanceByAndroidId("performance_4932")?.albumTitle)
         val playback = PlaybackController(context)
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
                 ClassicFyTheme {
                     Box(Modifier.width(320.dp).height(700.dp)) {
                         PerformanceSelectionScreen(
-                            workId = "atepp_composition_1067",
-                            initialPerformanceId = "atepp_04932",
+                            workId = "composition_1067",
+                            initialPerformanceId = "performance_4932",
                             works = service.works, serviceCatalog = service, serviceOnly = true,
                             playbackController = playback,
                             onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
@@ -440,12 +440,12 @@ class PerformanceSelectionRebuildTest {
                 }
             }
         }
-        compose.onNodeWithTag("album_summary_atepp_04932").assertExists()
-        compose.onNodeWithTag("track_length_atepp_04932").assertTextEquals("8:16")
-        compose.onNodeWithTag("album_marquee_atepp_04932").assertExists()
-        compose.onNodeWithTag("album_summary_atepp_04932", useUnmergedTree = true)
+        compose.onNodeWithTag("album_summary_performance_4932").assertExists()
+        compose.onNodeWithTag("track_length_performance_4932").assertTextEquals("8:16")
+        compose.onNodeWithTag("album_marquee_performance_4932").assertExists()
+        compose.onNodeWithTag("album_summary_performance_4932", useUnmergedTree = true)
             .assertTextEquals(album)
-        compose.onNodeWithTag("album_full_atepp_04932").assertDoesNotExist()
+        compose.onNodeWithTag("album_full_performance_4932").assertDoesNotExist()
         compose.runOnIdle { playback.release() }
     }
 
@@ -454,8 +454,8 @@ class PerformanceSelectionRebuildTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
         val playback = PlaybackController(context)
-        var workId by mutableStateOf("atepp_composition_1067")
-        var performanceId by mutableStateOf("atepp_04932")
+        var workId by mutableStateOf("composition_1067")
+        var performanceId by mutableStateOf("performance_4932")
         compose.setContent {
             ClassicFyTheme {
                 Box(Modifier.width(320.dp).height(700.dp)) {
@@ -471,8 +471,8 @@ class PerformanceSelectionRebuildTest {
                 }
             }
         }
-        val longAlbum = compose.onNodeWithTag("album_summary_atepp_04932", useUnmergedTree = true)
-        val longMarquee = compose.onNodeWithTag("album_marquee_atepp_04932", useUnmergedTree = true)
+        val longAlbum = compose.onNodeWithTag("album_summary_performance_4932", useUnmergedTree = true)
+        val longMarquee = compose.onNodeWithTag("album_marquee_performance_4932", useUnmergedTree = true)
         compose.waitUntil(8_000) {
             longMarquee.fetchSemanticsNode().config[AlbumMarqueeOverflow] > 100f
         }
@@ -491,14 +491,14 @@ class PerformanceSelectionRebuildTest {
         compose.waitUntil(4_000) {
             longMarquee.fetchSemanticsNode().config[AlbumMarqueeOffset] < 1f
         }
-        longAlbum.assertTextEquals(requireNotNull(service.performanceByAndroidId("atepp_04932")?.albumTitle))
+        longAlbum.assertTextEquals(requireNotNull(service.performanceByAndroidId("performance_4932")?.albumTitle))
         compose.runOnIdle {
-            workId = "atepp_composition_200"
-            performanceId = "atepp_00802"
+            workId = "composition_200"
+            performanceId = "performance_802"
         }
-        val shortAlbum = compose.onNodeWithTag("album_summary_atepp_00802", useUnmergedTree = true)
+        val shortAlbum = compose.onNodeWithTag("album_summary_performance_802", useUnmergedTree = true)
         shortAlbum.assertTextEquals("Memory")
-        val shortMarquee = compose.onNodeWithTag("album_marquee_atepp_00802", useUnmergedTree = true)
+        val shortMarquee = compose.onNodeWithTag("album_marquee_performance_802", useUnmergedTree = true)
         assertEquals(0f, shortMarquee.fetchSemanticsNode().config[AlbumMarqueeOverflow], 1f)
         val stationary = shortMarquee.fetchSemanticsNode().config[AlbumMarqueeOffset]
         Thread.sleep(2_000)
@@ -510,13 +510,13 @@ class PerformanceSelectionRebuildTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
         val playback = PlaybackController(context)
-        val id = "atepp_03155"
+        val id = "performance_3155"
         val album = "Walter Gieseking: Lightness & Clarity, Vol. 1"
         compose.setContent {
             ClassicFyTheme {
                 Box(Modifier.width(320.dp).height(700.dp)) {
                     PerformanceSelectionScreen(
-                        workId = "atepp_composition_664", initialPerformanceId = id,
+                        workId = "composition_664", initialPerformanceId = id,
                         works = service.works, serviceCatalog = service, serviceOnly = true,
                         playbackController = playback,
                         onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
@@ -608,9 +608,9 @@ class PerformanceSelectionRebuildTest {
     @Test fun oneCandidateHasNoDuplicateTabsOrVideo() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
-        val workId = "atepp_composition_580"
+        val workId = "composition_580"
         val candidate = service.performancesFor(workId).single()
-        assertEquals("atepp_02820", candidate.id)
+        assertEquals("performance_2820", candidate.id)
         val playback = PlaybackController(context)
         compose.setContent {
             ClassicFyTheme {
@@ -646,7 +646,7 @@ class PerformanceSelectionRebuildTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
         val playback = PlaybackController(context)
-        var workId by mutableStateOf("atepp_composition_1125")
+        var workId by mutableStateOf("composition_1125")
         compose.setContent {
             ClassicFyTheme {
                 PerformanceSelectionScreen(
@@ -659,11 +659,11 @@ class PerformanceSelectionRebuildTest {
             }
         }
         val cases = listOf(
-            "atepp_composition_1125" to 4,
-            "atepp_composition_108" to 3,
-            "atepp_composition_1256" to 2,
-            "atepp_composition_1082" to 1,
-            "atepp_composition_1163" to 0
+            "composition_1125" to 4,
+            "composition_108" to 3,
+            "composition_1256" to 2,
+            "composition_1082" to 1,
+            "composition_1163" to 0
         )
         val labels = listOf("내 스타일 1", "내 스타일 2", "다른 스타일 1", "다른 스타일 2")
         cases.forEach { (id, count) ->
@@ -687,8 +687,8 @@ class PerformanceSelectionRebuildTest {
         val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
         val playback = PlaybackController(context)
         val catalogIds = service.catalogWorks.map { it.id }
-        val debussyIndex = catalogIds.indexOf("debussy_clair_de_lune")
-        var currentWorkId by mutableStateOf("debussy_clair_de_lune")
+        val debussyIndex = catalogIds.indexOf("composition_655")
+        var currentWorkId by mutableStateOf("composition_655")
         compose.setContent {
             ClassicFyTheme {
                 PerformanceSelectionScreen(
@@ -723,8 +723,8 @@ class PerformanceSelectionRebuildTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
         val playback = PlaybackController(context)
-        val sequence = listOf("atepp_composition_723", "atepp_composition_649",
-            "atepp_composition_1544", "atepp_composition_667", "atepp_composition_673")
+        val sequence = listOf("composition_723", "composition_649",
+            "composition_1544", "composition_667", "composition_673")
         var currentWorkId by mutableStateOf(sequence.first())
         compose.setContent {
             ClassicFyTheme {
@@ -745,11 +745,11 @@ class PerformanceSelectionRebuildTest {
         }
         compose.onNodeWithText("준비된 작품을 모두 둘러봤어요.").assertDoesNotExist()
         compose.onNodeWithTag("next_work_button").assertIsEnabled().performClick()
-        compose.runOnIdle { assertEquals("atepp_composition_674", currentWorkId) }
+        compose.runOnIdle { assertEquals("composition_674", currentWorkId) }
         compose.onNodeWithText("내 스타일 1").assertExists()
         compose.onNodeWithText("선택한 연주").assertDoesNotExist()
         compose.onNodeWithTag("next_work_button").assertIsEnabled().performClick()
-        compose.runOnIdle { assertEquals("atepp_composition_675", currentWorkId) }
+        compose.runOnIdle { assertEquals("composition_675", currentWorkId) }
         compose.runOnIdle { playback.release() }
     }
 
@@ -784,24 +784,24 @@ class PerformanceSelectionRebuildTest {
         compose.onAllNodesWithContentDescription("연주 정보 펼치기").onFirst().performClick()
         capture("performance_real_search_expanded.png")
         compose.onNodeWithText("Emil Gilels").assertIsDisplayed()
-        compose.onNodeWithTag("favorite_atepp_03104").assertIsDisplayed()
+        compose.onNodeWithTag("favorite_performance_3104").assertIsDisplayed()
         compose.onNodeWithTag("youtube_player").assertIsDisplayed()
         compose.onNodeWithText("하이라이트 구간").assertIsDisplayed()
         compose.onNodeWithTag("highlight_toggle").assertIsDisplayed()
         assertEquals(beforeScroll.top, nextButton.fetchSemanticsNode().boundsInRoot.top, 1f)
         compose.onNodeWithTag("selection_tab_touch_내 스타일 1")
             .performScrollTo().performClick()
-        compose.onNodeWithTag("favorite_atepp_03104").performClick()
+        compose.onNodeWithTag("favorite_performance_3104").performClick()
         capture("performance_favorited.png")
         compose.onNodeWithText("취향").performClick()
-        compose.onNodeWithTag("taste_row_atepp_03104").performClick()
-        compose.onNodeWithTag("taste_expanded_atepp_03104").assertExists()
-        compose.onNodeWithTag("taste_full_player_atepp_03104").assertIsDisplayed()
-        compose.onNodeWithTag("taste_row_atepp_03104").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("taste_row_performance_3104").performClick()
+        compose.onNodeWithTag("taste_expanded_performance_3104").assertExists()
+        compose.onNodeWithTag("taste_full_player_performance_3104").assertIsDisplayed()
+        compose.onNodeWithTag("taste_row_performance_3104").performScrollTo().assertIsDisplayed()
         compose.onAllNodesWithText("Emil Gilels").assertCountEquals(1)
         compose.onNode(hasText("Emil Gilels") and
-            hasAnyAncestor(hasTestTag("taste_expanded_atepp_03104"))).assertDoesNotExist()
-        compose.onNodeWithTag("taste_full_atepp_03104_seek").assertExists()
+            hasAnyAncestor(hasTestTag("taste_expanded_performance_3104"))).assertDoesNotExist()
+        compose.onNodeWithTag("taste_full_performance_3104_seek").assertExists()
         compose.onNodeWithTag("performance_work_header").assertDoesNotExist()
         compose.onNodeWithText("내 스타일 1").assertDoesNotExist()
         compose.onNodeWithTag("taste_search").assertExists()

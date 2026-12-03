@@ -22,23 +22,23 @@ class TasteSessionStateTest {
             }
         }
         state.completeColdStart(InitialEraChoice.BAROQUE,
-            TasteEraGroup.BAROQUE, "atepp_02075")
-        state.addFavorite("atepp_03104")
+            TasteEraGroup.BAROQUE, "performance_2075")
+        state.addFavorite("performance_3104")
         assertNull(state.completedAbByEra[TasteEraGroup.CLASSICAL])
 
-        state.recordCompletedAb(TasteEraGroup.CLASSICAL, "atepp_05755")
+        state.recordCompletedAb(TasteEraGroup.CLASSICAL, "performance_5755")
         val saveScope = object : SaverScope {
             override fun canBeSaved(value: Any): Boolean = true
         }
         val saved = with(TasteSessionState.Saver) { with(saveScope) { save(state) } }
         val restored = requireNotNull(TasteSessionState.Saver.restore(requireNotNull(saved)))
         restored.eraResolver = state.eraResolver
-        assertEquals("atepp_02075", restored.coldStartRecord?.preference?.performanceId)
+        assertEquals("performance_2075", restored.coldStartRecord?.preference?.performanceId)
         assertEquals(InitialEraChoice.BAROQUE, restored.initialEraChoice)
-        assertEquals("atepp_05755", restored.completedAbByEra[TasteEraGroup.CLASSICAL]?.performanceId)
-        assertEquals(setOf("atepp_05755"),
+        assertEquals("performance_5755", restored.completedAbByEra[TasteEraGroup.CLASSICAL]?.performanceId)
+        assertEquals(setOf("performance_5755"),
             restored.analysisPerformanceIdsFor(TasteEraGroup.CLASSICAL))
-        assertEquals(setOf("atepp_03104"), restored.favoritePerformanceIds)
+        assertEquals(setOf("performance_3104"), restored.favoritePerformanceIds)
     }
 
     @Test fun everyCatalogPerformanceResolvesThroughItsWork() {
@@ -49,9 +49,9 @@ class TasteSessionStateTest {
         }
         assertNull(tasteEraGroupForPerformance("unknown_performance"))
         assertNull(tasteEraGroupForPerformance("asap_MaslovV02M"))
-        assertEquals(TasteEraGroup.ROMANTIC_IMPRESSIONIST, tasteEraGroupForPerformance("atepp_03104"))
-        assertEquals(TasteEraGroup.ROMANTIC_IMPRESSIONIST, tasteEraGroupForPerformance("atepp_03108"))
-        assertNull(tasteEraGroupForPerformance("atepp_03117"))
+        assertEquals(TasteEraGroup.ROMANTIC_IMPRESSIONIST, tasteEraGroupForPerformance("performance_3104"))
+        assertEquals(TasteEraGroup.ROMANTIC_IMPRESSIONIST, tasteEraGroupForPerformance("performance_3108"))
+        assertNull(tasteEraGroupForPerformance("performance_3117"))
         val unclassifiedWork = requireNotNull(mockWorks.find { it.id == "beethoven_sonata_op109_movement1" })
         assertNull(unclassifiedWork.tasteEraGroup)
         assertEquals(1, mockPerformancesFor(unclassifiedWork).size)
@@ -67,7 +67,7 @@ class TasteSessionStateTest {
         assertEquals(TasteEraGroup.ROMANTIC_IMPRESSIONIST,
             mockWorks.first { it.id == "tchaikovsky_swan_lake" }.tasteEraGroup)
         assertEquals(TasteEraGroup.ROMANTIC_IMPRESSIONIST,
-            mockWorks.first { it.id == "debussy_clair_de_lune" }.tasteEraGroup)
+            mockWorks.first { it.id == "composition_655" }.tasteEraGroup)
     }
 
     @Test fun fullCatalogFavoritesResolveWithoutInventingAnEra() {
@@ -83,12 +83,12 @@ class TasteSessionStateTest {
                 service.works.find { it.id == workId }?.tasteEraGroup
             }
         }
-        val singleId = service.performancesFor("atepp_composition_580").single().id
+        val singleId = service.performancesFor("composition_580").single().id
         state.addFavorite(singleId, nowMs = 10L)
-        state.addFavorite("atepp_03117", nowMs = 20L)
-        assertEquals(setOf(singleId, "atepp_03117"), state.favoritePerformanceIds)
+        state.addFavorite("performance_3117", nowMs = 20L)
+        assertEquals(setOf(singleId, "performance_3117"), state.favoritePerformanceIds)
         assertTrue(TasteEraGroup.activeEntries.all { singleId !in state.favoritesFor(it) })
-        assertEquals(setOf("atepp_03117"),
+        assertEquals(setOf("performance_3117"),
             state.favoritesFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
         state.removeFavorite(singleId)
         state.restoreFavorite(singleId)
@@ -100,19 +100,19 @@ class TasteSessionStateTest {
         val source = File("src/main/assets/atepp_catalog.csv").inputStream()
             .use(AteppCatalog::fromCsv)
         val service = AteppServiceCatalog(source)
-        val state = TasteSessionState(favoriteIds = setOf("atepp_05798", "atepp_03104"))
+        val state = TasteSessionState(favoriteIds = setOf("performance_5798", "performance_3104"))
         state.performanceResolver = service::performanceByAndroidId
         state.eraResolver = { id ->
             state.performanceResolver(id)?.workId?.let { workId ->
                 service.works.find { it.id == workId }?.tasteEraGroup
             }
         }
-        assertEquals(setOf("atepp_05798", "atepp_03104"), state.favoritePerformanceIds)
-        assertEquals(listOf("atepp_03104"), state.favoritePerformanceIds.mapNotNull(
+        assertEquals(setOf("performance_5798", "performance_3104"), state.favoritePerformanceIds)
+        assertEquals(listOf("performance_3104"), state.favoritePerformanceIds.mapNotNull(
             service::performanceByAndroidId).map { it.id })
-        assertEquals(setOf("atepp_03104"),
+        assertEquals(setOf("performance_3104"),
             state.analysisPerformanceIdsFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
-        assertNull(state.performanceResolver("atepp_05798"))
+        assertNull(state.performanceResolver("performance_5798"))
     }
 
     @Test fun favoritesStartEmptyAndUseOneSourceForTabsAndEraProjection() {
@@ -120,14 +120,14 @@ class TasteSessionStateTest {
         assertTrue(state.favoritePerformanceIds.isEmpty())
         assertFalse(state.isColdStartCompleted)
         assertNull(state.initialEraChoice)
-        state.addFavorite("atepp_03104", nowMs = 100L)
-        state.addFavorite("atepp_03104", nowMs = 200L)
-        assertEquals(setOf("atepp_03104"), state.favoritePerformanceIds)
-        assertEquals(100L, state.favoriteAddedAtById["atepp_03104"])
-        assertEquals(setOf("atepp_03104"), state.favoritesFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
+        state.addFavorite("performance_3104", nowMs = 100L)
+        state.addFavorite("performance_3104", nowMs = 200L)
+        assertEquals(setOf("performance_3104"), state.favoritePerformanceIds)
+        assertEquals(100L, state.favoriteAddedAtById["performance_3104"])
+        assertEquals(setOf("performance_3104"), state.favoritesFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
         assertTrue(state.hasTaste(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
         assertFalse(state.hasTaste(TasteEraGroup.CLASSICAL))
-        state.toggleFavorite("atepp_03104")
+        state.toggleFavorite("performance_3104")
         assertTrue(state.favoritePerformanceIds.isEmpty())
         assertFalse(state.hasTaste(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
     }
@@ -161,19 +161,19 @@ class TasteSessionStateTest {
 
     @Test fun analysisInputsUnionSelectedAbAndFavoritesWithoutDuplicates() {
         val state = TasteSessionState()
-        state.recordCompletedAb(TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_03104")
-        state.addFavorite("atepp_03104")
+        state.recordCompletedAb(TasteEraGroup.ROMANTIC_IMPRESSIONIST, "performance_3104")
+        state.addFavorite("performance_3104")
         state.addFavorite("chopin_nocturne_0")
         state.addFavorite("bach_goldberg_0")
-        assertEquals(setOf("atepp_03104", "chopin_nocturne_0"),
+        assertEquals(setOf("performance_3104", "chopin_nocturne_0"),
             state.analysisPerformanceIdsFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
         assertEquals(setOf("bach_goldberg_0"),
             state.analysisPerformanceIdsFor(TasteEraGroup.BAROQUE))
-        state.removeFavorite("atepp_03104")
-        assertEquals(setOf("atepp_03104", "chopin_nocturne_0"),
+        state.removeFavorite("performance_3104")
+        assertEquals(setOf("performance_3104", "chopin_nocturne_0"),
             state.analysisPerformanceIdsFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
         state.removeFavorite("chopin_nocturne_0")
-        assertEquals(setOf("atepp_03104"),
+        assertEquals(setOf("performance_3104"),
             state.analysisPerformanceIdsFor(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
     }
 
@@ -199,7 +199,7 @@ class TasteSessionStateTest {
         }
         assertEquals(TasteEraGroup.CLASSICAL, state.assignUnsureEra { 1 })
         state.completeColdStart(
-            InitialEraChoice.UNSURE, TasteEraGroup.CLASSICAL, "atepp_05753"
+            InitialEraChoice.UNSURE, TasteEraGroup.CLASSICAL, "performance_5753"
         )
         assertTrue(state.isColdStartCompleted)
         assertEquals(InitialEraChoice.UNSURE, state.initialEraChoice)
@@ -207,13 +207,13 @@ class TasteSessionStateTest {
         assertTrue(state.hasTaste(TasteEraGroup.CLASSICAL))
         assertTrue(state.favoritePerformanceIds.isEmpty())
         val ids = state.analysisPerformanceIdsFor(TasteEraGroup.CLASSICAL)
-        assertEquals(setOf("atepp_05753"), ids)
+        assertEquals(setOf("performance_5753"), ids)
         assertNull(completedChoiceTasteAnalysisFor(TasteEraGroup.CLASSICAL, state))
         assertEquals(TasteAnalysisStatus.PENDING,
             EraTasteUiState(TasteEraGroup.CLASSICAL, ids).status)
         assertThrows(IllegalArgumentException::class.java) {
             TasteSessionState().apply { assignUnsureEra { 1 } }.completeColdStart(
-                InitialEraChoice.UNSURE, TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_03104")
+                InitialEraChoice.UNSURE, TasteEraGroup.ROMANTIC_IMPRESSIONIST, "performance_3104")
         }
     }
 
@@ -251,7 +251,7 @@ class TasteSessionStateTest {
         }
         state.assignUnsureEra { 1 }
         state.completeColdStart(InitialEraChoice.UNSURE,
-            TasteEraGroup.CLASSICAL, "atepp_05753")
+            TasteEraGroup.CLASSICAL, "performance_5753")
         val saveScope = object : SaverScope {
             override fun canBeSaved(value: Any): Boolean = true
         }
@@ -266,18 +266,18 @@ class TasteSessionStateTest {
         assertNull(restored.pendingUnsureEra)
         assertEquals(InitialEraChoice.UNSURE, restored.initialEraChoice)
         assertEquals(TasteEraGroup.CLASSICAL, restored.coldStartRecord?.preference?.eraGroup)
-        assertEquals("atepp_05753", restored.coldStartRecord?.preference?.performanceId)
+        assertEquals("performance_5753", restored.coldStartRecord?.preference?.performanceId)
     }
 
     @Test fun selectedServicePairsRestoreTheirOriginalChoiceAndStayPendingWithoutAiAnalysis() {
         val service = AteppServiceCatalog(File("src/main/assets/atepp_catalog.csv")
             .inputStream().use(AteppCatalog::fromCsv))
         val cases = listOf(
-            Triple(InitialEraChoice.BAROQUE, TasteEraGroup.BAROQUE, "atepp_02075"),
-            Triple(InitialEraChoice.CLASSICAL, TasteEraGroup.CLASSICAL, "atepp_05755"),
+            Triple(InitialEraChoice.BAROQUE, TasteEraGroup.BAROQUE, "performance_2075"),
+            Triple(InitialEraChoice.CLASSICAL, TasteEraGroup.CLASSICAL, "performance_5755"),
             Triple(InitialEraChoice.ROMANTIC_IMPRESSIONIST,
-                TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_00220"),
-            Triple(InitialEraChoice.UNSURE, TasteEraGroup.CLASSICAL, "atepp_05753")
+                TasteEraGroup.ROMANTIC_IMPRESSIONIST, "performance_220"),
+            Triple(InitialEraChoice.UNSURE, TasteEraGroup.CLASSICAL, "performance_5753")
         )
         val saveScope = object : SaverScope {
             override fun canBeSaved(value: Any): Boolean = true
@@ -321,25 +321,25 @@ class TasteSessionStateTest {
             }
         }
         val era = TasteEraGroup.ROMANTIC_IMPRESSIONIST
-        state.completeColdStart(InitialEraChoice.ROMANTIC_IMPRESSIONIST, era, "atepp_03104")
+        state.completeColdStart(InitialEraChoice.ROMANTIC_IMPRESSIONIST, era, "performance_3104")
         fun uiState(): EraTasteUiState = EraTasteUiState(
             era, state.analysisPerformanceIdsFor(era), completedChoiceTasteAnalysisFor(era, state)
         )
         assertEquals(TasteAnalysisStatus.MOCK_READY, uiState().status)
-        state.addFavorite("atepp_03117")
-        assertEquals(setOf("atepp_03104", "atepp_03117"), state.analysisPerformanceIdsFor(era))
+        state.addFavorite("performance_3117")
+        assertEquals(setOf("performance_3104", "performance_3117"), state.analysisPerformanceIdsFor(era))
         val withFavorite = uiState()
         assertEquals(TasteAnalysisStatus.MOCK_READY, withFavorite.status)
         assertEquals(TasteAnalysisSource.MOCK, withFavorite.result?.source)
-        assertEquals(setOf("atepp_03104"), withFavorite.resultPerformanceIds)
-        assertEquals("atepp_03104", state.coldStartRecord?.preference?.performanceId)
+        assertEquals(setOf("performance_3104"), withFavorite.resultPerformanceIds)
+        assertEquals("performance_3104", state.coldStartRecord?.preference?.performanceId)
         assertNull(completedChoiceTasteAnalysisFor(TasteEraGroup.CLASSICAL, state))
         assertEquals(TasteAnalysisStatus.EMPTY,
             EraTasteUiState(TasteEraGroup.CLASSICAL,
                 state.analysisPerformanceIdsFor(TasteEraGroup.CLASSICAL)).status)
-        state.removeFavorite("atepp_03117")
+        state.removeFavorite("performance_3117")
         assertEquals(TasteAnalysisStatus.MOCK_READY, uiState().status)
-        assertEquals(setOf("atepp_03104"), state.analysisPerformanceIdsFor(era))
+        assertEquals(setOf("performance_3104"), state.analysisPerformanceIdsFor(era))
     }
 
     @Test fun removingAndRestoringFavoriteKeepsOneEntryAndLogoutStartsEmpty() {

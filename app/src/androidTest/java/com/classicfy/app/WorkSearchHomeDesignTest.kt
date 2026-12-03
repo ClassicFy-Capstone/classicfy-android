@@ -38,37 +38,37 @@ import androidx.test.platform.app.InstrumentationRegistry
 class WorkSearchHomeDesignTest {
     @get:Rule val compose = createComposeRule()
 
-    private val first = Work("debussy_clair_de_lune", "Claude Debussy",
+    private val first = Work("composition_655", "Claude Debussy",
         "Claude Debussy: Suite bergamasque: III. Clair de lune", null)
-    private val second = Work("atepp_composition_123", "Franz Liszt",
+    private val second = Work("composition_123", "Franz Liszt",
         "12 Etudes d'exécution transcendante, S.139: No.5 Feux follets (Allegretto)", null)
-    private val baroque = Work("atepp_composition_546", "Johann Sebastian Bach",
+    private val baroque = Work("composition_546", "Johann Sebastian Bach",
         "The Well-Tempered Clavier, Book I: No. 1 in C Major, BWV 846: Prelude", null)
-    private val recommended = Work("atepp_composition_1141", "Wolfgang Amadeus Mozart",
+    private val recommended = Work("composition_1141", "Wolfgang Amadeus Mozart",
         "Piano Sonata No. 17 in B-Flat Major, K. 570: II. Adagio", null)
-    private val exploring = Work("atepp_composition_723", "Maurice Ravel",
+    private val exploring = Work("composition_723", "Maurice Ravel",
         "Gaspard de la Nuit: III. Scarbo. Modéré", null)
-    private val calm = Work("atepp_composition_559", "Johann Sebastian Bach",
+    private val calm = Work("composition_559", "Johann Sebastian Bach",
         "Bach, JS: The Well-Tempered Clavier, Book I: Fugue No. 2 in C Minor, BWV 847", null)
-    private val romantic = Work("atepp_composition_220", "Robert Schumann",
+    private val romantic = Work("composition_220", "Robert Schumann",
         "Kreisleriana, Op. 16", null)
     private val allWorks = listOf(first, second, baroque, recommended, exploring, calm, romantic)
     private val previews = listOf(
-        PerformanceItem("atepp_05524", recommended.id, recommended.composer, recommended.title,
+        PerformanceItem("performance_5524", recommended.id, recommended.composer, recommended.title,
             "Daniel Barenboim"),
-        PerformanceItem("atepp_03565", exploring.id, exploring.composer, exploring.title,
+        PerformanceItem("performance_3565", exploring.id, exploring.composer, exploring.title,
             "Friedrich Gulda"),
-        PerformanceItem("atepp_02700", calm.id, calm.composer, calm.title,
+        PerformanceItem("performance_2700", calm.id, calm.composer, calm.title,
             "Daniel Barenboim"),
-        PerformanceItem("atepp_01120", romantic.id, romantic.composer, romantic.title,
+        PerformanceItem("performance_1120", romantic.id, romantic.composer, romantic.title,
             "Vladimir Ashkenazy")
     ).associateBy { it.id }
 
     @Test fun fiveVisitedDemoWorksShowNewestFirstWithProvidedCovers() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
-        val ids = listOf("atepp_composition_673", "atepp_composition_667",
-            "atepp_composition_1544", "atepp_composition_649", "atepp_composition_723")
+        val ids = listOf("composition_673", "composition_667",
+            "composition_1544", "composition_649", "composition_723")
         var selected: String? = null
         compose.setContent {
             ClassicFyTheme {
@@ -139,8 +139,8 @@ class WorkSearchHomeDesignTest {
                     onMyTabClick = {})
             }
         }
-        compose.onNodeWithTag("recommended_performance_atepp_05524").performClick()
-        compose.runOnIdle { assertEquals(recommended.id to "atepp_05524", chosen) }
+        compose.onNodeWithTag("recommended_performance_performance_5524").performClick()
+        compose.runOnIdle { assertEquals(recommended.id to "performance_5524", chosen) }
         compose.onNodeWithText(first.title).assertDoesNotExist()
         compose.onNodeWithText("Mozart: Piano Sonata No. 17 in B-Flat Major, K. 570: II. Adagio")
             .assertExists()
@@ -175,13 +175,13 @@ class WorkSearchHomeDesignTest {
             assertEquals(exploring.id, selectedWork)
             assertEquals(null, selectedPerformance)
         }
-        compose.onNodeWithTag("romantic_performance_atepp_01120")
+        compose.onNodeWithTag("romantic_performance_performance_1120")
             .performScrollTo()
         compose.onNodeWithTag("work_search_content_list").performTouchInput { swipeUp() }
-        compose.onNodeWithTag("romantic_performance_atepp_01120")
+        compose.onNodeWithTag("romantic_performance_performance_1120")
             .assertIsDisplayed().performClick()
         compose.runOnIdle {
-            assertEquals(romantic.id to "atepp_01120", selectedPerformance)
+            assertEquals(romantic.id to "performance_1120", selectedPerformance)
         }
         compose.onNodeWithTag("home_cover_album_15.jpg", useUnmergedTree = true).assertExists()
     }

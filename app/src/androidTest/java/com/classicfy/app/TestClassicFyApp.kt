@@ -15,7 +15,10 @@ import com.classicfy.app.data.auth.session.SessionSave
 import com.classicfy.app.data.auth.session.SessionStore
 import com.classicfy.app.data.remote.api.ClassicFyApi
 import com.classicfy.app.data.remote.auth.SessionBinding
+import com.classicfy.app.data.remote.dto.CompositionDto
 import com.classicfy.app.data.remote.dto.CompositionPageDto
+import com.classicfy.app.data.remote.dto.PerformanceDetailDto
+import com.classicfy.app.data.remote.dto.PerformanceListDto
 import com.classicfy.app.data.remote.dto.EraGroupDto
 import com.classicfy.app.data.remote.dto.HealthResponseDto
 import com.classicfy.app.data.remote.dto.NicknameUpdateDto
@@ -23,7 +26,17 @@ import com.classicfy.app.data.remote.dto.UserProfileDto
 import com.classicfy.app.session.ClassicFyAppSession
 import com.classicfy.app.session.SignInOutcome
 import com.classicfy.app.ui.navigation.ClassicFyApp
+import androidx.test.platform.app.InstrumentationRegistry
+import com.classicfy.app.data.atepp.AteppCatalogAssets
+import com.classicfy.app.data.remote.dto.PerformanceSummaryDto
+import com.classicfy.app.ui.screen.performance.AteppServiceCatalog
+import com.classicfy.app.ui.screen.performance.PerformanceItem
+import com.classicfy.app.ui.screen.search.Work
+import com.classicfy.app.ui.taste.TasteEraGroup
 import kotlinx.coroutines.CoroutineScope
+import okhttp3.ResponseBody.Companion.toResponseBody
+import retrofit2.HttpException
+import retrofit2.Response
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -96,11 +109,71 @@ private class UiTestProfileApi : ClassicFyApi {
     override suspend fun health(): HealthResponseDto = error("not used in UI tests")
     override suspend fun compositions(
         query: String?, eraGroup: EraGroupDto?, limit: Int?, offset: Int?, binding: SessionBinding?
-    ): CompositionPageDto = error("not used in UI tests")
+    ): CompositionPageDto = UiTestCatalog.compositions(query, eraGroup, limit ?: 20, offset ?: 0)
+    override suspend fun composition(compositionId: String, binding: SessionBinding?): CompositionDto =
+        UiTestCatalog.composition(compositionId)
+    override suspend fun compositionPerformances(compositionId: String, binding: SessionBinding?): PerformanceListDto =
+        UiTestCatalog.performances(compositionId)
+    override suspend fun performance(performanceId: String, binding: SessionBinding?): PerformanceDetailDto =
+        UiTestCatalog.performance(performanceId)
     override suspend fun initializeMyProfile(binding: SessionBinding) = profile(binding)
     override suspend fun myProfile(binding: SessionBinding) = profile(binding)
     override suspend fun updateMyNickname(body: NicknameUpdateDto, binding: SessionBinding): UserProfileDto {
         nickname = body.nickname
         return profile(binding)
+    }
+}
+
+/**
+ * Fake Backend catalog for UI tests, answered from the bundled CSV in the Backend's shape and IDs.
+ * Only the UI tests use it; the app itself never falls back to the CSV.
+ */
+private object UiTestCatalog {
+    private val catalog by lazy {
+        AteppServiceCatalog(AteppCatalogAssets.load(InstrumentationRegistry.getInstrumentation().targetContext))
+    }
+
+    private fun notFound(): Nothing =
+        throw HttpException(Response.error<Any>(404, """{"detail":"Not found"}""".toResponseBody()))
+
+    private fun Work.toDto() = CompositionDto(id, title, "composer_test", composer,
+        when (tasteEraGroup) {
+            TasteEraGroup.BAROQUE -> EraGroupDto.BAROQUE
+            TasteEraGroup.CLASSICAL -> EraGroupDto.CLASSICAL_TRANSITION
+            TasteEraGroup.ROMANTIC_IMPRESSIONIST -> EraGroupDto.ROMANTIC_IMPRESSIONIST
+            else -> null
+        },
+        catalog.performancesFor(id).size)
+
+    private fun summary(item: PerformanceItem): PerformanceSummaryDto {
+        val video = catalog.metadataFor(item.id)
+        return PerformanceSummaryDto(item.id, "artist_test", item.performer, item.albumTitle, null,
+            video?.videoId, video?.startSeconds, video?.endSeconds, item.trackDurationSeconds)
+    }
+
+    fun compositions(query: String?, era: EraGroupDto?, limit: Int, offset: Int): CompositionPageDto {
+        val term = query?.trim()?.lowercase().orEmpty()
+        val matches = catalog.catalogWorks.map { it.toDto() }.filter { dto ->
+            (term.isEmpty() || dto.title.orEmpty().lowercase().contains(term) ||
+                dto.composerName.orEmpty().lowercase().contains(term)) && (era == null || dto.eraGroup == era)
+        }
+        return CompositionPageDto(matches.drop(offset).take(limit), matches.size, limit, offset)
+    }
+
+    fun composition(id: String): CompositionDto =
+        catalog.catalogWorks.firstOrNull { it.id == id }?.toDto() ?: notFound()
+
+    fun performances(id: String): PerformanceListDto {
+        if (catalog.catalogWorks.none { it.id == id }) notFound()
+        val items = catalog.performancesFor(id).map(::summary)
+        return PerformanceListDto(id, items, items.size)
+    }
+
+    fun performance(id: String): PerformanceDetailDto {
+        val item = catalog.performanceByAndroidId(id) ?: notFound()
+        val s = summary(item)
+        return PerformanceDetailDto(s.performanceID, item.ateppPerfId, item.workId, item.work,
+            "composer_test", item.composer, s.artistID, s.artistName, s.albumName, null, s.youtubeVideoID,
+            s.clipStartSeconds, s.clipEndSeconds, s.fullDurationSeconds, null, null)
     }
 }

@@ -5,7 +5,8 @@
 - Android 2단계에서 구축한 네트워크 계층의 구조와 사용 규칙을 기록한다. 이후 3~6단계 개발의 기준 문서이다.
 - 2단계 API: Health(`GET /health`), Composition 목록(`GET /api/v1/compositions`).
 - 3단계(완료): 실제 Supabase Auth 로그인·회원가입·세션 복원·로그아웃과 사용자 프로필 API(`POST /api/v1/users/me/initialize`, `GET`/`PATCH /api/v1/users/me`)가 앱 실행 경로에 연결되었다. 구조·설정·검증 결과는 [8장](#8-supabase-auth와-사용자-프로필-android-3단계)을 참고한다.
-- 카탈로그·Cold Start·좋아요·추천 화면은 아직 기존 로컬 데이터를 사용한다.
+- 4단계(완료): 실제 Catalog API 4종(작품 검색·작품 상세·작품별 연주 목록·연주 상세) 연동과 Backend ID 전환. [9장](#9-실제-카탈로그-연동과-id-전환-android-4단계)을 참고한다.
+- Cold Start·좋아요·추천은 아직 로컬 기능이다(5~6단계).
 
 ## 2. 구조
 
@@ -27,12 +28,12 @@ MockWebServer(테스트) 또는 향후 실제 Backend
 |---|---|
 | `remote.ApiConfig` | Base URL과 Timeout 검증. 운영 경로 `create(...)`는 HTTPS만 허용. 위반 시 `ApiConfigurationException` |
 | `remote.ClassicFyJson` | 엄격한 JSON 설정(`ignoreUnknownKeys`, `explicitNulls`, 강제 변환 없음) |
-| `remote.HttpClientFactory` | 공유 OkHttp Client 생성. 재시도·Redirect 끔, 로깅 인터셉터 없음 |
+| `remote.HttpClientFactory` | 공유 OkHttp Client 생성. 재시도·Redirect 끔, 유휴 연결 60초 후 폐기(9.6), 로깅 인터셉터 없음 |
 | `remote.RetrofitFactory` | Retrofit 생성(kotlinx.serialization Converter) |
 | `remote.auth.AccessTokenProvider` / `NoAccessToken` / `@RequiresAuth` | 토큰 공급(동기, 메모리 값)과 인증 필요 표시 |
 | `remote.auth.AuthInterceptor` | `@RequiresAuth` 메서드에만 Bearer 첨부, 다른 Origin 차단 |
-| `remote.dto.*` | `HealthResponseDto`, `HealthStatusDto`, `CompositionDto`, `CompositionPageDto`, `EraGroupDto` |
-| `remote.api.ClassicFyApi` | `health()`, `compositions(q, eraGroup, limit, offset)` |
+| `remote.dto.*` | `HealthResponseDto`, `HealthStatusDto`, `CompositionDto`, `CompositionPageDto`, `EraGroupDto`, `PerformanceSummaryDto`, `PerformanceListDto`, `PerformanceDetailDto` |
+| `remote.api.ClassicFyApi` | `health()`, `compositions(q, eraGroup, limit, offset)`, `composition(id)`, `compositionPerformances(id)`, `performance(id)` (카탈로그는 모두 `@RequiresAuth`) |
 | `remote.result.ApiResult` / `ApiError` / `ErrorDetail` / `ValidationIssue` | 공통 결과와 오류 분류 |
 | `remote.result.ApiErrorParser` | FastAPI 오류 본문 파서(내부용) |
 | `remote.result.executeApiCall` / `configurationResult` | 공통 호출 래퍼와 설정 오류 경계 |
@@ -101,10 +102,10 @@ val result = catalog.compositions(query = "chopin", eraGroup = EraGroupDto.ROMAN
 
 - 이 테스트는 JVM + MockWebServer(루프백)이다. **실제 Backend 종단 테스트가 아니며**, 실제 네트워크·TLS·기기 동작을 검증하지 않는다.
 
-## 7. 후속 단계 (미구현)
+## 7. 후속 단계
 
 - Android 3단계: 완료(8장).
-- Android 4단계: 실제 카탈로그 연동과 ID 전환.
+- Android 4단계: 완료(9장).
 - Android 5단계: 좋아요, Cold Start 연동.
 - Android 6단계: 개인화 추천 연동.
 
@@ -182,3 +183,88 @@ JVM 테스트(MockWebServer·Fake)는 별도이며 실제 서버 검증이 아�
 6. 인증서는 약 6일짜리(shortlived)이다. 자동 갱신 dry-run은 통과했지만 실제 첫 자동 갱신 성공은 아직 확인하지 않았다. 시연 전 만료일을 확인한다.
 7. 에뮬레이터가 GPU 문제로 종료되면 소프트웨어 렌더링(`emulator -avd <AVD> -gpu swiftshader_indirect`)으로 실행한다.
 8. 로그아웃 시 서버 세션 폐기 여부를 확인하지 않았으므로, 서버 토큰이 완전히 폐기되었다고 주장하지 않는다.
+
+## 9. 실제 카탈로그 연동과 ID 전환 (Android 4단계)
+
+### 9.1 연동 범위
+
+| Endpoint | 앱 사용처 |
+|---|---|
+| `GET /api/v1/compositions?q&limit&offset` | 작품 검색(페이지 크기 20, 스크롤 끝에서 다음 페이지) |
+| `GET /api/v1/compositions/{compositionID}` | 작품 정보·시대 |
+| `GET /api/v1/compositions/{compositionID}/performances` | 작품별 연주 목록(서버 순서 유지) |
+| `GET /api/v1/performances/{performanceID}` | 선택한 연주가 해당 작품에 속하는지 확인 |
+
+- 네 Endpoint 모두 Bearer 인증이 필요하며 `CatalogRepository` → `ClassicFyAppSession.authorizedCall`(세션 세대 바인딩)로 호출한다. 사용자 전환·로그아웃 후 늦게 도착한 응답은 버린다.
+- 작품 화면은 작품·연주 목록·(선택 연주가 있으면) 연주 상세를 동시에 요청하고 모두 성공해야 표시한다. 연주 상세의 `compositionID`가 다르거나 404이면 선택만 해제한다.
+- 주요 클래스: `ui.catalog.CatalogSearchController`, `WorkPerformancesLoader`, `CatalogLoadViews`, `RemoteCatalogMapping`, `KoreanCatalogQuery`.
+
+### 9.2 Backend ID 규칙
+
+- 작품: `composition_{composition_id}` (예: `composition_655`, 앞자리 0 없음).
+- 연주: `performance_{int(perf_id)}` (예: ATEPP `perf_id` `03104` → `performance_3104`).
+- 앱은 위 정규 형식(`0|[1-9][0-9]{0,8}`)의 ID만 서버로 보낸다. 기존 Mock ID(`bach_goldberg`, `asap_…` 등)는 전송하지 않는다.
+- 번들 CSV(`atepp_catalog.csv`)와 홈·A/B·취향 분석의 로컬 상수도 같은 규칙으로 전환했다(기존 예외 작품 Clair de lune → `composition_655`). 좋아요·Cold Start·향후 AI 추천이 같은 ID를 공유한다.
+
+### 9.3 한국어 단일 검색어 변환
+
+- 서버 검색은 제목·작곡가명 영문 ILIKE이므로 앱이 한국어를 영문 검색어로 바꿔 보낸다.
+- 범위: 작곡가 16명(베토벤, 쇼팽, 바흐 …)과 기존 앱이 제공하던 대표 작품(달빛, 월광, 골드베르크, 녹턴, 도깨비불). `드뷔시 달빛`처럼 작곡가+작품 조합은 작품명으로 바꾼다.
+- 그 외 입력은 공백 정리 후 그대로(최대 100자) 보낸다. 한국어 복합 검색은 구현·평가 범위에서 제외했다.
+
+### 9.4 실제 카탈로그와 임시 로컬 데이터
+
+| 실제 서버 | 앱 번들(임시 로컬) |
+|---|---|
+| 검색 결과, 작품 정보, 작품별 연주 목록, 연주 상세 | 홈 큐레이션·A/B 비교 목록, 특징 태그(상대 지표), 검수 하이라이트 목록, 취향 분석 |
+
+- 서버 요청이 실패해도 로컬 CSV 결과로 대체하지 않는다.
+- YouTube 영상·클립 구간은 서버 값을 쓰며, 재생 가능한 값일 때만 플레이어에 전달한다. 서버 값이 검수 목록과 정확히 일치할 때만 검수된 하이라이트로 표시한다.
+
+### 9.5 Pagination, 오류 및 재시도
+
+- 검색은 `offset`을 받은 항목 수만큼 늘린다. 이전 검색어의 늦은 응답은 무시한다. 같은 검색어를 결과가 표시된 상태에서 다시 제출하면 요청하지 않는다.
+- 첫 페이지 실패: 오류 문구와 "다시 시도"를 표시한다. 다음 페이지 실패: 기존 결과는 유지하고 그 페이지만 다시 시도한다.
+- 오류 문구는 유형별 자체 안내이며 서버 `detail`은 표시하지 않는다(네트워크·Timeout / 503·5xx / 404 / 인증).
+- 자동 재시도는 없다.
+
+### 9.6 OkHttp 연결 풀 수정
+
+- 증상: 약 75초 넘게 서버 호출이 없다가 보낸 첫 요청이 즉시 네트워크 오류로 실패하고, "다시 시도"하면 성공했다.
+- 원인: 서버 Nginx는 약 75초 유휴 연결을 닫는데 OkHttp 기본 풀은 유휴 연결을 5분간 재사용한다. `retryOnConnectionFailure(false)` 정책이라 닫힌 연결을 다시 잡지 않는다.
+- 수정: `HttpClientFactory`에 `.connectionPool(ConnectionPool(5, 60, TimeUnit.SECONDS))`. 유휴 연결을 서버보다 먼저 버린다. 쓰기 요청 중복 전송을 막는 기존 재시도 금지 정책은 유지한다.
+
+### 9.7 실제 서버 검증 결과 (2026-12-03)
+
+환경: 8.4와 같은 Backend·Supabase, 실서버 설정 Debug APK, 에뮬레이터 `Pixel_9_API_35`, 기존 테스트 계정 A(업데이트 설치로 로그인·앱 데이터 유지).
+
+| 항목 | 결과 |
+|---|---|
+| 영문 검색(Chopin 등), 결과 없음 화면 | 통과 |
+| 검색 다음 페이지 로딩(Chopin 55개 작품까지), 중복 ID로 인한 오류 없음 | 통과 |
+| 대표 작품 3개의 작품·연주 목록·연주 정보가 서버 값·CSV 원본과 일치 | 통과 |
+| 홈에서 선택한 연주가 작품 화면에서 유지(연주 상세로 소속 확인) | 통과 |
+| 대표 연주 YouTube 하이라이트 클립 구간 재생·연주 전환·특징 태그 | 통과 |
+| 로컬 좋아요가 실제 연주 ID로 취향 탭에 반영 | 통과 |
+| 네트워크 차단 시 오류·재시도, 복구 후 재시도 성공, CSV 대체 없음 | 통과 |
+| 연결 풀 수정 전 90초 유휴 후 첫 검색 요청 | 2회 중 0회 성공 |
+| 수정 후 90초 유휴 후 첫 검색 요청 | 3회 중 3회 성공 |
+| 수정 후 유휴 후 작품 진입(여러 API 동시 요청) | 2회 중 2회 성공 |
+
+JVM 테스트: 422개 통과(MockWebServer·Fake 기반이며 실제 서버 검증이 아님).
+
+### 9.8 알려진 제한사항
+
+1. 한국어 검색은 변환 JVM 테스트만 통과했다. 실제 한국어 UI 검색은 미검증이다.
+2. 한국어 복합 검색은 추가 구현 및 평가 범위에서 제외했다.
+3. 실제 Pagination 동작은 확인했으나 서버 `total`과 전체 결과의 일치 여부는 확인하지 않았다.
+4. Cold Start, 좋아요, 추천은 아직 로컬 기능이다.
+5. Cold Start 반복 표시(앱 재실행 시)와 완료 후 홈으로 이동하는 흐름은 5단계에서 검토한다.
+6. Instrumentation test는 컴파일만 확인했다(실행하지 않음).
+7. YouTube 재생은 대표 영상만 검증했다. 영상 삭제·임베드 제한은 외부 요인이다.
+8. 유휴 연결 문제는 제한된 재현 시험(유휴 90초, 위 횟수)에서 해결을 확인했다.
+
+### 9.9 후속 단계
+
+- Android 5단계: 좋아요·Cold Start 서버 저장(실제 `performance_N`·`composition_N` ID 사용), Cold Start 흐름 정리.
+- Android 6단계: AI 서버 기반 개인화 추천 연동.

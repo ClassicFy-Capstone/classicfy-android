@@ -21,34 +21,34 @@ class AteppFeatureTagsTest {
 
     @Test fun fiveDistinctValuesOnlyTagTheTwoEndsAndNegativeValuesAreValid() {
         val index = tempo(-10.0, -5.0, 0.0, 3.0, 1e300)
-        assertEquals("#템포지표_하위20%", index.tagsFor("atepp_00000").single().label)
-        assertTrue(index.tagsFor("atepp_00001").isEmpty())
-        assertTrue(index.tagsFor("atepp_00002").isEmpty())
-        assertTrue(index.tagsFor("atepp_00003").isEmpty())
-        assertEquals("#템포지표_상위20%", index.tagsFor("atepp_00004").single().label)
-        assertEquals(0.1, index.tagsFor("atepp_00000").single().percentile, 1e-12)
-        assertEquals(0.9, index.tagsFor("atepp_00004").single().percentile, 1e-12)
+        assertEquals("#템포지표_하위20%", index.tagsFor("performance_0").single().label)
+        assertTrue(index.tagsFor("performance_1").isEmpty())
+        assertTrue(index.tagsFor("performance_2").isEmpty())
+        assertTrue(index.tagsFor("performance_3").isEmpty())
+        assertEquals("#템포지표_상위20%", index.tagsFor("performance_4").single().label)
+        assertEquals(0.1, index.tagsFor("performance_0").single().percentile, 1e-12)
+        assertEquals(0.9, index.tagsFor("performance_4").single().percentile, 1e-12)
     }
 
     @Test fun tenValuesIncludeMidrankBoundariesAndEqualValuesStayCentral() {
         val lowTie = tempo(1.0, 2.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0)
-        assertEquals(0.2, lowTie.tagsFor("atepp_00001").single().percentile, 1e-12)
-        assertEquals(0.2, lowTie.tagsFor("atepp_00002").single().percentile, 1e-12)
-        assertTrue(lowTie.tagsFor("atepp_00003").isEmpty())
+        assertEquals(0.2, lowTie.tagsFor("performance_1").single().percentile, 1e-12)
+        assertEquals(0.2, lowTie.tagsFor("performance_2").single().percentile, 1e-12)
+        assertTrue(lowTie.tagsFor("performance_3").isEmpty())
         val highTie = tempo(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 8.0, 9.0)
-        assertEquals(0.8, highTie.tagsFor("atepp_00007").single().percentile, 1e-12)
-        assertEquals(0.8, highTie.tagsFor("atepp_00008").single().percentile, 1e-12)
-        assertEquals("#템포지표_상위20%", highTie.tagsFor("atepp_00008").single().label)
+        assertEquals(0.8, highTie.tagsFor("performance_7").single().percentile, 1e-12)
+        assertEquals(0.8, highTie.tagsFor("performance_8").single().percentile, 1e-12)
+        assertEquals("#템포지표_상위20%", highTie.tagsFor("performance_8").single().label)
         val allEqual = tempo(3.0, 3.0, 3.0, 3.0, 3.0)
-        assertTrue((0..4).all { allEqual.tagsFor("atepp_${it.toString().padStart(5, '0')}").isEmpty() })
+        assertTrue((0..4).all { allEqual.tagsFor("performance_$it").isEmpty() })
     }
 
     @Test fun missingNonfiniteAndSmallGroupsNeverProduceTags() {
         val index = tempo(-2.0, -1.0, 0.0, 1.0, null, Double.NaN,
             Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY)
-        assertTrue((0..7).all { index.tagsFor("atepp_${it.toString().padStart(5, '0')}").isEmpty() })
+        assertTrue((0..7).all { index.tagsFor("performance_$it").isEmpty() })
         assertTrue(index.tagsFor("wrong_id").isEmpty())
-        assertTrue(tempo(1.0, 2.0, 3.0, 4.0).tagsFor("atepp_00000").isEmpty())
+        assertTrue(tempo(1.0, 2.0, 3.0, 4.0).tagsFor("performance_0").isEmpty())
     }
 
     @Test fun eachCompositionUsesOnlyItsOwnServiceValues() {
@@ -56,8 +56,8 @@ class AteppFeatureTagsTest {
         val second = (0..4).map { sample(it + 5,
             AteppFeatures(100.0 + it, null, null, null, null), "2") }
         val index = AteppFeatureTagIndex(first + second)
-        assertEquals("#템포지표_하위20%", index.tagsFor("atepp_00005").single().label)
-        assertEquals("2", index.tagsFor("atepp_00005").single().referenceCompositionId)
+        assertEquals("#템포지표_하위20%", index.tagsFor("performance_5").single().label)
+        assertEquals("2", index.tagsFor("performance_5").single().referenceCompositionId)
     }
 
     @Test fun atMostThreeCandidatesUseDistanceThenFixedFeatureOrder() {
@@ -68,12 +68,12 @@ class AteppFeatureTagsTest {
             sample(row, AteppFeatures(values[0], values[1], values[2], values[3], values[4]))
         })
         (0..3).forEach { count ->
-            assertEquals(count, index(count).tagsFor("atepp_00000").size)
+            assertEquals(count, index(count).tagsFor("performance_0").size)
         }
-        val four = index(4).tagsFor("atepp_00000")
+        val four = index(4).tagsFor("performance_0")
         assertEquals(listOf(AteppTagFeature.TEMPO, AteppTagFeature.RUBATO,
             AteppTagFeature.DYNAMICS), four.map { it.feature })
-        assertEquals(four, index(4).tagsFor("atepp_00000"))
+        assertEquals(four, index(4).tagsFor("performance_0"))
         assertTrue(four.all { it.source == AteppTagSource.ATEPP_DERIVED &&
             it.referenceCompositionId == "1" &&
             it.ruleVersion == AteppFeatureTagIndex.RULE_VERSION })
@@ -88,7 +88,7 @@ class AteppFeatureTagsTest {
         val distances = AteppFeatureTagIndex((0..9).map { row ->
             sample(row, AteppFeatures(ranks[0][row].toDouble(), ranks[1][row].toDouble(),
                 ranks[2][row].toDouble(), ranks[3][row].toDouble(), ranks[4][row].toDouble()))
-        }).tagsFor("atepp_00000")
+        }).tagsFor("performance_0")
         assertEquals(listOf(AteppTagFeature.TEMPO, AteppTagFeature.ARTICULATION,
             AteppTagFeature.RUBATO), distances.map { it.feature })
     }
@@ -107,7 +107,7 @@ class AteppFeatureTagsTest {
         assertEquals(4120, items.map { it.id }.toSet().size)
         assertTrue(items.all { source.performanceByAndroidId(it.id)?.features != null })
         assertTrue(items.all { service.featureTagsFor(it.id).size <= 3 })
-        assertTrue(service.featureTagsFor("atepp_05798").isEmpty())
+        assertTrue(service.featureTagsFor("performance_5798").isEmpty())
         assertTrue(service.featureTagsFor("not_a_performance").isEmpty())
         val groupSizes = works.associate { it.id to service.performancesFor(it.id).size }
         assertEquals(306, groupSizes.count { it.value >= 5 })

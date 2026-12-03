@@ -1,6 +1,7 @@
 package com.classicfy.app.ui.screen.performance
 
 import com.classicfy.app.data.atepp.AteppCatalog
+import com.classicfy.app.data.atepp.AteppIds
 import com.classicfy.app.data.atepp.AteppPerformance
 import com.classicfy.app.ui.component.YouTubeHighlightMetadata
 import com.classicfy.app.ui.screen.search.Work
@@ -9,9 +10,9 @@ import com.classicfy.app.ui.screen.search.mockWorks
 
 /** Team-selected Cold Start works. Other source compositions retain their existing era. */
 private val coldStartEraByWorkId = mapOf(
-    "atepp_composition_397" to MusicEra.BAROQUE,
-    "atepp_composition_1155" to MusicEra.CLASSICAL,
-    "atepp_composition_76" to MusicEra.ROMANTIC
+    "composition_397" to MusicEra.BAROQUE,
+    "composition_1155" to MusicEra.CLASSICAL,
+    "composition_76" to MusicEra.ROMANTIC
 )
 
 /** A separate record of the two ranges checked for the initial service release. */
@@ -28,6 +29,19 @@ internal object AteppReviewedHighlights {
         return performance.youtube.videoId == expected.videoId &&
             performance.youtube.startSeconds == expected.start &&
             performance.youtube.endSeconds == expected.end
+    }
+
+    /**
+     * The same review record for a Backend performance: it only counts while the Backend still
+     * reports the exact reviewed video and range for that performance of `composition_655`.
+     */
+    fun containsBackend(
+        performanceId: String, compositionId: String, videoId: String?, start: Double?, end: Double?
+    ): Boolean {
+        if (compositionId != AteppIds.androidWorkId("655")) return false
+        val number = AteppIds.sourcePerformanceNumber(performanceId) ?: return false
+        val expected = ranges.entries.firstOrNull { it.key.toInt() == number }?.value ?: return false
+        return videoId == expected.videoId && start == expected.start && end == expected.end
     }
 }
 

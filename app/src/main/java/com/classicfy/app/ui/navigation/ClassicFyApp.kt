@@ -16,6 +16,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,8 +40,15 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.classicfy.app.R
 import com.classicfy.app.data.atepp.AteppCatalogAssets
+import com.classicfy.app.data.atepp.AteppIds
 import com.classicfy.app.data.remote.result.ApiResult
+import com.classicfy.app.data.repository.CatalogRepository
 import com.classicfy.app.data.repository.UserRepository
+import com.classicfy.app.ui.catalog.CatalogSearchController
+import com.classicfy.app.ui.catalog.RemoteWorkPerformances
+import com.classicfy.app.ui.catalog.WorkPerformancesCache
+import com.classicfy.app.ui.catalog.asWorkCatalogSource
+import com.classicfy.app.ui.screen.search.Work
 import com.classicfy.app.session.AppGate
 import com.classicfy.app.ui.audio.LocalMiniPlayerHost
 import com.classicfy.app.ui.audio.MiniPlayerHost
@@ -58,6 +67,7 @@ import com.classicfy.app.ui.screen.my.AccountManagementScreen
 import com.classicfy.app.ui.screen.my.EraTasteDetailScreen
 import com.classicfy.app.ui.screen.performance.AteppServiceCatalog
 import com.classicfy.app.ui.screen.performance.PerformanceSelectionScreen
+import com.classicfy.app.ui.screen.performance.RecommendationTabs
 import com.classicfy.app.ui.screen.search.mockWorks
 import com.classicfy.app.ui.taste.InitialEraChoice
 import com.classicfy.app.ui.taste.TasteEraGroup
@@ -87,7 +97,9 @@ internal fun ClassicFyServiceApp(
     startAtHome: Boolean,
     onUpdateNickname: suspend (String) -> ApiResult<*>,
     onSignOut: () -> Unit,
-    unsureEraIndex: (Int) -> Int
+    unsureEraIndex: (Int) -> Int,
+    /** Session-bound Backend catalog; null only without configuration (never in a Ready app). */
+    catalog: CatalogRepository? = null
 ) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
@@ -98,7 +110,29 @@ internal fun ClassicFyServiceApp(
             .getOrNull()
     }
     val searchableWorks = remember(serviceCatalog) { serviceCatalog?.catalogWorks.orEmpty() }
-    val selectionWorks = remember(serviceCatalog) { serviceCatalog?.works ?: mockWorks }
+    // Works received from the Backend in this account's session. They replace the bundled entry
+    // of the same ID, so the Backend title and eraGroup are what the screens and taste use.
+    val remoteWorks = remember { mutableStateMapOf<String, Work>() }
+    val remoteWorkCache = remember { WorkPerformancesCache() }
+    val workSource = remember(catalog) { catalog?.asWorkCatalogSource() }
+    val catalogSearch = remember(catalog) {
+        catalog?.let { repository ->
+            CatalogSearchController(
+                fetch = { q, offset, limit -> repository.compositions(q, limit = limit, offset = offset) },
+                onWorksLoaded = { works -> works.forEach { remoteWorks[it.id] = it } }
+            )
+        }
+    }
+    val bundledSelectionWorks = remember(serviceCatalog) { serviceCatalog?.works ?: mockWorks }
+    val selectionWorks by remember(bundledSelectionWorks) {
+        derivedStateOf {
+            if (remoteWorks.isEmpty()) bundledSelectionWorks else {
+                val bundledIds = bundledSelectionWorks.mapTo(HashSet()) { it.id }
+                bundledSelectionWorks.map { remoteWorks[it.id] ?: it } +
+                    remoteWorks.values.filter { it.id !in bundledIds }
+            }
+        }
+    }
     val homePreviewPerformances = remember(serviceCatalog) {
         allHomeCuratedTracks.mapNotNull { track ->
             serviceCatalog?.performanceByAndroidId(track.performanceId)
@@ -107,7 +141,7 @@ internal fun ClassicFyServiceApp(
         }.toMap()
     }
     val resolvePerformance = { id: String ->
-        if (id.startsWith("atepp_")) serviceCatalog?.performanceByAndroidId(id)
+        if (AteppIds.isBackendPerformanceId(id)) serviceCatalog?.performanceByAndroidId(id)
         else mockPerformanceById(id)
     }
     val playbackController = remember(context) { PlaybackController(context) }
@@ -422,6 +456,7 @@ internal fun ClassicFyServiceApp(
             composable(ClassicFyDestination.WORK_SEARCH) {
                 WorkSearchScreen(
                     works = searchableWorks,
+                    remoteSearch = catalogSearch,
                     catalogWorks = serviceCatalog?.catalogWorks.orEmpty(),
                     previewPerformances = homePreviewPerformances,
                     recentWorkIds = browseSession.trail.recentWorkIds,
@@ -524,42 +559,64 @@ internal fun ClassicFyServiceApp(
                     browseSession.previous()?.let(replaceCurrentWork)
                 }
                 val activeTrail = browseSession.trail.takeIf { it.currentWorkId == workId }
-                PerformanceSelectionScreen(
-                    works = selectionWorks,
-                    serviceCatalog = serviceCatalog,
-                    serviceOnly = true,
-                    workId = workId,
-                    playbackController = playbackController,
-                    onBackClick = {
-                        if (activeTrail?.previousWorkId != null) {
-                            goToPrevious()
-                        } else if (entrySource == PerformanceEntrySource.COLD_START) {
-                            leaveBrowsing(ClassicFyDestination.WORK_SEARCH)
-                        } else {
-                            navController.popBackStack()
-                        }
-                    },
-                    onWorkClick = { nextWorkId ->
-                        browseSession.next(nextWorkId)?.let(replaceCurrentWork)
-                    },
-                    canGoPrevious = activeTrail?.previousWorkId != null,
-                    forwardWorkId = activeTrail?.forwardWorkId,
-                    onPreviousWorkClick = goToPrevious,
-                    restoredState = browseSession.snapshotFor(workId),
-                    onScreenStateChange = { browseSession.saveSnapshot(workId, it) },
-                    onDirectPlay = { id -> playDirect(id, false) },
-                    favoriteIds = favoritePerformanceIds,
-                    onFavoriteToggle = toggleFavorite,
-                    onSearchTabClick = { leaveBrowsing(ClassicFyDestination.WORK_SEARCH) },
-                    onTasteTabClick = { leaveBrowsing(ClassicFyDestination.TASTE) },
-                    onMyTabClick = { leaveBrowsing(ClassicFyDestination.MY_PAGE) },
-                    initialPerformanceId = initialPerformanceId,
-                    homePerformanceEntry = entrySource == PerformanceEntrySource.HOME_PERFORMANCE,
-                    browsingEra = entryEra,
-                    browseSequence = if (entrySource == PerformanceEntrySource.COLD_START &&
-                        browseSession.entrySource == PerformanceEntrySource.COLD_START)
-                        demoColdStartWorkIds(entryEra, isDebuggable, serviceCatalog) else null
-                )
+                val showSelection: @Composable (List<Work>, RecommendationTabs?, String?) -> Unit =
+                    { screenWorks, remoteTabs, screenInitialId ->
+                    PerformanceSelectionScreen(
+                        works = screenWorks,
+                        serviceCatalog = serviceCatalog,
+                        serviceOnly = true,
+                        workId = workId,
+                        playbackController = playbackController,
+                        onBackClick = {
+                            if (activeTrail?.previousWorkId != null) {
+                                goToPrevious()
+                            } else if (entrySource == PerformanceEntrySource.COLD_START) {
+                                leaveBrowsing(ClassicFyDestination.WORK_SEARCH)
+                            } else {
+                                navController.popBackStack()
+                            }
+                        },
+                        onWorkClick = { nextWorkId ->
+                            browseSession.next(nextWorkId)?.let(replaceCurrentWork)
+                        },
+                        canGoPrevious = activeTrail?.previousWorkId != null,
+                        forwardWorkId = activeTrail?.forwardWorkId,
+                        onPreviousWorkClick = goToPrevious,
+                        restoredState = browseSession.snapshotFor(workId),
+                        onScreenStateChange = { browseSession.saveSnapshot(workId, it) },
+                        onDirectPlay = { id -> playDirect(id, false) },
+                        favoriteIds = favoritePerformanceIds,
+                        onFavoriteToggle = toggleFavorite,
+                        onSearchTabClick = { leaveBrowsing(ClassicFyDestination.WORK_SEARCH) },
+                        onTasteTabClick = { leaveBrowsing(ClassicFyDestination.TASTE) },
+                        onMyTabClick = { leaveBrowsing(ClassicFyDestination.MY_PAGE) },
+                        initialPerformanceId = screenInitialId,
+                        homePerformanceEntry = entrySource == PerformanceEntrySource.HOME_PERFORMANCE,
+                        browsingEra = entryEra,
+                        browseSequence = if (entrySource == PerformanceEntrySource.COLD_START &&
+                            browseSession.entrySource == PerformanceEntrySource.COLD_START)
+                            demoColdStartWorkIds(entryEra, isDebuggable, serviceCatalog) else null,
+                        remoteTabs = remoteTabs
+                    )
+                    }
+                if (workSource != null && AteppIds.isBackendCompositionId(workId)) {
+                    // Backend work: detail and performances come from the API, never from the CSV.
+                    RemoteWorkPerformances(
+                        workId = workId,
+                        selectedPerformanceId = initialPerformanceId,
+                        source = workSource,
+                        cache = remoteWorkCache,
+                        sourcePerfId = { id -> serviceCatalog?.performanceByAndroidId(id)?.ateppPerfId },
+                        onWorkLoaded = { remoteWorks[it.id] = it },
+                        modifier = Modifier.padding(bottom = bottomContentPadding)
+                    ) { loaded ->
+                        showSelection(listOf(loaded.work) + selectionWorks.filter { it.id != workId },
+                            loaded.tabs, loaded.selectedPerformanceId)
+                    }
+                } else {
+                    // Mock works (and builds without a catalog connection) keep the local data.
+                    showSelection(selectionWorks, null, initialPerformanceId)
+                }
             }
             composable(ClassicFyDestination.TASTE) {
                 TastePerformanceListScreen(

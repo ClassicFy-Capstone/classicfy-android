@@ -65,7 +65,7 @@ class AteppCatalogUiFlowTest {
         val highlightBar = compose.onNodeWithTag("highlight_playback_state")
             .fetchSemanticsNode().boundsInRoot
         assertTrue(highlightTitle.top - player.bottom > highlightBar.top - highlightTitle.bottom)
-        compose.onNodeWithTag("favorite_atepp_03104").performClick()
+        compose.onNodeWithTag("favorite_performance_3104").performClick()
         compose.onNodeWithTag("selection_tab_touch_전체 보기").performScrollTo().performClick()
         compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
         val sortButton = compose.onNodeWithTag("personalized_sort_control")
@@ -77,7 +77,7 @@ class AteppCatalogUiFlowTest {
         compose.onNodeWithTag("atepp_performance_list")
             .performScrollToNode(hasText("Daniel Barenboim"))
         compose.onNodeWithText("Daniel Barenboim").assertExists()
-        compose.onNodeWithTag("favorite_atepp_03108").performClick()
+        compose.onNodeWithTag("favorite_performance_3108").performClick()
 
         compose.onNodeWithText("취향").performClick()
         compose.onNodeWithText("찜한 연주 2개").assertExists()
@@ -97,7 +97,7 @@ class AteppCatalogUiFlowTest {
     @Test fun fullSearchOpensSingleCandidateComposition() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
-        val work = requireNotNull(service.catalogWorks.find { it.id == "atepp_composition_580" })
+        val work = requireNotNull(service.catalogWorks.find { it.id == "composition_580" })
         val playback = PlaybackController(context)
         val selectedWork = mutableStateOf<String?>(null)
         compose.setContent {
@@ -141,13 +141,13 @@ class AteppCatalogUiFlowTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
         val playback = PlaybackController(context)
-        val selectedWork = mutableStateOf("atepp_composition_1163")
-        val firstVisibleId = service.performancesFor("atepp_composition_1222").first().id
+        val selectedWork = mutableStateOf("composition_1163")
+        val firstVisibleId = service.performancesFor("composition_1222").first().id
         compose.setContent {
             ClassicFyTheme {
                 PerformanceSelectionScreen(
                     workId = selectedWork.value,
-                    initialPerformanceId = "atepp_05798",
+                    initialPerformanceId = "performance_5798",
                     works = service.works, serviceCatalog = service,
                     playbackController = playback,
                     onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
@@ -158,8 +158,8 @@ class AteppCatalogUiFlowTest {
         }
         compose.onNodeWithTag("youtube_player").assertDoesNotExist()
         compose.onNodeWithText("이 작품의 연주가 없습니다.").assertExists()
-        compose.onNodeWithTag("favorite_atepp_05798").assertDoesNotExist()
-        compose.runOnIdle { selectedWork.value = "atepp_composition_1222" }
+        compose.onNodeWithTag("favorite_performance_5798").assertDoesNotExist()
+        compose.runOnIdle { selectedWork.value = "composition_1222" }
         compose.onNodeWithTag("favorite_$firstVisibleId").assertExists()
         compose.onNodeWithTag("selection_tab_touch_전체 보기").performScrollTo().performClick()
         compose.onNodeWithTag("atepp_performance_list").performScrollToIndex(54)
@@ -168,7 +168,7 @@ class AteppCatalogUiFlowTest {
     @Test fun compositionWithNoPlayableMatchesIsAbsentFromSearch() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
-        val work = requireNotNull(service.works.find { it.id == "atepp_composition_1163" })
+        val work = requireNotNull(service.works.find { it.id == "composition_1163" })
         assertFalse(service.catalogWorks.any { it.id == work.id })
         compose.setContent {
             ClassicFyTheme {
@@ -188,15 +188,15 @@ class AteppCatalogUiFlowTest {
     @Test fun mozartK576ShowsOnlyFiveServiceCandidatesAndSortToggles() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
-        val ids = listOf("atepp_05165", "atepp_05192", "atepp_05221",
-            "atepp_05226", "atepp_05232")
-        assertEquals(ids, service.performancesFor("atepp_composition_1115").map { it.id })
+        val ids = listOf("performance_5165", "performance_5192", "performance_5221",
+            "performance_5226", "performance_5232")
+        assertEquals(ids, service.performancesFor("composition_1115").map { it.id })
         val playback = PlaybackController(context)
         compose.setContent {
             ClassicFyTheme {
                 PerformanceSelectionScreen(
-                    workId = "atepp_composition_1115",
-                    initialPerformanceId = "atepp_05167",
+                    workId = "composition_1115",
+                    initialPerformanceId = "performance_5167",
                     works = service.works, serviceCatalog = service, serviceOnly = true,
                     playbackController = playback,
                     onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
@@ -205,8 +205,8 @@ class AteppCatalogUiFlowTest {
                 )
             }
         }
-        compose.onNodeWithTag("favorite_atepp_05165").assertExists()
-        compose.onNodeWithTag("favorite_atepp_05167").assertDoesNotExist()
+        compose.onNodeWithTag("favorite_performance_5165").assertExists()
+        compose.onNodeWithTag("favorite_performance_5167").assertDoesNotExist()
         compose.onNodeWithTag("selection_tab_touch_전체 보기").performScrollTo().performClick()
         ids.forEach { id ->
             compose.onNodeWithTag("atepp_performance_list")
@@ -222,11 +222,11 @@ class AteppCatalogUiFlowTest {
     @Test fun savedReviewFavoriteIsPreservedButHiddenFromFavorites() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
-        val saved = TasteSessionState(favoriteIds = setOf("atepp_05798", "atepp_03104"))
+        val saved = TasteSessionState(favoriteIds = setOf("performance_5798", "performance_3104"))
         val visible = saved.favoritePerformanceIds.mapNotNull(service::performanceByAndroidId)
         val hiddenArtist = requireNotNull(service.catalogPerformances.find { it.perfId == "05798" }).artist
-        assertEquals(setOf("atepp_05798", "atepp_03104"), saved.favoritePerformanceIds)
-        assertEquals(listOf("atepp_03104"), visible.map { it.id })
+        assertEquals(setOf("performance_5798", "performance_3104"), saved.favoritePerformanceIds)
+        assertEquals(listOf("performance_3104"), visible.map { it.id })
         compose.setContent {
             ClassicFyTheme {
                 TastePerformanceListScreen(
@@ -239,7 +239,7 @@ class AteppCatalogUiFlowTest {
         compose.onNodeWithText("찜한 연주 1개").assertExists()
         compose.onNodeWithText("Emil Gilels").assertExists()
         compose.onNodeWithText(hiddenArtist).assertDoesNotExist()
-        assertTrue("Stored favorite ID must remain untouched", "atepp_05798" in saved.favoritePerformanceIds)
+        assertTrue("Stored favorite ID must remain untouched", "performance_5798" in saved.favoritePerformanceIds)
     }
 
     @Test fun nonCatalogMockWorkNeverShowsExampleVideoAsARecording() {
@@ -286,7 +286,7 @@ class AteppCatalogUiFlowTest {
     @Test fun automaticCandidateOutsideDebussyUsesItsOwnVideoAndPreciseRange() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
-        val id = "atepp_06611"
+        val id = "performance_6611"
         val metadata = requireNotNull(service.playbackFor(id)?.metadata)
         assertEquals("UvhQ_WNEiyY", metadata.videoId)
         assertEquals(13.6566, metadata.startSeconds)
@@ -296,7 +296,7 @@ class AteppCatalogUiFlowTest {
         compose.setContent {
             ClassicFyTheme {
                 PerformanceSelectionScreen(
-                    workId = "atepp_composition_1194",
+                    workId = "composition_1194",
                     initialPerformanceId = id,
                     works = service.works, serviceCatalog = service,
                     playbackController = playback,
@@ -318,7 +318,7 @@ class AteppCatalogUiFlowTest {
         compose.setContent {
             ClassicFyTheme {
                 PerformanceSelectionScreen(
-                    workId = "debussy_clair_de_lune",
+                    workId = "composition_655",
                     playbackController = playback,
                     onBackClick = {}, onWorkClick = {}, onDirectPlay = {},
                     favoriteIds = emptySet(), onFavoriteToggle = {},
@@ -353,7 +353,7 @@ class AteppCatalogUiFlowTest {
         assertFalse("Other media must be stopped before this audio test", mediaPlaying())
         val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
         val playback = PlaybackController(context)
-        val selectedWork = mutableStateOf("debussy_clair_de_lune")
+        val selectedWork = mutableStateOf("composition_655")
         compose.setContent {
             ClassicFyTheme {
                 PerformanceSelectionScreen(
@@ -372,10 +372,10 @@ class AteppCatalogUiFlowTest {
         compose.onNodeWithTag("highlight_toggle").performClick()
         compose.waitUntil(20_000) { status() == "재생 중" }
         compose.waitUntil(10_000) { mediaPlaying() }
-        compose.runOnIdle { selectedWork.value = "atepp_composition_1163" }
+        compose.runOnIdle { selectedWork.value = "composition_1163" }
         compose.onNodeWithTag("youtube_player").assertDoesNotExist()
         compose.waitUntil(10_000) { !mediaPlaying() }
-        compose.runOnIdle { selectedWork.value = "debussy_clair_de_lune" }
+        compose.runOnIdle { selectedWork.value = "composition_655" }
         compose.waitUntil(30_000) { status().contains("준비 완료") }
         var resumedUnexpectedly = false
         val observationStart = SystemClock.elapsedRealtime()
@@ -401,7 +401,7 @@ class AteppCatalogUiFlowTest {
             ClassicFyTheme {
                 if (showSelection.value) {
                     PerformanceSelectionScreen(
-                        workId = "debussy_clair_de_lune",
+                        workId = "composition_655",
                         playbackController = playback,
                         onBackClick = { showSelection.value = false },
                         onWorkClick = {}, onDirectPlay = {},

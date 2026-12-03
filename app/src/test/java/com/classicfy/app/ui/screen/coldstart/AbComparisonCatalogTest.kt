@@ -33,14 +33,14 @@ class AbComparisonCatalogTest {
     )
 
     private val expected = listOf(
-        ExpectedPair(TasteEraGroup.BAROQUE, "atepp_composition_397", "397",
-            "atepp_02075", "atepp_02077", "Th8hYK-E7io", "O2JpZCaipIU",
+        ExpectedPair(TasteEraGroup.BAROQUE, "composition_397", "397",
+            "performance_2075", "performance_2077", "Th8hYK-E7io", "O2JpZCaipIU",
             295.2031, 330.6333, 286.8372, 318.0352),
-        ExpectedPair(TasteEraGroup.CLASSICAL, "atepp_composition_1155", "1155",
-            "atepp_05753", "atepp_05755", "s36kwRwMIrE", "ahkIj0Z38Mk",
+        ExpectedPair(TasteEraGroup.CLASSICAL, "composition_1155", "1155",
+            "performance_5753", "performance_5755", "s36kwRwMIrE", "ahkIj0Z38Mk",
             452.6815, 488.3696, 428.3159, 463.2450),
-        ExpectedPair(TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_composition_76", "76",
-            "atepp_00206", "atepp_00220", "tnnJUe4r6uo", "g5MQyldBHvw",
+        ExpectedPair(TasteEraGroup.ROMANTIC_IMPRESSIONIST, "composition_76", "76",
+            "performance_206", "performance_220", "tnnJUe4r6uo", "g5MQyldBHvw",
             6.9174, 22.4518, 7.8529, 25.8249)
     )
 
@@ -54,7 +54,7 @@ class AbComparisonCatalogTest {
             assertEquals(item.workId, pair.workId)
             assertEquals(item.era, service.works.single { it.id == item.workId }.tasteEraGroup)
             val firstServiceWorkId = if (item.era == TasteEraGroup.ROMANTIC_IMPRESSIONIST)
-                "debussy_clair_de_lune" else item.workId
+                "composition_655" else item.workId
             assertEquals(firstServiceWorkId, service.catalogWorks
                 .first { it.tasteEraGroup == item.era }.id)
             assertEquals(item.aId, pair.performanceAId)
@@ -84,11 +84,11 @@ class AbComparisonCatalogTest {
     }
 
     @Test fun debussyLeavesColdStartButRemainsInTheGeneralService() {
-        assertTrue(expected.none { it.aId == "atepp_03104" || it.bId == "atepp_03108" })
-        assertNotNull(service.performanceByAndroidId("atepp_03104"))
-        assertNotNull(service.performanceByAndroidId("atepp_03108"))
-        assertNotNull(service.metadataFor("atepp_03104"))
-        assertNotNull(service.metadataFor("atepp_03108"))
+        assertTrue(expected.none { it.aId == "performance_3104" || it.bId == "performance_3108" })
+        assertNotNull(service.performanceByAndroidId("performance_3104"))
+        assertNotNull(service.performanceByAndroidId("performance_3108"))
+        assertNotNull(service.metadataFor("performance_3104"))
+        assertNotNull(service.metadataFor("performance_3108"))
     }
 
     @Test fun unsureUsesTheAssignedPairWithoutLosingTheSelectedOption() {
@@ -155,16 +155,16 @@ class AbComparisonCatalogTest {
             }
         }
         state.completeColdStart(InitialEraChoice.ROMANTIC_IMPRESSIONIST,
-            TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_00206")
+            TasteEraGroup.ROMANTIC_IMPRESSIONIST, "performance_206")
         assertThrows(IllegalArgumentException::class.java) {
-            state.recordCompletedAb(TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_00220")
+            state.recordCompletedAb(TasteEraGroup.ROMANTIC_IMPRESSIONIST, "performance_220")
         }
         assertThrows(IllegalArgumentException::class.java) {
             state.completeColdStart(InitialEraChoice.ROMANTIC_IMPRESSIONIST,
-                TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_00220")
+                TasteEraGroup.ROMANTIC_IMPRESSIONIST, "performance_220")
         }
-        assertEquals("atepp_00206",
+        assertEquals("performance_206",
             state.completedAbByEra[TasteEraGroup.ROMANTIC_IMPRESSIONIST]?.performanceId)
-        assertEquals("atepp_00206", state.coldStartRecord?.preference?.performanceId)
+        assertEquals("performance_206", state.coldStartRecord?.preference?.performanceId)
     }
 }

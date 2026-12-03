@@ -250,8 +250,8 @@ class TastePerformanceListScreenTest {
     @Test fun serviceFavoriteUsesItsOwnVideoAndNeverShowsHighlightControls() {
         val source = AteppCatalogAssets.load(InstrumentationRegistry.getInstrumentation().targetContext)
         val service = AteppServiceCatalog(source)
-        val firstId = "atepp_03104"
-        val secondId = "atepp_03106"
+        val firstId = "performance_3104"
+        val secondId = "performance_3106"
         val performances = listOf(firstId, secondId).map { id ->
             requireNotNull(service.performanceByAndroidId(id))
         }
@@ -289,7 +289,7 @@ class TastePerformanceListScreenTest {
     @Test fun originalYouTubeVideoStartsAtZeroAndPlaysPastTheHighlightEnd() {
         val source = AteppCatalogAssets.load(InstrumentationRegistry.getInstrumentation().targetContext)
         val service = AteppServiceCatalog(source)
-        val id = "atepp_03104"
+        val id = "performance_3104"
         val performance = requireNotNull(service.performanceByAndroidId(id))
         val highlight = requireNotNull(service.metadataFor(id))
         val highlightStart = requireNotNull(highlight.startSeconds)
@@ -407,8 +407,8 @@ class TastePerformanceListScreenTest {
     @Test fun switchingFavoritesAndLeavingTasteStopThePlayingVideo() {
         val source = AteppCatalogAssets.load(InstrumentationRegistry.getInstrumentation().targetContext)
         val service = AteppServiceCatalog(source)
-        val firstId = "atepp_03104"
-        val secondId = "atepp_03106"
+        val firstId = "performance_3104"
+        val secondId = "performance_3106"
         val performances = listOf(firstId, secondId).map { id ->
             requireNotNull(service.performanceByAndroidId(id))
         }

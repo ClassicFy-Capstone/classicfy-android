@@ -25,7 +25,7 @@ class RecommendationCatalogTest {
     }
 
     @Test fun smallCatalogDoesNotRepeatPerformancesToFillTabs() {
-        val unavailable = recommendationsFor(work("debussy_clair_de_lune"))
+        val unavailable = recommendationsFor(work("composition_655"))
         assertTrue(unavailable.all.isEmpty())
         val one = recommendationsFor(work("beethoven_sonata_op109_movement1"))
         assertEquals(1, one.myStyle.size)
@@ -35,7 +35,7 @@ class RecommendationCatalogTest {
     @Test fun allViewKeepsEveryCandidateAndScoresAreExplicit() {
         mockWorks.forEach { candidate ->
             val tabs = recommendationsFor(candidate)
-            assertEquals(if (candidate.id == "debussy_clair_de_lune") 0 else mockPerformancesFor(candidate).size, tabs.all.size)
+            assertEquals(if (candidate.id == "composition_655") 0 else mockPerformancesFor(candidate).size, tabs.all.size)
             assertEquals(tabs.all.size, tabs.all.map { it.performance.id }.toSet().size)
             tabs.all.forEach { assertTrue(requireNotNull(it.similarityScore) in 0f..1f) }
         }

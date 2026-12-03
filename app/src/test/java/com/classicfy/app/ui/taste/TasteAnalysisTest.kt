@@ -37,9 +37,9 @@ class TasteAnalysisTest {
                 it.explanation == null
         })
         val firstChoice = requireNotNull(mockTasteAnalysisFor(
-            TasteEraGroup.ROMANTIC_IMPRESSIONIST, setOf("atepp_03104")))
+            TasteEraGroup.ROMANTIC_IMPRESSIONIST, setOf("performance_3104")))
         val secondChoice = requireNotNull(mockTasteAnalysisFor(
-            TasteEraGroup.ROMANTIC_IMPRESSIONIST, setOf("atepp_03108")))
+            TasteEraGroup.ROMANTIC_IMPRESSIONIST, setOf("performance_3108")))
         assertEquals(TasteKeyword.CALM, firstChoice.axes.first().keyword)
         assertEquals(TasteKeyword.DYNAMIC, secondChoice.axes.first().keyword)
     }

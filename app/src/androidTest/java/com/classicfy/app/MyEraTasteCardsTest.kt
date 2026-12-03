@@ -136,7 +136,7 @@ class MyEraTasteCardsTest {
             .assertCountEquals(3)
         compose.runOnIdle {
             session.completeColdStart(InitialEraChoice.ROMANTIC_IMPRESSIONIST,
-                TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_03104")
+                TasteEraGroup.ROMANTIC_IMPRESSIONIST, "performance_3104")
         }
         compose.onAllNodesWithText("차분한", useUnmergedTree = true)
             .assertCountEquals(1)
@@ -199,7 +199,7 @@ class MyEraTasteCardsTest {
             }
         }
         val era = TasteEraGroup.ROMANTIC_IMPRESSIONIST
-        session.completeColdStart(InitialEraChoice.ROMANTIC_IMPRESSIONIST, era, "atepp_03104")
+        session.completeColdStart(InitialEraChoice.ROMANTIC_IMPRESSIONIST, era, "performance_3104")
         var opened: TasteEraGroup? = null
         compose.setContent {
             ClassicFyTheme {
@@ -212,13 +212,13 @@ class MyEraTasteCardsTest {
         val card = compose.onNodeWithTag("my_taste_ROMANTIC_IMPRESSIONIST")
         card.assert(hasClickAction())
         compose.onAllNodesWithText("차분한").assertCountEquals(1)
-        compose.runOnIdle { session.addFavorite("atepp_03117") }
+        compose.runOnIdle { session.addFavorite("performance_3117") }
         card.assert(hasClickAction())
         compose.onAllNodesWithText("차분한").assertCountEquals(1)
         compose.onAllNodesWithText("취향 분석\n준비 중").assertCountEquals(0)
         card.performClick()
         compose.runOnIdle { assertEquals(era, opened) }
-        compose.runOnIdle { session.removeFavorite("atepp_03117") }
+        compose.runOnIdle { session.removeFavorite("performance_3117") }
         compose.onAllNodesWithText("차분한").assertCountEquals(1)
     }
 
@@ -233,9 +233,9 @@ class MyEraTasteCardsTest {
             }
         }
         session.completeColdStart(InitialEraChoice.BAROQUE,
-            TasteEraGroup.BAROQUE, "atepp_02075")
-        session.recordCompletedAb(TasteEraGroup.CLASSICAL, "atepp_05753")
-        session.recordCompletedAb(TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_00206")
+            TasteEraGroup.BAROQUE, "performance_2075")
+        session.recordCompletedAb(TasteEraGroup.CLASSICAL, "performance_5753")
+        session.recordCompletedAb(TasteEraGroup.ROMANTIC_IMPRESSIONIST, "performance_206")
         compose.setContent {
             ClassicFyTheme {
                 MyPageScreen("클래식팬", "classicfy", {}, {}, {}, {},

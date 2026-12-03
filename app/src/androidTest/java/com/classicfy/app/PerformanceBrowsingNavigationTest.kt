@@ -34,7 +34,7 @@ class PerformanceBrowsingNavigationTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
         val works = mutableListOf(requireNotNull(service.catalogWorks.find {
-            it.id == "debussy_clair_de_lune"
+            it.id == "composition_655"
         }))
         repeat(5) { works += requireNotNull(service.nextWork(works.last().id)) }
         val c = works[2]
@@ -94,12 +94,12 @@ class PerformanceBrowsingNavigationTest {
     @Test fun recommendedCardStartsANewPathEvenWhenHistoryExists() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
-        val secondId = requireNotNull(service.nextWork("debussy_clair_de_lune")).id
+        val secondId = requireNotNull(service.nextWork("composition_655")).id
         openDebussyFromSearch()
         compose.onNodeWithTag("next_work_button").performClick()
         compose.onNodeWithText("홈").performClick()
         compose.onNodeWithText("이어서 탐색하기").assertExists()
-        compose.onNodeWithTag("recommended_performance_atepp_05412").performClick()
+        compose.onNodeWithTag("recommended_performance_performance_5412").performClick()
         compose.onNodeWithText("선택한 연주").assertExists()
         compose.onNodeWithText("내 스타일 1").assertExists()
         compose.onNodeWithText("다른 스타일 1").assertExists()
@@ -107,12 +107,12 @@ class PerformanceBrowsingNavigationTest {
         compose.onNodeWithText("Daniel Barenboim").assertExists()
         compose.onNodeWithTag("previous_work_button").assertIsNotEnabled()
         compose.onNodeWithText("홈").performClick()
-        compose.onNodeWithTag("recent_work_atepp_composition_1132").assertExists()
-        compose.onNode(hasTestTag("recent_work_atepp_composition_1132") and
+        compose.onNodeWithTag("recent_work_composition_1132").assertExists()
+        compose.onNode(hasTestTag("recent_work_composition_1132") and
             hasAnyDescendant(hasTestTag("home_cover_album_02.jpg")),
             useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("recent_work_$secondId").assertDoesNotExist()
-        compose.onNodeWithTag("recent_work_atepp_composition_1132").performClick()
+        compose.onNodeWithTag("recent_work_composition_1132").performClick()
         compose.onNodeWithText("내 스타일 1").assertExists()
         compose.onNodeWithText("선택한 연주").assertDoesNotExist()
     }
@@ -123,7 +123,7 @@ class PerformanceBrowsingNavigationTest {
             compose.onAllNodesWithText("개발용 · 홈 바로가기").fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText("개발용 · 홈 바로가기").performClick()
-        compose.onNodeWithTag("recommended_performance_atepp_05412").performClick()
+        compose.onNodeWithTag("recommended_performance_performance_5412").performClick()
         compose.onNodeWithText("Daniel Barenboim").assertExists()
         compose.onNodeWithTag("selection_tab_touch_전체 보기")
             .performScrollTo().performClick()
@@ -146,12 +146,12 @@ class PerformanceBrowsingNavigationTest {
         }
         compose.onNodeWithText("개발용 · 홈 바로가기").performClick()
         compose.onNodeWithText("차분한 바로크").assertExists()
-        compose.onNodeWithTag("baroque_performance_atepp_02700").performClick()
+        compose.onNodeWithTag("baroque_performance_performance_2700").performClick()
         compose.onNodeWithText("선택한 연주").assertExists()
         compose.onNodeWithText("Daniel Barenboim").assertExists()
         compose.onNodeWithText("시연용 추천 목록").assertDoesNotExist()
         compose.onNodeWithText("홈").performClick()
-        compose.onNode(hasTestTag("recent_work_atepp_composition_559") and
+        compose.onNode(hasTestTag("recent_work_composition_559") and
             hasAnyDescendant(hasTestTag("home_cover_album_11.jpg")),
             useUnmergedTree = true).assertExists()
     }
@@ -170,16 +170,16 @@ class PerformanceBrowsingNavigationTest {
         compose.onNodeWithText("내 스타일 1").assertExists()
         compose.onNodeWithText("선택한 연주").assertDoesNotExist()
         compose.onNodeWithText("홈").performClick()
-        compose.onNodeWithTag("romantic_performance_atepp_01120")
+        compose.onNodeWithTag("romantic_performance_performance_1120")
             .performScrollTo()
         compose.onNodeWithTag("work_search_content_list")
             .performTouchInput { swipeUp() }
-        compose.onNodeWithTag("romantic_performance_atepp_01120")
+        compose.onNodeWithTag("romantic_performance_performance_1120")
             .assertIsDisplayed().performClick()
         compose.onNodeWithText("선택한 연주").assertExists()
         compose.onNodeWithText("Vladimir Ashkenazy").assertExists()
         compose.onNodeWithText("홈").performClick()
-        compose.onNode(hasTestTag("recent_work_atepp_composition_220") and
+        compose.onNode(hasTestTag("recent_work_composition_220") and
             hasAnyDescendant(hasTestTag("home_cover_album_15.jpg")),
             useUnmergedTree = true).assertExists()
     }
@@ -251,7 +251,7 @@ class PerformanceBrowsingNavigationTest {
     @Test fun allViewSelectionExpansionAndScrollSurviveNextThenPrevious() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
-        val candidate = service.performancesFor("debussy_clair_de_lune").last()
+        val candidate = service.performancesFor("composition_655").last()
         openDebussyFromSearch()
         compose.onNodeWithTag("selection_tab_touch_전체 보기")
             .performScrollTo().performClick()
@@ -273,7 +273,7 @@ class PerformanceBrowsingNavigationTest {
         compose.onNodeWithContentDescription("연주 정보 접기").assertExists()
         compose.onNodeWithTag("selection_tab_touch_내 스타일 1")
             .performScrollTo().performClick()
-        compose.onNodeWithText(service.performancesFor("debussy_clair_de_lune").first().performer)
+        compose.onNodeWithText(service.performancesFor("composition_655").first().performer)
             .assertExists()
     }
 
@@ -294,24 +294,24 @@ class PerformanceBrowsingNavigationTest {
 
     @Test fun favoriteAccordionKeepsFilteredAndSortedFavorites() {
         openDebussyFromSearch()
-        compose.onNodeWithTag("favorite_atepp_03104").performClick()
+        compose.onNodeWithTag("favorite_performance_3104").performClick()
         compose.onNodeWithText("취향").performClick()
         compose.onNodeWithText("최근 추가순").performClick()
         compose.onNodeWithText("작곡가명").performClick()
         compose.onNodeWithText("가나다순").performClick()
         compose.onNodeWithText("작곡가명 가나다순").assertExists()
         compose.onNode(hasSetTextAction()).performTextInput("Emil")
-        compose.onNodeWithTag("taste_row_atepp_03104").assertExists().performClick()
-        compose.onNodeWithTag("taste_expanded_atepp_03104").assertExists()
-        compose.onNodeWithTag("taste_full_player_atepp_03104").assertExists()
-        compose.onNodeWithTag("taste_remove_atepp_03104").assertExists()
+        compose.onNodeWithTag("taste_row_performance_3104").assertExists().performClick()
+        compose.onNodeWithTag("taste_expanded_performance_3104").assertExists()
+        compose.onNodeWithTag("taste_full_player_performance_3104").assertExists()
+        compose.onNodeWithTag("taste_remove_performance_3104").assertExists()
         compose.onNodeWithTag("performance_work_header").assertDoesNotExist()
         compose.onNodeWithText("선택한 연주").assertDoesNotExist()
-        compose.onNodeWithTag("taste_row_atepp_03104").performClick()
-        compose.onNodeWithTag("taste_expanded_atepp_03104").assertDoesNotExist()
+        compose.onNodeWithTag("taste_row_performance_3104").performClick()
+        compose.onNodeWithTag("taste_expanded_performance_3104").assertDoesNotExist()
         compose.onNodeWithTag("taste_search").assertTextContains("Emil")
         compose.onNodeWithText("작곡가명 가나다순").assertExists()
-        compose.onNodeWithTag("taste_row_atepp_03104").assertExists()
+        compose.onNodeWithTag("taste_row_performance_3104").assertExists()
     }
 
     @Test fun allViewKeepsDisabledSortAfterReturningFromNextWork() {
@@ -334,14 +334,14 @@ class PerformanceBrowsingNavigationTest {
         compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
         val list = compose.onNodeWithTag("atepp_performance_list")
         list.performScrollToIndex(0)
-        assertTrue(compose.onNodeWithTag("favorite_atepp_03104")
-            .fetchSemanticsNode().boundsInRoot.top < compose.onNodeWithTag("favorite_atepp_03106")
+        assertTrue(compose.onNodeWithTag("favorite_performance_3104")
+            .fetchSemanticsNode().boundsInRoot.top < compose.onNodeWithTag("favorite_performance_3106")
             .fetchSemanticsNode().boundsInRoot.top)
 
         list.performScrollToIndex(8)
         list.performScrollToIndex(0)
-        assertTrue(compose.onNodeWithTag("favorite_atepp_03104")
-            .fetchSemanticsNode().boundsInRoot.top < compose.onNodeWithTag("favorite_atepp_03106")
+        assertTrue(compose.onNodeWithTag("favorite_performance_3104")
+            .fetchSemanticsNode().boundsInRoot.top < compose.onNodeWithTag("favorite_performance_3106")
             .fetchSemanticsNode().boundsInRoot.top)
     }
 
@@ -350,8 +350,8 @@ class PerformanceBrowsingNavigationTest {
         compose.onNodeWithTag("selection_tab_touch_전체 보기")
             .performScrollTo().performClick()
         compose.onNodeWithTag("atepp_performance_list")
-            .performScrollToNode(hasTestTag("expand_atepp_03106"))
-        compose.onNodeWithTag("expand_atepp_03106").performClick()
+            .performScrollToNode(hasTestTag("expand_performance_3106"))
+        compose.onNodeWithTag("expand_performance_3106").performClick()
         compose.onNodeWithTag("selection_tab_touch_내 스타일 2")
             .performScrollTo().performClick()
         compose.onNodeWithText("Walter Gieseking").assertExists()

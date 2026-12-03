@@ -27,7 +27,7 @@ internal fun Work.matchesSearch(term: String): Boolean = searchTerms().any {
 }
 
 internal fun Work.searchTerms(): List<String> = listOf(composer, title) + searchAliases +
-    if (id == "debussy_clair_de_lune") listOf("드뷔시", "달빛", "Debussy", "Clair de lune")
+    if (id == "composition_655") listOf("드뷔시", "달빛", "Debussy", "Clair de lune")
     else emptyList()
 
 internal val mockWorks = listOf(
@@ -37,7 +37,7 @@ internal val mockWorks = listOf(
     Work("beethoven_symphony_5", "베토벤", "교향곡 5번 운명", 94, MusicEra.CLASSICAL),
     Work("chopin_nocturne", "쇼팽", "녹턴 2번", 141, MusicEra.ROMANTIC),
     Work("mozart_requiem", "모차르트", "레퀴엠", 83, MusicEra.CLASSICAL),
-    Work("debussy_clair_de_lune", "드뷔시", "달빛", 105, MusicEra.IMPRESSIONIST),
+    Work("composition_655", "드뷔시", "달빛", 105, MusicEra.IMPRESSIONIST),
     Work("vivaldi_four_seasons", "비발디", "사계", 67, MusicEra.BAROQUE),
     Work("rachmaninoff_piano_concerto_2", "라흐마니노프", "피아노 협주곡 2번", 56, MusicEra.ROMANTIC),
     Work("tchaikovsky_swan_lake", "차이콥스키", "백조의 호수", 39, MusicEra.ROMANTIC),

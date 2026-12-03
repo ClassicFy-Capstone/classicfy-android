@@ -2,15 +2,19 @@ package com.classicfy.app.data.remote.api
 
 import com.classicfy.app.data.remote.auth.RequiresAuth
 import com.classicfy.app.data.remote.auth.SessionBinding
+import com.classicfy.app.data.remote.dto.CompositionDto
 import com.classicfy.app.data.remote.dto.CompositionPageDto
 import com.classicfy.app.data.remote.dto.EraGroupDto
 import com.classicfy.app.data.remote.dto.HealthResponseDto
 import com.classicfy.app.data.remote.dto.NicknameUpdateDto
+import com.classicfy.app.data.remote.dto.PerformanceDetailDto
+import com.classicfy.app.data.remote.dto.PerformanceListDto
 import com.classicfy.app.data.remote.dto.UserProfileDto
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.Path
 import retrofit2.http.Query
 import retrofit2.http.Tag
 
@@ -42,6 +46,30 @@ interface ClassicFyApi {
         @Query("offset") offset: Int? = null,
         @Tag binding: SessionBinding? = null
     ): CompositionPageDto
+
+    /** One composition by its Backend ID (`composition_N`); 404 when it does not exist. */
+    @RequiresAuth
+    @GET("api/v1/compositions/{compositionId}")
+    suspend fun composition(
+        @Path("compositionId") compositionId: String,
+        @Tag binding: SessionBinding? = null
+    ): CompositionDto
+
+    /** Every performance of one composition in the server's order (no paging); 404 for an unknown work. */
+    @RequiresAuth
+    @GET("api/v1/compositions/{compositionId}/performances")
+    suspend fun compositionPerformances(
+        @Path("compositionId") compositionId: String,
+        @Tag binding: SessionBinding? = null
+    ): PerformanceListDto
+
+    /** One performance by its Backend ID (`performance_N`); 404 when it does not exist. */
+    @RequiresAuth
+    @GET("api/v1/performances/{performanceId}")
+    suspend fun performance(
+        @Path("performanceId") performanceId: String,
+        @Tag binding: SessionBinding? = null
+    ): PerformanceDetailDto
 
     /** Creates the caller's profile with DB defaults, or returns the existing one unchanged. No body. */
     @RequiresAuth

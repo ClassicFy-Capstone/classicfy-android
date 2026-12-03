@@ -31,7 +31,7 @@ class NonDebugTasteResultTest {
 
         val session = TasteSessionState()
         session.completeColdStart(InitialEraChoice.ROMANTIC_IMPRESSIONIST,
-            TasteEraGroup.ROMANTIC_IMPRESSIONIST, "atepp_03104")
+            TasteEraGroup.ROMANTIC_IMPRESSIONIST, "performance_3104")
         val states = TasteEraGroup.activeEntries.associateWith { era ->
             EraTasteUiState(era, session.analysisPerformanceIdsFor(era),
                 completedChoiceTasteAnalysisFor(era, session))
