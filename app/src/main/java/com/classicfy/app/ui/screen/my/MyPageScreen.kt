@@ -176,7 +176,7 @@ internal fun MyEraTasteCards(
             val state = eraStates[era] ?: EraTasteUiState(era, emptySet())
             val shape = RoundedCornerShape(16.dp)
             val action = when (state.status) {
-                TasteAnalysisStatus.EMPTY -> { { onCreateTaste(era) } }
+                TasteAnalysisStatus.EMPTY -> if (state.canStartAb) { { onCreateTaste(era) } } else null
                 TasteAnalysisStatus.MOCK_READY, TasteAnalysisStatus.REAL_READY ->
                     { { onTasteDetail(era) } }
                 TasteAnalysisStatus.PENDING -> null
@@ -236,7 +236,7 @@ internal fun MyEraTasteCards(
                         }
                     }
                 }
-                if (state.status == TasteAnalysisStatus.EMPTY) {
+                if (state.status == TasteAnalysisStatus.EMPTY && state.canStartAb) {
                     Box(Modifier.align(Alignment.BottomEnd)
                         .padding(end = 14.dp, bottom = 10.dp)
                         .testTag("my_create_prompt")) {

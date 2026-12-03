@@ -87,7 +87,9 @@ internal fun TastePerformanceListScreen(
     videoIdForPerformance: (String) -> String? = { null },
     appAudioPlaying: Boolean = false,
     onVideoPlaybackStarted: (YouTubePlayerController) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** A row was opened; lets the caller look up playback data it does not have yet. */
+    onPerformanceExpand: (String) -> Unit = {}
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var pendingRemovedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -151,6 +153,11 @@ internal fun TastePerformanceListScreen(
     val undoRemoval = {
         pendingRemovedId?.let(onRestoreFavorite)
         pendingRemovedId = null
+    }
+    // A failed unlike is rolled back and the row comes back: the removal notice no longer applies.
+    LaunchedEffect(pendingRemovedId, performances) {
+        val removed = pendingRemovedId
+        if (removed != null && performances.any { it.id == removed }) pendingRemovedId = null
     }
 
     Column(
@@ -242,7 +249,7 @@ internal fun TastePerformanceListScreen(
                                 videoController?.stop()
                                 expandedPerformanceId =
                                     if (expandedPerformanceId == performance.id) null
-                                    else performance.id
+                                    else performance.id.also(onPerformanceExpand)
                             },
                             onFavoriteClick = {
                                 if (expandedPerformanceId == performance.id) {

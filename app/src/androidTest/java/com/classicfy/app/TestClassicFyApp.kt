@@ -23,6 +23,16 @@ import com.classicfy.app.data.remote.dto.EraGroupDto
 import com.classicfy.app.data.remote.dto.HealthResponseDto
 import com.classicfy.app.data.remote.dto.NicknameUpdateDto
 import com.classicfy.app.data.remote.dto.UserProfileDto
+import com.classicfy.app.data.remote.dto.ColdStartEraDto
+import com.classicfy.app.data.remote.dto.ColdStartOptionDto
+import com.classicfy.app.data.remote.dto.ColdStartQuestionDto
+import com.classicfy.app.data.remote.dto.ColdStartSelectionDto
+import com.classicfy.app.data.remote.dto.ColdStartSelectionResultDto
+import com.classicfy.app.data.remote.dto.ColdStartStatusDto
+import com.classicfy.app.data.remote.dto.LikeListDto
+import com.classicfy.app.data.remote.dto.LikeMutationDto
+import com.classicfy.app.data.remote.dto.LikedPerformanceDto
+import java.time.Instant
 import com.classicfy.app.session.ClassicFyAppSession
 import com.classicfy.app.session.SignInOutcome
 import com.classicfy.app.ui.navigation.ClassicFyApp
@@ -122,6 +132,43 @@ private class UiTestProfileApi : ClassicFyApi {
         nickname = body.nickname
         return profile(binding)
     }
+
+    // In-memory likes and Cold Start with the Backend's rules, for the UI flows only.
+    private val likes = linkedMapOf<String, String>()
+    private val completed = mutableSetOf<EraGroupDto>()
+    private val questions = mapOf(
+        EraGroupDto.BAROQUE to Triple("composition_397", "performance_2075", "performance_2077"),
+        EraGroupDto.CLASSICAL_TRANSITION to Triple("composition_1155", "performance_5753", "performance_5755"),
+        EraGroupDto.ROMANTIC_IMPRESSIONIST to Triple("composition_76", "performance_206", "performance_220")
+    )
+    private fun eraOf(performanceId: String): EraGroupDto? = UiTestCatalog.eraOf(performanceId)
+
+    override suspend fun putLike(performanceId: String, binding: SessionBinding): LikeMutationDto = synchronized(this) {
+        val changed = performanceId !in likes
+        if (changed) likes[performanceId] = Instant.now().toString()
+        LikeMutationDto(performanceId, true, changed, likes[performanceId])
+    }
+    override suspend fun deleteLike(performanceId: String, binding: SessionBinding) = synchronized(this) {
+        LikeMutationDto(performanceId, false, likes.remove(performanceId) != null, null)
+    }
+    override suspend fun myLikes(binding: SessionBinding): LikeListDto = synchronized(this) {
+        val items = likes.entries.reversed().mapNotNull { (id, at) -> UiTestCatalog.liked(id, at) }
+        LikeListDto(items, items.size)
+    }
+    override suspend fun coldStartStatus(binding: SessionBinding) = synchronized(this) { ColdStartStatusDto(
+        questions.map { (era, q) ->
+            val blocked = likes.keys.any { eraOf(it) == era }
+            ColdStartEraDto(era, era in completed, era !in completed && !blocked, era in completed,
+                if (era in completed) "already_completed" else if (blocked) "personalization_exists" else null,
+                ColdStartQuestionDto(q.first, listOf(ColdStartOptionDto("A", q.second), ColdStartOptionDto("B", q.third))))
+        }
+    ) }
+    override suspend fun submitColdStartSelection(
+        eraGroup: String, body: ColdStartSelectionDto, binding: SessionBinding
+    ): ColdStartSelectionResultDto = synchronized(this) {
+        val era = EraGroupDto.entries.first { it.wire == eraGroup }
+        ColdStartSelectionResultDto(era, true, completed.add(era))
+    }
 }
 
 /**
@@ -158,6 +205,18 @@ private object UiTestCatalog {
                 dto.composerName.orEmpty().lowercase().contains(term)) && (era == null || dto.eraGroup == era)
         }
         return CompositionPageDto(matches.drop(offset).take(limit), matches.size, limit, offset)
+    }
+
+    fun eraOf(performanceId: String): EraGroupDto? =
+        catalog.performanceByAndroidId(performanceId)?.workId?.let { workId ->
+            catalog.catalogWorks.firstOrNull { it.id == workId }?.toDto()?.eraGroup
+        }
+
+    fun liked(performanceId: String, createdAt: String): LikedPerformanceDto? {
+        val item = catalog.performanceByAndroidId(performanceId) ?: return null
+        val era = eraOf(performanceId) ?: return null
+        return LikedPerformanceDto(performanceId, item.workId, item.work, "composer_test", item.composer,
+            "artist_test", item.performer, era, createdAt)
     }
 
     fun composition(id: String): CompositionDto =

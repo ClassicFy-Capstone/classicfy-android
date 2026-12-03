@@ -11,12 +11,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +33,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavType
@@ -41,8 +45,12 @@ import androidx.navigation.compose.rememberNavController
 import com.classicfy.app.R
 import com.classicfy.app.data.atepp.AteppCatalogAssets
 import com.classicfy.app.data.atepp.AteppIds
+import com.classicfy.app.data.remote.result.ApiError
 import com.classicfy.app.data.remote.result.ApiResult
 import com.classicfy.app.data.repository.CatalogRepository
+import com.classicfy.app.data.repository.TasteRepository
+import com.classicfy.app.ui.catalog.CatalogErrorView
+import com.classicfy.app.ui.catalog.CatalogLoadingView
 import com.classicfy.app.data.repository.UserRepository
 import com.classicfy.app.ui.catalog.CatalogSearchController
 import com.classicfy.app.ui.catalog.RemoteWorkPerformances
@@ -66,12 +74,17 @@ import com.classicfy.app.ui.screen.my.MyPageScreen
 import com.classicfy.app.ui.screen.my.AccountManagementScreen
 import com.classicfy.app.ui.screen.my.EraTasteDetailScreen
 import com.classicfy.app.ui.screen.performance.AteppServiceCatalog
+import com.classicfy.app.ui.screen.performance.PerformanceItem
 import com.classicfy.app.ui.screen.performance.PerformanceSelectionScreen
 import com.classicfy.app.ui.screen.performance.RecommendationTabs
 import com.classicfy.app.ui.screen.search.mockWorks
 import com.classicfy.app.ui.taste.InitialEraChoice
 import com.classicfy.app.ui.taste.TasteEraGroup
 import com.classicfy.app.ui.taste.TasteSessionState
+import com.classicfy.app.ui.taste.FavoriteDetail
+import com.classicfy.app.ui.taste.toEraGroupDto
+import com.classicfy.app.ui.taste.toTasteEraGroup
+import com.classicfy.app.ui.catalog.UNKNOWN_ARTIST
 import com.classicfy.app.ui.taste.EraTasteUiState
 import com.classicfy.app.ui.taste.TasteAnalysisStatus
 import com.classicfy.app.ui.taste.completedChoiceTasteAnalysisFor
@@ -99,7 +112,12 @@ internal fun ClassicFyServiceApp(
     onSignOut: () -> Unit,
     unsureEraIndex: (Int) -> Int,
     /** Session-bound Backend catalog; null only without configuration (never in a Ready app). */
-    catalog: CatalogRepository? = null
+    catalog: CatalogRepository? = null,
+    /**
+     * Session-bound likes and Cold Start. With it the server is the source of truth for favorites
+     * and Cold Start; null only without configuration, where the earlier in-memory behavior stays.
+     */
+    taste: TasteRepository? = null
 ) {
     val navController = rememberNavController()
     val scope = rememberCoroutineScope()
@@ -114,6 +132,9 @@ internal fun ClassicFyServiceApp(
     // of the same ID, so the Backend title and eraGroup are what the screens and taste use.
     val remoteWorks = remember { mutableStateMapOf<String, Work>() }
     val remoteWorkCache = remember { WorkPerformancesCache() }
+    // Performances and videos the Backend returned in this session (also ones not in the CSV).
+    val remotePerformances = remember { mutableStateMapOf<String, PerformanceItem>() }
+    val remoteVideoIds = remember { mutableStateMapOf<String, String>() }
     val workSource = remember(catalog) { catalog?.asWorkCatalogSource() }
     val catalogSearch = remember(catalog) {
         catalog?.let { repository ->
@@ -141,7 +162,8 @@ internal fun ClassicFyServiceApp(
         }.toMap()
     }
     val resolvePerformance = { id: String ->
-        if (AteppIds.isBackendPerformanceId(id)) serviceCatalog?.performanceByAndroidId(id)
+        if (AteppIds.isBackendPerformanceId(id))
+            remotePerformances[id] ?: serviceCatalog?.performanceByAndroidId(id)
         else mockPerformanceById(id)
     }
     val playbackController = remember(context) { PlaybackController(context) }
@@ -296,25 +318,91 @@ internal fun ClassicFyServiceApp(
             selectionWorks.find { it.id == workId }?.tasteEraGroup
         }
     }
+    // The server's likes and Cold Start state are read once per signed-in app (again after an
+    // activity recreation, since they are not saved). A failure shows retry, never an empty taste.
+    var tasteLoadError by remember { mutableStateOf<ApiError?>(null) }
+    var tasteLoadAttempt by remember { mutableIntStateOf(0) }
+    LaunchedEffect(taste, tasteLoadAttempt) {
+        if (taste == null || tasteSession.serverLoaded) return@LaunchedEffect
+        tasteLoadError = null
+        when (val result = loadTasteSnapshot(taste)) {
+            is ApiResult.Success -> tasteSession.applyServerSnapshot(result.data.likes, result.data.coldStart)
+            is ApiResult.Failure -> tasteLoadError = result.error
+        }
+    }
+    val snackbarHostState = remember { SnackbarHostState() }
     val favoritePerformanceIds = tasteSession.favoritePerformanceIds
     val favoriteAddedAtById = tasteSession.favoriteAddedAtById
     val tastePerformances = favoritePerformanceIds.mapNotNull { id ->
-        serviceCatalog?.performanceByAndroidId(id)
+        tasteSession.favoriteDetails[id]?.let { detail ->
+            PerformanceItem(id, detail.workId, detail.composer, detail.work, detail.performer)
+        } ?: if (taste == null) serviceCatalog?.performanceByAndroidId(id)
+            else resolvePerformance(id)
     }
     val isDebuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     val eraTasteStates = TasteEraGroup.activeEntries.associateWith { era ->
         val ids = tasteSession.analysisPerformanceIdsFor(era)
-        EraTasteUiState(era, ids, completedChoiceTasteAnalysisFor(era, tasteSession))
+        if (taste == null) EraTasteUiState(era, ids, completedChoiceTasteAnalysisFor(era, tasteSession))
+        // No AI analysis exists yet: real input shows as pending, never as a demo result.
+        else EraTasteUiState(era, ids, result = null, hasInput = tasteSession.hasTaste(era),
+            canStartAb = tasteSession.canStartAb(era))
     }
-    val toggleFavorite: (String) -> Unit = tasteSession::toggleFavorite
+    /** Optimistic like change; the server's answer (or the earlier state on failure) wins. */
+    val changeLike: (String, Boolean) -> Unit = { id, liked ->
+        if (taste == null) {
+            if (liked) tasteSession.restoreFavorite(id) else tasteSession.removeFavorite(id)
+        } else if (!AteppIds.isBackendPerformanceId(id)) {
+            // Local demo IDs (e.g. the mock radio queue) do not exist on the Backend.
+            scope.launch { snackbarHostState.showSnackbar("이 연주는 좋아요를 저장할 수 없어요.") }
+        } else {
+            resolvePerformance(id)?.let { item ->
+                tasteSession.rememberDetail(id, FavoriteDetail(item.workId, item.composer, item.work,
+                    item.performer, tasteSession.eraResolver(id)))
+            }
+            if (tasteSession.beginLikeChange(id, liked)) scope.launch {
+                val result = taste.setLiked(id, liked)
+                tasteSession.finishLikeChange(id, (result as? ApiResult.Success)?.data)
+                when (result) {
+                    is ApiResult.Failure -> snackbarHostState.showSnackbar(likeErrorMessage(liked, result.error))
+                    is ApiResult.Success -> if (result.data.isLiked && id !in tasteSession.favoriteDetails) {
+                        // Liked outside any loaded list: take its titles from the like list.
+                        (taste.likes() as? ApiResult.Success)?.data?.items
+                            ?.firstOrNull { it.performanceID == id }?.let { item ->
+                                tasteSession.rememberDetail(id, FavoriteDetail(item.compositionID,
+                                    item.composerName.orEmpty(), item.compositionTitle.orEmpty(),
+                                    item.artistName ?: UNKNOWN_ARTIST,
+                                    item.eraGroup.toTasteEraGroup()))
+                            }
+                    }
+                }
+            }
+        }
+    }
+    val toggleFavorite: (String) -> Unit = { id -> changeLike(id, id !in tasteSession.favoritePerformanceIds) }
 
     CompositionLocalProvider(LocalMiniPlayerHost provides miniPlayerHost) {
-    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        snackbarHost = { SnackbarHost(snackbarHostState) }
+    ) { innerPadding ->
         val bottomContentPadding = innerPadding.calculateBottomPadding()
+        if (taste != null && !tasteSession.serverLoaded) {
+            val error = tasteLoadError
+            if (error == null) CatalogLoadingView(Modifier.padding(innerPadding).testTag("taste_loading"))
+            else CatalogErrorView(tasteLoadErrorMessage(error), onRetry = { tasteLoadAttempt++ },
+                modifier = Modifier.padding(innerPadding).testTag("taste_load_error"))
+        } else {
+        // Decided once: a start destination that changes later would rebuild the graph and drop the
+        // back stack (that reset is what used to jump from the Cold Start completion to home).
+        val startDestination = rememberSaveable {
+            val coldStartFirst = if (taste == null) !tasteSession.isColdStartCompleted
+                else tasteSession.shouldStartInitialColdStart
+            if (startAtHome || !coldStartFirst) ClassicFyDestination.WORK_SEARCH
+            else ClassicFyDestination.COLD_START_ERA
+        }
         NavHost(
             navController = navController,
-            startDestination = if (startAtHome || tasteSession.isColdStartCompleted)
-                ClassicFyDestination.WORK_SEARCH else ClassicFyDestination.COLD_START_ERA,
+            startDestination = startDestination,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
@@ -325,18 +413,24 @@ internal fun ClassicFyServiceApp(
                 )
         ) {
             composable(ClassicFyDestination.COLD_START_ERA) {
+                val startableEras = if (taste == null) TasteEraGroup.activeEntries
+                    else tasteSession.startableEras()
                 EraSelectionScreen(
                     onComplete = { choice ->
-                        navController.navigate(
-                            ClassicFyDestination.abComparison(
-                                AbEntrySource.INITIAL, choice,
-                                if (choice == InitialEraChoice.UNSURE)
-                                    tasteSession.assignUnsureEra(unsureEraIndex)
-                                else comparisonEraFor(choice)
-                            )
-                        ) { launchSingleTop = true }
+                        if (choice != InitialEraChoice.UNSURE || startableEras.isNotEmpty()) {
+                            navController.navigate(
+                                ClassicFyDestination.abComparison(
+                                    AbEntrySource.INITIAL, choice,
+                                    if (choice == InitialEraChoice.UNSURE)
+                                        tasteSession.assignUnsureEra(startableEras, unsureEraIndex)
+                                    else comparisonEraFor(choice)
+                                )
+                            ) { launchSingleTop = true }
+                        }
                     },
-                    modifier = Modifier.padding(bottom = bottomContentPadding)
+                    modifier = Modifier.padding(bottom = bottomContentPadding),
+                    enabledChoices = startableEras.mapTo(mutableSetOf()) { InitialEraChoice.valueOf(it.name) }
+                        .apply { if (startableEras.isNotEmpty()) add(InitialEraChoice.UNSURE) }
                 )
             }
             composable(
@@ -364,17 +458,63 @@ internal fun ClassicFyServiceApp(
                             tasteSession.pendingUnsureEra == era else comparisonEraFor(choice) == era
                     }
                     val pair = if (validTarget) comparisonFor(era, serviceCatalog) else null
-                    val alreadyCompleted = (era != null && era in tasteSession.completedAbByEra) ||
-                        (source == AbEntrySource.INITIAL && tasteSession.isColdStartCompleted) ||
-                        (source == AbEntrySource.MY && era != null && tasteSession.hasTaste(era))
+                    val alreadyCompleted = if (taste != null) era != null && tasteSession.isAbCompleted(era)
+                        else (era != null && era in tasteSession.completedAbByEra) ||
+                            (source == AbEntrySource.INITIAL && tasteSession.isColdStartCompleted) ||
+                            (source == AbEntrySource.MY && era != null && tasteSession.hasTaste(era))
+                    var submitting by remember { mutableStateOf(false) }
+                    var submitMessage by remember { mutableStateOf<String?>(null) }
                     AbComparisonScreen(
                         choice = choice,
                         comparison = pair,
                         alreadyCompleted = alreadyCompleted,
+                        isSubmitting = submitting,
+                        message = submitMessage,
+                        canSubmit = taste == null || (era != null && tasteSession.canStartAb(era)),
                         onBackClick = { navController.popBackStack() },
                         onPlaybackStarted = { playbackController.pause() },
                         onComplete = { selectedId ->
-                            if (era != null && pair != null &&
+                            val eraDto = era?.toEraGroupDto()
+                            if (taste != null) {
+                                if (era != null && eraDto != null && pair != null && !submitting &&
+                                    selectedId in setOf(pair.performanceAId, pair.performanceBId)
+                                ) {
+                                    submitting = true
+                                    submitMessage = null
+                                    scope.launch {
+                                        val result = taste.submitColdStart(eraDto, selectedId)
+                                        submitting = false
+                                        when (result) {
+                                            is ApiResult.Success -> {
+                                                // 200 changed:false means it was completed before;
+                                                // this selection was not stored, so it is not recorded.
+                                                tasteSession.recordServerColdStart(era,
+                                                    selectedId.takeIf { result.data.changed },
+                                                    choice.takeIf { source == AbEntrySource.INITIAL })
+                                                if (navController.currentBackStackEntry?.id == backStackEntry.id) {
+                                                    if (source == AbEntrySource.INITIAL) {
+                                                        navController.navigate(ClassicFyDestination.COLD_START_COMPLETE) {
+                                                            popUpTo(navController.graph.id) { inclusive = false }
+                                                            launchSingleTop = true
+                                                        }
+                                                    } else if (!navController.popBackStack(
+                                                            ClassicFyDestination.MY_PAGE, inclusive = false)) {
+                                                        openMyPage()
+                                                    }
+                                                }
+                                            }
+                                            is ApiResult.Failure -> {
+                                                submitMessage = coldStartErrorMessage(result.error)
+                                                if (result.error is ApiError.Conflict) {
+                                                    (taste.coldStartStatus() as? ApiResult.Success)?.let {
+                                                        tasteSession.applyColdStartStatus(it.data)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            } else if (era != null && pair != null &&
                                 selectedId in setOf(pair.performanceAId, pair.performanceBId) &&
                                 era !in tasteSession.completedAbByEra
                             ) {
@@ -402,7 +542,8 @@ internal fun ClassicFyServiceApp(
             composable(ClassicFyDestination.COLD_START_COMPLETE) {
                 ColdStartCompleteScreen(
                     onContinue = {
-                        val era = tasteSession.coldStartRecord?.preference?.eraGroup
+                        val era = tasteSession.completedInitialEra
+                            ?: tasteSession.coldStartRecord?.preference?.eraGroup
                         val demoWorkIds = demoColdStartWorkIds(era, isDebuggable, serviceCatalog)
                         val firstWork = serviceCatalog?.catalogWorks?.firstOrNull { work ->
                             if (demoWorkIds != null) work.id == demoWorkIds.first()
@@ -610,6 +751,12 @@ internal fun ClassicFyServiceApp(
                         onWorkLoaded = { remoteWorks[it.id] = it },
                         modifier = Modifier.padding(bottom = bottomContentPadding)
                     ) { loaded ->
+                        LaunchedEffect(loaded) {
+                            loaded.tabs.all.forEach { rec ->
+                                remotePerformances[rec.performance.id] = rec.performance
+                                rec.videoId?.let { remoteVideoIds[rec.performance.id] = it }
+                            }
+                        }
                         showSelection(listOf(loaded.work) + selectionWorks.filter { it.id != workId },
                             loaded.tabs, loaded.selectedPerformanceId)
                     }
@@ -622,14 +769,26 @@ internal fun ClassicFyServiceApp(
                 TastePerformanceListScreen(
                     performances = tastePerformances,
                     addedAtById = favoriteAddedAtById,
-                    onRemoveFavorite = tasteSession::removeFavorite,
-                    onRestoreFavorite = tasteSession::restoreFavorite,
+                    onRemoveFavorite = { id -> changeLike(id, false) },
+                    onRestoreFavorite = { id -> changeLike(id, true) },
                     onSearchTabClick = openEmptyWorkSearch,
                     onTasteTabClick = {},
                     onMyTabClick = openMyPage,
-                    videoIdForPerformance = { id -> serviceCatalog?.metadataFor(id)?.videoId },
+                    videoIdForPerformance = { id ->
+                        serviceCatalog?.metadataFor(id)?.videoId ?: remoteVideoIds[id]
+                    },
                     appAudioPlaying = playbackController.isPlaying,
-                    onVideoPlaybackStarted = { playbackController.pause() }
+                    onVideoPlaybackStarted = { playbackController.pause() },
+                    onPerformanceExpand = { id ->
+                        // Only when opened, and only for a performance without bundled video data.
+                        if (catalog != null && serviceCatalog?.metadataFor(id) == null &&
+                            id !in remoteVideoIds && AteppIds.isBackendPerformanceId(id)
+                        ) scope.launch {
+                            (catalog.performance(id) as? ApiResult.Success)?.data
+                                ?.takeIf { it.performanceID == id }?.youtubeVideoID
+                                ?.takeIf(String::isNotBlank)?.let { remoteVideoIds[id] = it }
+                        }
+                    }
                 )
             }
             composable(ClassicFyDestination.MY_PAGE) {
@@ -638,7 +797,8 @@ internal fun ClassicFyServiceApp(
                     savedId = savedId,
                     eraStates = eraTasteStates,
                     onCreateTaste = { era ->
-                        if (eraTasteStates[era]?.status == TasteAnalysisStatus.EMPTY) {
+                        if (eraTasteStates[era]?.let {
+                                it.status == TasteAnalysisStatus.EMPTY && it.canStartAb } == true) {
                             navController.navigate(ClassicFyDestination.myAbComparison(era)) {
                                 launchSingleTop = true
                             }
@@ -765,6 +925,7 @@ internal fun ClassicFyServiceApp(
                     modifier = Modifier.padding(bottom = bottomContentPadding)
                 )
             }
+        }
         }
     }
     }

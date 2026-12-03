@@ -91,7 +91,8 @@ fun ClassicFyApp(
                     scope.launch { session.signOut() }
                 },
                 unsureEraIndex = unsureEraIndex,
-                catalog = session.catalog
+                catalog = session.catalog,
+                taste = session.taste
             )
         }
         else -> ClassicFyEntry(

@@ -159,6 +159,38 @@ class TastePerformanceListScreenTest {
         compose.runOnIdle { assertEquals(setOf(secondId), session.favoritePerformanceIds) }
     }
 
+    @Test fun removalNoticeClosesWhenAFailedUnlikeIsRolledBack() {
+        val id = "bach_goldberg_0"
+        val session = TasteSessionState(favoriteIds = setOf(id))
+        compose.setContent {
+            ClassicFyTheme {
+                TastePerformanceListScreen(
+                    performances = mockTastePerformances(session.favoritePerformanceIds),
+                    addedAtById = session.favoriteAddedAtById,
+                    onRemoveFavorite = { session.beginLikeChange(it, false) },
+                    onRestoreFavorite = { session.beginLikeChange(it, true) },
+                    onSearchTabClick = {}, onTasteTabClick = {}, onMyTabClick = {}
+                )
+            }
+        }
+        // Server failure: the optimistic removal is rolled back and the notice must not stay.
+        compose.onNodeWithTag("taste_remove_$id").performClick()
+        compose.onNodeWithText("취향 연주에서 제외했어요").assertIsDisplayed()
+        compose.runOnIdle { session.finishLikeChange(id, null) }
+        compose.onNodeWithText("취향 연주에서 제외했어요").assertDoesNotExist()
+        compose.onNodeWithTag("taste_row_$id").assertExists()
+
+        // Server success: the notice stays and undo still works.
+        compose.onNodeWithTag("taste_remove_$id").performClick()
+        compose.runOnIdle {
+            session.finishLikeChange(id, com.classicfy.app.data.remote.dto.LikeMutationDto(id, false, true, null))
+        }
+        compose.onNodeWithText("취향 연주에서 제외했어요").assertIsDisplayed()
+        compose.onNodeWithText("되돌리기").performClick()
+        compose.onNodeWithTag("taste_row_$id").assertExists()
+        compose.onNodeWithText("취향 연주에서 제외했어요").assertDoesNotExist()
+    }
+
     @Test fun narrowLayoutWithLargeFontKeepsTheAccordionUsable() {
         val id = "bach_goldberg_0"
         val deviceDensity = compose.density.density

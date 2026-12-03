@@ -25,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,9 +38,12 @@ import com.classicfy.app.ui.theme.CompactUiSizes
 @Composable
 internal fun EraSelectionScreen(
     onComplete: (InitialEraChoice) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Choices the server lets start; the others are shown disabled. */
+    enabledChoices: Set<InitialEraChoice> = InitialEraChoice.visibleChoices.toSet()
 ) {
-    var selected by rememberSaveable { mutableStateOf<InitialEraChoice?>(null) }
+    var picked by rememberSaveable { mutableStateOf<InitialEraChoice?>(null) }
+    val selected = picked?.takeIf { it in enabledChoices }
     Column(
         modifier = modifier.fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
@@ -56,8 +60,10 @@ internal fun EraSelectionScreen(
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             InitialEraChoice.visibleChoices.forEach { choice ->
                 val isSelected = choice == selected
+                val enabled = choice in enabledChoices
                 Row(
                     modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                        .alpha(if (enabled) 1f else 0.4f)
                         .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(16.dp))
                         .border(
                             1.dp,
@@ -65,8 +71,8 @@ internal fun EraSelectionScreen(
                             else MaterialTheme.colorScheme.outline,
                             RoundedCornerShape(16.dp)
                         )
-                        .selectable(selected = isSelected, role = Role.RadioButton) {
-                            selected = choice
+                        .selectable(selected = isSelected, enabled = enabled, role = Role.RadioButton) {
+                            picked = choice
                         }
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically

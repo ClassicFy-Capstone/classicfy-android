@@ -285,5 +285,15 @@ class ClassicFyAppSessionTest {
             nicknames[binding.userId] = body.nickname
             return profile(binding.userId)
         }
+
+        override suspend fun putLike(performanceId: String, binding: SessionBinding) =
+            error("not used in session tests")
+        override suspend fun deleteLike(performanceId: String, binding: SessionBinding) =
+            error("not used in session tests")
+        override suspend fun myLikes(binding: SessionBinding) = error("not used in session tests")
+        override suspend fun coldStartStatus(binding: SessionBinding) = error("not used in session tests")
+        override suspend fun submitColdStartSelection(
+            eraGroup: String, body: com.classicfy.app.data.remote.dto.ColdStartSelectionDto, binding: SessionBinding
+        ) = error("not used in session tests")
     }
 }

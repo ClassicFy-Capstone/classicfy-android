@@ -2,18 +2,25 @@ package com.classicfy.app.data.remote.api
 
 import com.classicfy.app.data.remote.auth.RequiresAuth
 import com.classicfy.app.data.remote.auth.SessionBinding
+import com.classicfy.app.data.remote.dto.ColdStartSelectionDto
+import com.classicfy.app.data.remote.dto.ColdStartSelectionResultDto
+import com.classicfy.app.data.remote.dto.ColdStartStatusDto
 import com.classicfy.app.data.remote.dto.CompositionDto
 import com.classicfy.app.data.remote.dto.CompositionPageDto
 import com.classicfy.app.data.remote.dto.EraGroupDto
 import com.classicfy.app.data.remote.dto.HealthResponseDto
+import com.classicfy.app.data.remote.dto.LikeListDto
+import com.classicfy.app.data.remote.dto.LikeMutationDto
 import com.classicfy.app.data.remote.dto.NicknameUpdateDto
 import com.classicfy.app.data.remote.dto.PerformanceDetailDto
 import com.classicfy.app.data.remote.dto.PerformanceListDto
 import com.classicfy.app.data.remote.dto.UserProfileDto
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 import retrofit2.http.Tag
@@ -85,4 +92,39 @@ interface ClassicFyApi {
     @RequiresAuth
     @PATCH("api/v1/users/me")
     suspend fun updateMyNickname(@Body body: NicknameUpdateDto, @Tag binding: SessionBinding): UserProfileDto
+
+    /** Likes a performance: 201 created or 200 already liked (`changed` false). 404 for an unknown ID. */
+    @RequiresAuth
+    @PUT("api/v1/users/me/likes/{performanceId}")
+    suspend fun putLike(
+        @Path("performanceId") performanceId: String,
+        @Tag binding: SessionBinding
+    ): LikeMutationDto
+
+    /** Cancels a like; 200 also when it was not liked (`changed` false). */
+    @RequiresAuth
+    @DELETE("api/v1/users/me/likes/{performanceId}")
+    suspend fun deleteLike(
+        @Path("performanceId") performanceId: String,
+        @Tag binding: SessionBinding
+    ): LikeMutationDto
+
+    /** All current likes of the caller, newest first (no paging). */
+    @RequiresAuth
+    @GET("api/v1/users/me/likes")
+    suspend fun myLikes(@Tag binding: SessionBinding): LikeListDto
+
+    /** Cold Start state and fixed A/B question of the three eras. */
+    @RequiresAuth
+    @GET("api/v1/users/me/cold-start")
+    suspend fun coldStartStatus(@Tag binding: SessionBinding): ColdStartStatusDto
+
+    /** 201 completes the era; 200 means it was already completed; 409 when likes or a taste exist. */
+    @RequiresAuth
+    @POST("api/v1/users/me/cold-start/{eraGroup}/selection")
+    suspend fun submitColdStartSelection(
+        @Path("eraGroup") eraGroup: String,
+        @Body body: ColdStartSelectionDto,
+        @Tag binding: SessionBinding
+    ): ColdStartSelectionResultDto
 }

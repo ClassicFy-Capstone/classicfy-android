@@ -90,14 +90,21 @@ internal data class TasteAnalysisResult(
     }
 }
 
+/**
+ * [hasInput]: the era has real taste input (a like, an A/B selection, or a completed era / taste
+ * vector on the server) even when the selected performance itself is not known in this session.
+ * [canStartAb]: an empty era may open the A/B comparison (the server allows it).
+ */
 internal data class EraTasteUiState(
     val eraGroup: TasteEraGroup,
     val performanceIds: Set<String>,
-    val result: TasteAnalysisResult? = null
+    val result: TasteAnalysisResult? = null,
+    val hasInput: Boolean = performanceIds.isNotEmpty(),
+    val canStartAb: Boolean = true
 ) {
     val resultPerformanceIds: Set<String> get() = result?.comparedPerformanceIds ?: performanceIds
     val status: TasteAnalysisStatus get() = when {
-        performanceIds.isEmpty() -> TasteAnalysisStatus.EMPTY
+        !hasInput && performanceIds.isEmpty() -> TasteAnalysisStatus.EMPTY
         result == null -> TasteAnalysisStatus.PENDING
         result.source == TasteAnalysisSource.MOCK -> TasteAnalysisStatus.MOCK_READY
         else -> TasteAnalysisStatus.REAL_READY
