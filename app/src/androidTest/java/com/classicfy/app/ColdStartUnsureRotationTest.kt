@@ -18,8 +18,8 @@ class ColdStartUnsureRotationTest {
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("로그인").fetchSemanticsNodes().isNotEmpty()
         }
-        compose.onNodeWithContentDescription("아이디").performTextInput("classicfy")
-        compose.onNodeWithContentDescription("비밀번호").performTextInput("1234")
+        compose.onNodeWithContentDescription("이메일").performTextInput(UI_TEST_EMAIL)
+        compose.onNodeWithContentDescription("비밀번호").performTextInput(UI_TEST_PASSWORD)
         compose.onNodeWithText("로그인").performClick()
         compose.onNodeWithText("잘 모르겠어요").performClick()
         compose.onNodeWithText("선택 완료").performClick()

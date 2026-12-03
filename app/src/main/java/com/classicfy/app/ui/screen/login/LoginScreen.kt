@@ -67,15 +67,25 @@ import com.classicfy.app.R
 import com.classicfy.app.ui.theme.ClassicFyPrimaryButton
 import com.classicfy.app.ui.theme.ClassicFyTheme
 
-private const val MOCK_LOGIN_ID = "classicfy"
-internal const val MOCK_LOGIN_PASSWORD = "1234"
-
+/**
+ * Email and password sign-in. The screen only checks that both are filled in and the address looks
+ * like one; the auth server decides the rest. The password lives in plain `remember` state only
+ * (never saveable state, navigation arguments or logs) and is handed straight to [onLoginClick].
+ *
+ * @param errorMessage fixed wording chosen by the caller for the last failure.
+ * @param noticeMessage an extra notice (for example an incomplete sign-out) with an optional action.
+ * @param showDebugHomeShortcut test injection only; the app never enables it.
+ */
 @Composable
 fun LoginScreen(
-    onLoginClick: () -> Unit,
+    onLoginClick: (email: String, password: String) -> Unit,
     modifier: Modifier = Modifier,
     onSignUpClick: () -> Unit = {},
-    validPassword: String = MOCK_LOGIN_PASSWORD,
+    isSubmitting: Boolean = false,
+    errorMessage: String? = null,
+    noticeMessage: String? = null,
+    noticeActionLabel: String? = null,
+    onNoticeAction: () -> Unit = {},
     showDebugHomeShortcut: Boolean = false,
     onDebugHomeClick: () -> Unit = {}
 ) {
@@ -83,7 +93,7 @@ fun LoginScreen(
     var password by remember { mutableStateOf("") }
     var showIdRequired by remember { mutableStateOf(false) }
     var showPasswordRequired by remember { mutableStateOf(false) }
-    var showInvalidCredentials by remember { mutableStateOf(false) }
+    var showInvalidEmail by remember { mutableStateOf(false) }
     var passwordVisible by remember { mutableStateOf(false) }
     var passwordFocused by remember { mutableStateOf(false) }
     var viewportHeight by remember { mutableIntStateOf(0) }
@@ -94,15 +104,12 @@ fun LoginScreen(
     val submit = {
         keyboardController?.hide()
         focusManager.clearFocus()
-        showIdRequired = id.isEmpty()
+        val email = id.trim()
+        showIdRequired = email.isEmpty()
         showPasswordRequired = password.isEmpty()
-        showInvalidCredentials = false
-        if (!showIdRequired && !showPasswordRequired) {
-            if (id == MOCK_LOGIN_ID && password == validPassword) {
-                onLoginClick()
-            } else {
-                showInvalidCredentials = true
-            }
+        showInvalidEmail = !showIdRequired && !looksLikeEmail(email)
+        if (!showIdRequired && !showPasswordRequired && !showInvalidEmail && !isSubmitting) {
+            onLoginClick(email, password)
         }
     }
 
@@ -167,13 +174,16 @@ fun LoginScreen(
                     onValueChange = {
                         id = it
                         if (it.isNotEmpty()) showIdRequired = false
-                        showInvalidCredentials = false
+                        showInvalidEmail = false
                     },
-                    errorText = if (showIdRequired) {
-                        stringResource(R.string.login_id_required)
-                    } else null,
+                    errorText = when {
+                        showIdRequired -> stringResource(R.string.login_id_required)
+                        showInvalidEmail -> stringResource(R.string.login_email_invalid)
+                        else -> null
+                    },
                     keyboardOptions = KeyboardOptions(
                         autoCorrectEnabled = false,
+                        keyboardType = KeyboardType.Email,
                         imeAction = ImeAction.Next
                     ),
                     keyboardActions = KeyboardActions(
@@ -191,7 +201,6 @@ fun LoginScreen(
                         onValueChange = {
                             password = it
                             if (it.isNotEmpty()) showPasswordRequired = false
-                            showInvalidCredentials = false
                         },
                         errorText = if (showPasswordRequired) {
                             stringResource(R.string.login_password_required)
@@ -225,9 +234,9 @@ fun LoginScreen(
                             }
                         }
                     )
-                    if (showInvalidCredentials) {
+                    if (errorMessage != null) {
                         Text(
-                            text = stringResource(R.string.login_invalid_credentials),
+                            text = errorMessage,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 8.dp),
@@ -236,9 +245,29 @@ fun LoginScreen(
                             textAlign = TextAlign.Center
                         )
                     }
+                    if (noticeMessage != null) {
+                        Text(
+                            text = noticeMessage,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 8.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelSmall,
+                            textAlign = TextAlign.Center
+                        )
+                        if (noticeActionLabel != null) {
+                            TextButton(
+                                onClick = onNoticeAction,
+                                modifier = Modifier.align(Alignment.CenterHorizontally)
+                            ) {
+                                Text(noticeActionLabel, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(44.dp))
                     ClassicFyPrimaryButton(
                         onClick = submit,
+                        enabled = !isSubmitting,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(58.dp),
@@ -280,6 +309,11 @@ fun LoginScreen(
             }
         }
     }
+}
+
+internal fun looksLikeEmail(value: String): Boolean {
+    val at = value.indexOf('@')
+    return at > 0 && at == value.lastIndexOf('@') && at < value.length - 1 && value.none { it.isWhitespace() }
 }
 
 @Composable
@@ -344,6 +378,6 @@ private fun LoginInput(
 @Composable
 private fun LoginScreenPreview() {
     ClassicFyTheme {
-        LoginScreen(onLoginClick = {})
+        LoginScreen(onLoginClick = { _, _ -> })
     }
 }

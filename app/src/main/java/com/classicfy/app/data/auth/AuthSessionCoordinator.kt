@@ -102,6 +102,11 @@ class AuthSessionCoordinator(
         return snapshot.takeIf { usable(it, generation.get()) }?.value
     }
 
+    /** The user of the session that is current right now, or null. Reads memory only. */
+    fun currentUser(): AuthUser? = synchronized(lock) {
+        active?.takeIf { it.generation == generation.get() }?.session?.user
+    }
+
     /**
      * A binding for the current session if it has a usable token right now, else null. Reads
      * memory only.

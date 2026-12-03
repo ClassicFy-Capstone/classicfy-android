@@ -33,7 +33,12 @@ import com.classicfy.app.ui.theme.ClassicFyTheme
 fun SignUpCompleteScreen(
     nickname: String,
     onStartClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /**
+     * The server asked for email confirmation. The same answer also comes for an address that is
+     * already registered, so the wording claims neither a new account nor a sent mail.
+     */
+    confirmationRequired: Boolean = false
 ) {
     Box(
         modifier = modifier
@@ -55,7 +60,9 @@ fun SignUpCompleteScreen(
                 contentScale = ContentScale.Fit
             )
             Text(
-                text = stringResource(R.string.sign_up_complete_title),
+                text = stringResource(
+                    if (confirmationRequired) R.string.sign_up_confirm_title else R.string.sign_up_complete_title
+                ),
                 style = MaterialTheme.typography.headlineLarge,
                 fontSize = 44.sp,
                 lineHeight = 52.sp,
@@ -65,7 +72,8 @@ fun SignUpCompleteScreen(
             )
             Spacer(Modifier.height(28.dp))
             Text(
-                text = stringResource(R.string.sign_up_complete_message) + "\n" +
+                text = if (confirmationRequired) stringResource(R.string.sign_up_confirm_message)
+                else stringResource(R.string.sign_up_complete_message) + "\n" +
                     stringResource(R.string.sign_up_complete_nickname_message, nickname),
                 style = MaterialTheme.typography.bodyLarge,
                 fontSize = 18.sp,
@@ -82,7 +90,9 @@ fun SignUpCompleteScreen(
                 shape = RoundedCornerShape(12.dp)
             ) {
                 Text(
-                    text = stringResource(R.string.sign_up_complete_start),
+                    text = stringResource(
+                        if (confirmationRequired) R.string.sign_up_confirm_start else R.string.sign_up_complete_start
+                    ),
                     style = MaterialTheme.typography.labelLarge
                 )
             }

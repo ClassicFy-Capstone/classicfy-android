@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.Density
 import androidx.test.platform.app.InstrumentationRegistry
 import com.classicfy.app.data.atepp.AteppCatalogAssets
 import com.classicfy.app.ui.audio.PlaybackController
-import com.classicfy.app.ui.navigation.ClassicFyApp
 import com.classicfy.app.ui.navigation.ClassicFyBottomBar
 import com.classicfy.app.ui.navigation.ClassicFyBottomDestination
 import com.classicfy.app.ui.screen.performance.AteppServiceCatalog
@@ -755,7 +754,7 @@ class PerformanceSelectionRebuildTest {
     }
 
     @Test fun normalSearchRouteOpensTheSameSelectionScreen() {
-        compose.setContent { ClassicFyTheme { ClassicFyApp() } }
+        compose.setContent { ClassicFyTheme { TestClassicFyApp() } }
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("개발용 · 홈 바로가기").fetchSemanticsNodes().isNotEmpty()
         }

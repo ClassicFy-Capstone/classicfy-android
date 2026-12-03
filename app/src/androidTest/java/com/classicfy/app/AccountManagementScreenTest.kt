@@ -52,7 +52,8 @@ class AccountManagementScreenTest {
         var backs = 0
         compose.setContent {
             ClassicFyTheme {
-                AccountManagementScreen("기존 이름", "classicfy", { backs++ }, { _, _ -> saves++ })
+                AccountManagementScreen("기존 이름", "classicfy", { backs++ }, { _, _ -> saves++ },
+                    passwordChangeEnabled = true)
             }
         }
         compose.onNodeWithTag("account_new_password").performScrollTo()
@@ -77,7 +78,7 @@ class AccountManagementScreenTest {
                 AccountManagementScreen("기존 이름", "classicfy", {}, { nickname, password ->
                     savedNickname = nickname
                     savedPassword = password
-                })
+                }, passwordChangeEnabled = true)
             }
         }
         compose.onNodeWithTag("account_new_password").performScrollTo()

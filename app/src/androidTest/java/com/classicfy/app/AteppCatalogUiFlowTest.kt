@@ -27,7 +27,6 @@ import com.classicfy.app.ui.taste.TasteSessionState
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import androidx.compose.ui.test.junit4.createComposeRule
-import com.classicfy.app.ui.navigation.ClassicFyApp
 import com.classicfy.app.ui.theme.ClassicFyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -36,7 +35,7 @@ class AteppCatalogUiFlowTest {
     @get:Rule val compose = createComposeRule()
 
     @Test fun searchSelectionFavoritesAndMyUseReleasedCatalogIds() {
-        compose.setContent { ClassicFyTheme { ClassicFyApp() } }
+        compose.setContent { ClassicFyTheme { TestClassicFyApp() } }
         compose.waitUntil(30_000) {
             runCatching {
                 compose.onAllNodesWithText("개발용 · 홈 바로가기")

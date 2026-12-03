@@ -55,6 +55,11 @@ class UserProfileCoordinator(
         (_state.value as? ProfileState.Ready)?.profile?.takeIf { stateGeneration == auth.currentGeneration() }
     }
 
+    /** [state] as it applies to the session that is current at this moment (NotReady otherwise). */
+    fun currentState(): ProfileState = synchronized(lock) {
+        if (stateGeneration == auth.currentGeneration()) _state.value else ProfileState.NotReady
+    }
+
     /** Uses the initialize response directly (no follow-up GET). */
     suspend fun initialize(): ApiResult<UserProfileDto> = calls.withLock {
         currentProfile()?.let { return@withLock ApiResult.Success(it) }
