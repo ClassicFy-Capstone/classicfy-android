@@ -57,7 +57,7 @@ data class AteppPerformance(
     val features: AteppFeatures,
     val displayMetadata: AteppDisplayMetadata? = null
 ) {
-    val androidPerformanceId: String get() = "atepp_$perfId"
+    val androidPerformanceId: String get() = AteppIds.androidPerformanceId(perfId)
     val androidWorkId: String get() = AteppIds.androidWorkId(compositionId)
 }
 
@@ -71,21 +71,47 @@ data class AteppComposition(
     val androidWorkId: String get() = AteppIds.androidWorkId(compositionId)
 }
 
-/** Explicitly reviewed bridge to existing UI IDs. All other works stay namespaced. */
+/**
+ * The app uses the Backend's IDs everywhere. The ATEPP CSV maps onto them deterministically, as the
+ * Backend import does: `perf_id` 03104 -> `performance_3104`, `composition_id` 655 ->
+ * `composition_655`. Anything else (mock works such as `bach_goldberg`, demo audio `asap_*`) is
+ * not a Backend ID and must never be sent to the API.
+ */
 object AteppIds {
-    private val existingWorkIds = mapOf("655" to "debussy_clair_de_lune")
+    private const val COMPOSITION_PREFIX = "composition_"
+    private const val PERFORMANCE_PREFIX = "performance_"
+    private val canonicalNumber = Regex("0|[1-9][0-9]{0,8}")
 
-    fun androidWorkId(compositionId: String): String =
-        existingWorkIds[compositionId] ?: "atepp_composition_$compositionId"
+    private fun canonical(sourceId: String): String {
+        require(sourceId.isNotEmpty() && sourceId.length <= 9 && sourceId.all { it in '0'..'9' }) {
+            "Invalid ATEPP source ID"
+        }
+        return sourceId.toInt().toString()
+    }
 
-    fun compositionId(androidWorkId: String): String? =
-        existingWorkIds.entries.firstOrNull { it.value == androidWorkId }?.key
-            ?: androidWorkId.removePrefix("atepp_composition_")
-                .takeIf { androidWorkId.startsWith("atepp_composition_") && it.all(Char::isDigit) && it.isNotEmpty() }
+    private fun number(id: String, prefix: String): String? =
+        id.removePrefix(prefix).takeIf { id.startsWith(prefix) && canonicalNumber.matches(it) }
+
+    /** CSV `composition_id` -> Backend `compositionID`. */
+    fun androidWorkId(compositionId: String): String = COMPOSITION_PREFIX + canonical(compositionId)
+
+    /** CSV `perf_id` (zero-padded) -> Backend `performanceID`. */
+    fun androidPerformanceId(perfId: String): String = PERFORMANCE_PREFIX + canonical(perfId)
+
+    /** The CSV `composition_id` of a Backend composition ID, or null for any other ID. */
+    fun compositionId(androidWorkId: String): String? = number(androidWorkId, COMPOSITION_PREFIX)
+
+    /** The numeric source ID of a Backend performance ID, or null for any other ID. */
+    fun sourcePerformanceNumber(performanceId: String): Int? =
+        number(performanceId, PERFORMANCE_PREFIX)?.toInt()
+
+    fun isBackendCompositionId(id: String): Boolean = compositionId(id) != null
+    fun isBackendPerformanceId(id: String): Boolean = sourcePerformanceNumber(id) != null
 }
 
 class AteppCatalog private constructor(val performances: List<AteppPerformance>) {
     private val byPerfId = performances.associateBy { it.perfId }
+    private val byPerfNumber = performances.associateBy { it.perfId.toInt() }
     private val byCompositionId = performances.groupBy { it.compositionId }
     val compositions: List<AteppComposition> = byCompositionId.map { (id, candidates) ->
         val first = candidates.first()
@@ -98,8 +124,7 @@ class AteppCatalog private constructor(val performances: List<AteppPerformance>)
     fun performanceBySourceId(perfId: String): AteppPerformance? = byPerfId[perfId]
 
     fun performanceByAndroidId(androidId: String): AteppPerformance? =
-        androidId.removePrefix("atepp_")
-            .takeIf { androidId.startsWith("atepp_") }?.let(byPerfId::get)
+        AteppIds.sourcePerformanceNumber(androidId)?.let(byPerfNumber::get)
 
     fun performancesForComposition(compositionId: String): List<AteppPerformance> =
         byCompositionId[compositionId].orEmpty()
@@ -123,6 +148,7 @@ class AteppCatalog private constructor(val performances: List<AteppPerformance>)
             val rows = input.bufferedReader(Charsets.UTF_8).use { parseCsv(it.readText()) }
             require(rows.isNotEmpty() && rows.first() == columns) { "Unexpected ATEPP catalog header" }
             val seen = HashSet<String>()
+            val seenNumbers = HashSet<Int>()
             val performances = rows.drop(1).filterNot { it.size == 1 && it[0].isEmpty() }.mapIndexed { index, cells ->
                 require(cells.size == columns.size) { "ATEPP row ${index + 2}: wrong column count" }
                 val value = columns.indices.associate { columns[it] to cells[it] }
@@ -131,11 +157,14 @@ class AteppCatalog private constructor(val performances: List<AteppPerformance>)
                     ?.takeIf(Double::isFinite)
                 val perfId = get("perf_id")
                 val compositionId = get("composition_id")
-                require(perfId.isNotEmpty() && perfId.all(Char::isDigit) &&
-                    compositionId.isNotEmpty() && compositionId.all(Char::isDigit)) {
+                require(perfId.isNotEmpty() && perfId.length <= 9 && perfId.all { it in '0'..'9' } &&
+                    compositionId.isNotEmpty() && compositionId.length <= 9 &&
+                    compositionId.all { it in '0'..'9' }) {
                     "ATEPP row ${index + 2}: invalid ID"
                 }
                 require(seen.add(perfId)) { "Duplicate ATEPP perf_id: $perfId" }
+                // Backend IDs drop the zero padding, so two padded forms of one number would collide.
+                require(seenNumbers.add(perfId.toInt())) { "Duplicate ATEPP perf_id number: $perfId" }
                 val videoId = get("youtube_video_id").takeIf(videoIdPattern::matches)
                 AteppPerformance(
                     perfId, compositionId, get("composer"), get("track"), get("artist"),

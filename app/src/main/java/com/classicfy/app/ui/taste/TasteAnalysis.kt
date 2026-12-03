@@ -129,7 +129,7 @@ internal fun mockTasteAnalysisFor(
         TasteEraGroup.CLASSICAL -> listOf(
             TasteKeyword.DYNAMIC, TasteKeyword.PUSH_PULL, TasteKeyword.SOFT
         )
-        TasteEraGroup.ROMANTIC_IMPRESSIONIST -> if (performanceIds.singleOrNull() == "atepp_03108") {
+        TasteEraGroup.ROMANTIC_IMPRESSIONIST -> if (performanceIds.singleOrNull() == "performance_3108") {
             listOf(TasteKeyword.DYNAMIC, TasteKeyword.PUSH_PULL, TasteKeyword.SOFT)
         } else listOf(TasteKeyword.CALM, TasteKeyword.STEADY, TasteKeyword.CLEAR)
         else -> return null

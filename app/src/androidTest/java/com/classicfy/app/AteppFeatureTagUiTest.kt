@@ -41,7 +41,7 @@ class AteppFeatureTagUiTest {
 
     @Test fun tagsAppearBetweenAlbumAndVideoAndChangeWithExpandedPerformance() {
         val service = service()
-        val workId = "debussy_clair_de_lune"
+        val workId = "composition_655"
         val items = service.performancesFor(workId)
         val first = items.first { service.featureTagsFor(it.id).isNotEmpty() }
         val firstLabels = service.featureTagsFor(first.id).map { it.label }

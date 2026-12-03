@@ -200,8 +200,8 @@ class EraTasteDetailScreenTest {
 
     @Test fun longNicknameAndEraWrapWithoutClippingOnNarrowScreen() {
         val era = TasteEraGroup.ROMANTIC_IMPRESSIONIST
-        val state = EraTasteUiState(era, setOf("atepp_03104"),
-            mockTasteAnalysisFor(era, setOf("atepp_03104")))
+        val state = EraTasteUiState(era, setOf("performance_3104"),
+            mockTasteAnalysisFor(era, setOf("performance_3104")))
         compose.setContent {
             val currentDensity = LocalDensity.current
             ClassicFyTheme {

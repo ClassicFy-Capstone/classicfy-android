@@ -1,5 +1,6 @@
 package com.classicfy.app.ui.screen.performance
 
+import com.classicfy.app.data.atepp.AteppIds
 import com.classicfy.app.ui.screen.search.Work
 import com.classicfy.app.ui.screen.search.mockWorks
 
@@ -77,9 +78,9 @@ private val ateppDebussyPerformances = listOf(
     "03104" to "Emil Gilels",
     "03108" to "Daniel Barenboim"
 ).map { (perfId, artist) ->
-    val work = requireNotNull(mockWorks.find { it.id == "debussy_clair_de_lune" })
+    val work = requireNotNull(mockWorks.find { it.id == "composition_655" })
     PerformanceItem(
-        id = "atepp_$perfId",
+        id = AteppIds.androidPerformanceId(perfId),
         workId = work.id,
         composer = work.composer,
         work = work.title,

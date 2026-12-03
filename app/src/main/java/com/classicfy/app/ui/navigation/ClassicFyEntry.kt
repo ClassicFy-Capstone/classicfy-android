@@ -90,7 +90,8 @@ fun ClassicFyApp(
                     startAtHome = false
                     scope.launch { session.signOut() }
                 },
-                unsureEraIndex = unsureEraIndex
+                unsureEraIndex = unsureEraIndex,
+                catalog = session.catalog
             )
         }
         else -> ClassicFyEntry(

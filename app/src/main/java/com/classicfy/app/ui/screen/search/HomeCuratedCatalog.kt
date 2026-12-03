@@ -12,36 +12,36 @@ internal data class HomeCuratedTrack(
 )
 
 internal val recommendedHomeTracks = listOf(
-    HomeCuratedTrack("atepp_composition_1141", "atepp_05524", "album_01.jpg"),
-    HomeCuratedTrack("atepp_composition_1132", "atepp_05412", "album_02.jpg"),
-    HomeCuratedTrack("atepp_composition_1560", "atepp_10798", "album_03.jpg"),
-    HomeCuratedTrack("atepp_composition_1068", "atepp_04941", "album_04.jpg"),
-    HomeCuratedTrack("atepp_composition_1135", "atepp_05467", "album_05.jpg")
+    HomeCuratedTrack("composition_1141", "performance_5524", "album_01.jpg"),
+    HomeCuratedTrack("composition_1132", "performance_5412", "album_02.jpg"),
+    HomeCuratedTrack("composition_1560", "performance_10798", "album_03.jpg"),
+    HomeCuratedTrack("composition_1068", "performance_4941", "album_04.jpg"),
+    HomeCuratedTrack("composition_1135", "performance_5467", "album_05.jpg")
 )
 
 // These cards open a Work, while the supplied performance identifies its cover recording.
 internal val exploringHomeTracks = listOf(
-    HomeCuratedTrack("atepp_composition_723", "atepp_03565", "album_06.jpg"),
-    HomeCuratedTrack("atepp_composition_649", "atepp_03035", "album_07.jpg"),
-    HomeCuratedTrack("atepp_composition_1544", "atepp_10699", "album_08.jpg"),
-    HomeCuratedTrack("atepp_composition_667", "atepp_03190", "album_09.jpg"),
-    HomeCuratedTrack("atepp_composition_673", "atepp_03238", "album_10.jpg")
+    HomeCuratedTrack("composition_723", "performance_3565", "album_06.jpg"),
+    HomeCuratedTrack("composition_649", "performance_3035", "album_07.jpg"),
+    HomeCuratedTrack("composition_1544", "performance_10699", "album_08.jpg"),
+    HomeCuratedTrack("composition_667", "performance_3190", "album_09.jpg"),
+    HomeCuratedTrack("composition_673", "performance_3238", "album_10.jpg")
 )
 
 internal val calmBaroqueHomeTracks = listOf(
-    HomeCuratedTrack("atepp_composition_559", "atepp_02700", "album_11.jpg"),
-    HomeCuratedTrack("atepp_composition_501", "atepp_02448", "album_12.jpg"),
-    HomeCuratedTrack("atepp_composition_495", "atepp_02424", "album_13.jpg"),
-    HomeCuratedTrack("atepp_composition_555", "atepp_02686", "album_11.jpg"),
-    HomeCuratedTrack("atepp_composition_1531", "atepp_10615", "album_14.jpg")
+    HomeCuratedTrack("composition_559", "performance_2700", "album_11.jpg"),
+    HomeCuratedTrack("composition_501", "performance_2448", "album_12.jpg"),
+    HomeCuratedTrack("composition_495", "performance_2424", "album_13.jpg"),
+    HomeCuratedTrack("composition_555", "performance_2686", "album_11.jpg"),
+    HomeCuratedTrack("composition_1531", "performance_10615", "album_14.jpg")
 )
 
 internal val softRomanticHomeTracks = listOf(
-    HomeCuratedTrack("atepp_composition_220", "atepp_01120", "album_15.jpg"),
-    HomeCuratedTrack("atepp_composition_912", "atepp_04347", "album_16.jpg"),
-    HomeCuratedTrack("atepp_composition_1410", "atepp_09409", "album_17.jpg"),
-    HomeCuratedTrack("atepp_composition_1428", "atepp_09677", "album_18.jpg"),
-    HomeCuratedTrack("atepp_composition_1431", "atepp_09756", "album_19.jpg")
+    HomeCuratedTrack("composition_220", "performance_1120", "album_15.jpg"),
+    HomeCuratedTrack("composition_912", "performance_4347", "album_16.jpg"),
+    HomeCuratedTrack("composition_1410", "performance_9409", "album_17.jpg"),
+    HomeCuratedTrack("composition_1428", "performance_9677", "album_18.jpg"),
+    HomeCuratedTrack("composition_1431", "performance_9756", "album_19.jpg")
 )
 
 internal val allHomeCuratedTracks = recommendedHomeTracks + exploringHomeTracks +

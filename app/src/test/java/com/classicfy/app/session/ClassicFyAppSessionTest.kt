@@ -259,6 +259,12 @@ class ClassicFyAppSessionTest {
         override suspend fun compositions(
             query: String?, eraGroup: EraGroupDto?, limit: Int?, offset: Int?, binding: SessionBinding?
         ): CompositionPageDto = error("not used")
+        override suspend fun composition(compositionId: String, binding: SessionBinding?) =
+            error("not used")
+        override suspend fun compositionPerformances(compositionId: String, binding: SessionBinding?) =
+            error("not used")
+        override suspend fun performance(performanceId: String, binding: SessionBinding?) =
+            error("not used")
 
         override suspend fun initializeMyProfile(binding: SessionBinding): UserProfileDto {
             calls += "initialize"

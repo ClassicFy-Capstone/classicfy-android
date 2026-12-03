@@ -290,6 +290,35 @@ class UserProfileFlowTest {
         assertEquals(2, server.requestCount)
     }
 
+    @Test fun lateCatalogAnswersForUserAAreDroppedAfterSwitchingToUserB() = test {
+        signIn(session(USER_A, 1))
+        val catalog = CatalogRepository(api, auth)
+        server.enqueue(json("""{"compositionID":"composition_655","items":[],"total":0}""")
+            .setBodyDelay(500, TimeUnit.MILLISECONDS))
+        val pendingList = scope.async { catalog.compositionPerformances("composition_655") }
+        assertEquals("Bearer fake-access-A1", take().getHeader("Authorization"))
+        server.enqueue(json("""{"items":[],"total":0,"limit":20,"offset":0}""")
+            .setBodyDelay(500, TimeUnit.MILLISECONDS))
+        val pendingSearch = scope.async { catalog.compositions("Chopin", limit = 20, offset = 20) }
+        assertEquals("/api/v1/compositions?q=Chopin&limit=20&offset=20", take().path)
+        signIn(session(USER_B, 1))
+        assertSame(ApiError.AuthenticationRequired, error(pendingList.await()))
+        assertSame(ApiError.AuthenticationRequired, error(pendingSearch.await()))
+        server.enqueue(json("""{"detail":"Performance not found"}""", 404))
+        assertTrue(error(catalog.performance("performance_1")) is ApiError.NotFound)
+        assertEquals("the next call uses user B", "Bearer fake-access-B1", take().getHeader("Authorization"))
+    }
+
+    @Test fun catalogCallsAfterSignOutSendNothing() = test {
+        signIn(session(USER_A, 1))
+        auth.signOut()
+        val catalog = CatalogRepository(api, auth)
+        assertSame(ApiError.AuthenticationRequired, error(catalog.composition("composition_655")))
+        assertSame(ApiError.AuthenticationRequired, error(catalog.compositionPerformances("composition_655")))
+        assertSame(ApiError.AuthenticationRequired, error(catalog.performance("performance_3104")))
+        assertEquals(0, server.requestCount)
+    }
+
     // ---------------------------------------------------------------- profile state
 
     @Test fun initializeMakesTheProfileReadyWithoutAnExtraGet() = test {

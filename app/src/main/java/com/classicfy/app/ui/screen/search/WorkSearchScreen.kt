@@ -21,16 +21,21 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +64,11 @@ import com.classicfy.app.ui.theme.CompactUiSizes
 import com.classicfy.app.ui.navigation.ClassicFyBottomBar
 import com.classicfy.app.ui.navigation.ClassicFyBottomDestination
 import com.classicfy.app.ui.screen.performance.PerformanceItem
+import com.classicfy.app.ui.catalog.CatalogErrorContent
+import com.classicfy.app.ui.catalog.CatalogSearchController
+import com.classicfy.app.ui.catalog.KoreanCatalogQuery
+import com.classicfy.app.ui.catalog.catalogErrorMessage
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun WorkSearchScreen(
@@ -73,7 +83,12 @@ internal fun WorkSearchScreen(
     recentCoverPerformanceIds: Map<String, String> = emptyMap(),
     onRecentWorkClick: (String) -> Unit = {},
     previewPerformances: Map<String, PerformanceItem> = emptyMap(),
-    onPerformanceClick: (String, String) -> Unit = { _, _ -> }
+    onPerformanceClick: (String, String) -> Unit = { _, _ -> },
+    /**
+     * Backend search. When given, submitted searches go to the Backend (Korean names converted)
+     * and [works] only feeds the typing suggestions; without it the local list is filtered.
+     */
+    remoteSearch: CatalogSearchController? = null
 ) {
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(""))
@@ -88,9 +103,23 @@ internal fun WorkSearchScreen(
         submittedQuery = query.text.trim().takeIf { it.isNotEmpty() }
     }
     val searchTerm = (submittedQuery ?: query.text).trim()
-    val matchingWorks = remember(searchTerm, works) { works.filter { it.matchesSearch(searchTerm) } }
-    val allSuggestions = remember(works) {
-        works.flatMap(Work::searchTerms).distinctBy { it.lowercase() }
+    val remoteState = remoteSearch?.state
+    // A Backend answer is shown only for the query on screen; anything older is ignored.
+    val remoteResultsForQuery = remoteState?.takeIf { it.query != null && it.query == submittedQuery }
+    val localMatches = remember(searchTerm, works, remoteSearch) {
+        if (remoteSearch != null) emptyList() else works.filter { it.matchesSearch(searchTerm) }
+    }
+    val matchingWorks = if (remoteSearch != null) remoteResultsForQuery?.works.orEmpty() else localMatches
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(remoteSearch, submittedQuery) {
+        val search = remoteSearch ?: return@LaunchedEffect
+        val submitted = submittedQuery
+        if (submitted == null) search.clear() else search.search(submitted)
+    }
+    val allSuggestions = remember(works, remoteSearch) {
+        (works.flatMap(Work::searchTerms) +
+            if (remoteSearch != null) KoreanCatalogQuery.suggestionTerms else emptyList())
+            .distinctBy { it.lowercase() }
     }
     val suggestions = remember(query.text, allSuggestions) {
         val term = query.text.trim()
@@ -108,6 +137,25 @@ internal fun WorkSearchScreen(
     val isTyping = !query.text.isBlank() && submittedQuery == null
     val showPreview = query.text.isBlank() && submittedQuery == null
     val hasSubmittedResults = submittedQuery != null && matchingWorks.isNotEmpty()
+    val remotePending = remoteSearch != null && submittedQuery != null && matchingWorks.isEmpty() &&
+        (remoteResultsForQuery == null || remoteResultsForQuery.loading)
+    val remoteFailed = remoteSearch != null && submittedQuery != null && matchingWorks.isEmpty() &&
+        remoteResultsForQuery?.error != null
+    val listState = rememberLazyListState()
+    val nearListEnd by remember(listState) {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val last = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            info.totalItemsCount > 0 && last >= info.totalItemsCount - 3
+        }
+    }
+    LaunchedEffect(nearListEnd, remoteResultsForQuery?.works?.size, remoteResultsForQuery?.error) {
+        val results = remoteResultsForQuery ?: return@LaunchedEffect
+        if (nearListEnd && hasSubmittedResults && results.hasMore && !results.loading &&
+            results.error == null) {
+            scope.launch { remoteSearch?.loadMore() }
+        }
+    }
     val onQueryChange: (TextFieldValue) -> Unit = {
         if (it.text != query.text) submittedQuery = null
         query = it
@@ -183,6 +231,7 @@ internal fun WorkSearchScreen(
                 .weight(1f)
                 .fillMaxWidth()
                 .testTag("work_search_content_list"),
+            state = listState,
             contentPadding = if (showPreview) PaddingValues(top = 24.dp, bottom = 16.dp)
                 else PaddingValues(horizontal = 24.dp, vertical = 16.dp)
         ) {
@@ -231,6 +280,33 @@ internal fun WorkSearchScreen(
                         }
                     )
                 }
+                remoteResultsForQuery?.let { results ->
+                    if (results.loading) {
+                        item(key = "search_more_loading") { SearchLoadingRow() }
+                    } else if (results.error != null) {
+                        item(key = "search_more_error") {
+                            Column(Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally) {
+                                CatalogErrorContent(catalogErrorMessage(results.error)) {
+                                    scope.launch { remoteSearch?.retry() }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (remotePending) {
+                item(key = "search_loading") { SearchLoadingRow(Modifier.padding(top = 48.dp)) }
+            } else if (remoteFailed) {
+                item(key = "search_error") {
+                    Column(Modifier.fillMaxWidth().padding(top = 72.dp)
+                        .testTag("work_search_error"),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        CatalogErrorContent(
+                            catalogErrorMessage(requireNotNull(remoteResultsForQuery?.error))
+                        ) { scope.launch { remoteSearch?.retry() } }
+                    }
+                }
             } else if (submittedQuery != null) {
                 item {
                     Column(
@@ -264,6 +340,14 @@ internal fun WorkSearchScreen(
             onTasteClick = onTasteTabClick,
             onMyClick = onMyTabClick
         )
+    }
+}
+
+@Composable
+private fun SearchLoadingRow(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().padding(vertical = 16.dp).testTag("work_search_loading"),
+        contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(Modifier.size(24.dp))
     }
 }
 

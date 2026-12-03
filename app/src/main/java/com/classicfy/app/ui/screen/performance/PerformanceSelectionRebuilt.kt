@@ -161,15 +161,19 @@ internal fun PerformanceSelectionScreen(
     onPreviousWorkClick: () -> Unit = {},
     restoredState: PerformanceScreenSnapshot? = null,
     onScreenStateChange: (PerformanceScreenSnapshot) -> Unit = {},
-    browseSequence: List<String>? = null
+    browseSequence: List<String>? = null,
+    /** Backend performances of this work; when given, the bundled catalog is not used for the list. */
+    remoteTabs: RecommendationTabs? = null
 ) {
     val work = works.find { it.id == workId } ?: return
     val isServiceWork = AteppIds.compositionId(work.id) != null
     val isPlainListing = isServiceWork || serviceOnly
     val isHomePerformance = homePerformanceEntry && initialPerformanceId != null &&
-        serviceCatalog?.performanceByAndroidId(initialPerformanceId)?.workId == workId
-    val tabs = remember(workId, serviceCatalog, serviceOnly, initialPerformanceId) {
-        if (serviceOnly && !isServiceWork) {
+        if (remoteTabs != null) remoteTabs.all.any { it.performance.id == initialPerformanceId }
+        else serviceCatalog?.performanceByAndroidId(initialPerformanceId)?.workId == workId
+    val tabs = remember(workId, serviceCatalog, serviceOnly, initialPerformanceId, remoteTabs) {
+        if (remoteTabs != null) remoteTabs
+        else if (serviceOnly && !isServiceWork) {
             val demoAudio = mockPerformancesFor(work).filter {
                 it.id == initialPerformanceId && it.audioAssetPath != null
             }.map { PerformanceRecommendation(it, null, null, null, null, null) }
