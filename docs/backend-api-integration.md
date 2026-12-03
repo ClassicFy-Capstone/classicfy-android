@@ -6,7 +6,8 @@
 - 2단계 API: Health(`GET /health`), Composition 목록(`GET /api/v1/compositions`).
 - 3단계(완료): 실제 Supabase Auth 로그인·회원가입·세션 복원·로그아웃과 사용자 프로필 API(`POST /api/v1/users/me/initialize`, `GET`/`PATCH /api/v1/users/me`)가 앱 실행 경로에 연결되었다. 구조·설정·검증 결과는 [8장](#8-supabase-auth와-사용자-프로필-android-3단계)을 참고한다.
 - 4단계(완료): 실제 Catalog API 4종(작품 검색·작품 상세·작품별 연주 목록·연주 상세) 연동과 Backend ID 전환. [9장](#9-실제-카탈로그-연동과-id-전환-android-4단계)을 참고한다.
-- Cold Start·좋아요·추천은 아직 로컬 기능이다(5~6단계).
+- 5단계(완료): 좋아요 API 3종과 Cold Start API 2종 연동. 선호 데이터를 실제 서버에 저장·조회·복원한다. [10장](#10-좋아요와-cold-start-서버-연동-android-5단계)을 참고한다.
+- 실제 취향 분석과 개인화 추천은 6단계(AI 서버 연동)에서 연결한다.
 
 ## 2. 구조
 
@@ -106,7 +107,7 @@ val result = catalog.compositions(query = "chopin", eraGroup = EraGroupDto.ROMAN
 
 - Android 3단계: 완료(8장).
 - Android 4단계: 완료(9장).
-- Android 5단계: 좋아요, Cold Start 연동.
+- Android 5단계: 완료(10장).
 - Android 6단계: 개인화 추천 연동.
 
 ## 8. Supabase Auth와 사용자 프로필 (Android 3단계)
@@ -258,8 +259,8 @@ JVM 테스트: 422개 통과(MockWebServer·Fake 기반이며 실제 서버 검�
 1. 한국어 검색은 변환 JVM 테스트만 통과했다. 실제 한국어 UI 검색은 미검증이다.
 2. 한국어 복합 검색은 추가 구현 및 평가 범위에서 제외했다.
 3. 실제 Pagination 동작은 확인했으나 서버 `total`과 전체 결과의 일치 여부는 확인하지 않았다.
-4. Cold Start, 좋아요, 추천은 아직 로컬 기능이다.
-5. Cold Start 반복 표시(앱 재실행 시)와 완료 후 홈으로 이동하는 흐름은 5단계에서 검토한다.
+4. Cold Start·좋아요는 5단계에서 서버 연동했다(10장). 추천은 6단계에서 연동한다.
+5. Cold Start 반복 표시와 완료 후 이동 흐름은 5단계에서 수정했다(10.3).
 6. Instrumentation test는 컴파일만 확인했다(실행하지 않음).
 7. YouTube 재생은 대표 영상만 검증했다. 영상 삭제·임베드 제한은 외부 요인이다.
 8. 유휴 연결 문제는 제한된 재현 시험(유휴 90초, 위 횟수)에서 해결을 확인했다.
@@ -268,3 +269,90 @@ JVM 테스트: 422개 통과(MockWebServer·Fake 기반이며 실제 서버 검�
 
 - Android 5단계: 좋아요·Cold Start 서버 저장(실제 `performance_N`·`composition_N` ID 사용), Cold Start 흐름 정리.
 - Android 6단계: AI 서버 기반 개인화 추천 연동.
+
+## 10. 좋아요와 Cold Start 서버 연동 (Android 5단계)
+
+### 10.1 연동 API
+
+| API | 용도 |
+|---|---|
+| `PUT /api/v1/users/me/likes/{performanceID}` | 좋아요 등록(서버 상태 `isLiked`·`changed`·`createdAt` 반환) |
+| `DELETE /api/v1/users/me/likes/{performanceID}` | 좋아요 취소 |
+| `GET /api/v1/users/me/likes` | 좋아요 목록(작품명·작곡가·연주자·시대·등록 시각) |
+| `GET /api/v1/users/me/cold-start` | 시대별 상태(`isCompleted`·`canStart`·`hasEmbedding`·고정 A/B 질문) |
+| `POST /api/v1/users/me/cold-start/{eraGroup}/selection` | A/B 선택 저장(201 `changed:true`, 200 `changed:false`, 409 충돌) |
+
+- 구현: `TasteDto.kt`, `TasteRepository`(Backend ID 검증, 응답 계약 검증), `TasteServerSync.kt`(초기 병렬 조회·오류 문구), `TasteSessionState`(서버 상태 반영).
+- 모든 호출은 기존 `authorizedCall`로 세션에 묶인다. 이전 계정의 늦은 응답은 버린다.
+
+### 10.2 서버 기반 선호 데이터
+
+- 로그인 후 좋아요 목록과 Cold Start 상태를 서버에서 받아야 화면을 결정한다. 그 전에는 로딩 화면, 실패하면 오류 화면과 "다시 시도"를 표시한다. 실패를 빈 상태로 간주하지 않는다.
+- 좋아요·Cold Start 상태는 기기에 저장하지 않고 앱 실행마다 서버에서 복원한다.
+- 취향 탭은 서버 목록으로 표시한다. CSV에 없는 연주도 서버 메타데이터(작품명·연주자)로 표시할 수 있다(단위 테스트로만 확인).
+
+### 10.3 Cold Start 흐름
+
+- 최초 Cold Start: 완료된 시대가 없고 시작 가능한 시대가 있으면 시대 선택 화면을 띄운다. 시작 불가 시대는 비활성화하고, "잘 모르겠어요"는 시작 가능한 시대 중에서 고른다.
+- A/B 선택 POST 성공(201·200) 후 완료 화면을 유지하고, "추천 보러 가기"로 해당 시대 탐색에 들어간다. 재실행 시 Cold Start를 다시 띄우지 않는다.
+- 원인 수정: `startDestination`이 바뀌면 NavHost가 그래프를 재생성해 완료 화면이 홈으로 튀었다. 시작 화면을 `rememberSaveable`로 한 번만 계산한다.
+- MY 추가 시대: MY 카드에서 A/B를 진행하고 저장 후 MY로 돌아간다. 해당 시대 카드는 "취향 분석 준비 중"이 된다.
+- 같은 시대에 좋아요가 있으면 서버가 `canStart=false`를 준다. 카드에는 "준비 중"만 표시하고 진입시키지 않는다. 409 응답 시 안내 문구를 표시하고 상태를 다시 조회한다.
+- A/B 선택은 자동 좋아요하지 않는다.
+
+### 10.4 좋아요 실패 처리
+
+- 낙관적 업데이트: 탭 즉시 반영하고, 서버 응답이 오면 서버 상태로 맞춘다. 같은 연주의 요청이 진행 중이면 추가 탭을 무시한다.
+- 실패 시 이전 상태(등록 시각 포함)로 되돌리고 Snackbar로 알린다. Backend ID가 아닌 연주는 요청하지 않고 저장할 수 없다고 안내한다.
+- 취향 탭 "취향 연주에서 제외했어요" 다이얼로그: 취소 실패로 행이 복원되면 다이얼로그를 닫는다(아래 10.7). 정상 취소 시 다이얼로그와 "되돌리기"는 그대로다.
+
+### 10.5 CSV 의존성 제거 범위와 AI 미연결 상태
+
+- 서버로 전환: 좋아요 저장·목록·복원, Cold Start 완료 여부·시작 가능 여부, MY 카드 상태.
+- 앱 번들 유지: 홈 큐레이션, A/B 비교 연주 목록(서버 고정 질문과 같은 연주), 특징 태그, 하이라이트 목록.
+- MY의 mock 취향 분석·키워드는 제거했다. 입력(완료 또는 좋아요)이 있는 시대는 "취향 분석 준비 중"으로만 표시한다.
+- AI 서버 미연결 상태에서도 좋아요·Cold Start 저장과 복원은 동작한다(서버 임베딩 생성은 커밋 후 비동기). 실제 취향 분석과 개인화 추천은 6단계에서 연동한다.
+
+### 10.6 Backend 제약
+
+- Backend는 A/B에서 선택한 `performanceID` 자체를 조회 가능한 형태로 저장하지 않는다(완료 여부·임베딩만 노출). 앱은 이번 요청에서 저장한 선택만 세션 동안 기억하며, 재실행 후에는 "완료됨"만 알 수 있다.
+- `eraKeyword` 등 분석 결과는 서버가 제공하지 않으며 앱도 만들어 내지 않는다.
+
+### 10.7 검증 결과
+
+**단위·UI 테스트 (실제 서버 아님)**
+
+- STEP 2: `TasteRepositoryTest` 9개(MockWebServer), `TasteServerStateTest` 12개 추가. 전체 JVM 테스트 통과.
+- STEP 4: JVM 테스트 443개 통과. Instrumentation `TastePerformanceListScreenTest` 중 관련 3개 실행 통과(신규 `removalNoticeClosesWhenAFailedUnlikeIsRolledBack` 포함). Debug 빌드 성공.
+
+**실제 서버 검증 (STEP 3, 2026-12-03)**
+
+환경: 9.7과 같은 Backend·Supabase, 실서버 설정 Debug APK, `Pixel_9_API_35`, 기존 테스트 계정 A(업데이트 설치로 데이터 유지).
+
+| 항목 | 결과 |
+|---|---|
+| 서버 상태 조회 전 로딩, 이후 진입 화면 결정 | 통과 |
+| 최초 Cold Start(바로크) → 완료 화면 유지 → 탐색, 자동 좋아요 없음, 재실행 시 홈 | 통과 |
+| 작품 상세 좋아요 → 취향 탭 표시 → 재실행 후 유지 → 취소 → 재실행 후 서버 반영 | 통과 |
+| 취향 탭 "되돌리기" 후 재실행 시 서버에 좋아요 유지 | 통과 |
+| MY 추가 시대 Cold Start(고전주의) → MY 복귀, "준비 중", mock 키워드 없음 | 통과 |
+| 낭만·인상주의 좋아요 → 카드 진입 차단(재실행 후에도) → 취소 후 다시 시작 가능 | 통과 |
+| 오프라인 좋아요 취소 → 롤백 + Snackbar | 통과 |
+| 초기 조회 중 네트워크 차단 → 오류 화면 → 복구 후 다시 시도 성공 | 통과 |
+
+**생략한 검증과 사유 (완료로 간주하지 않음)**
+
+- 계정 A/B 선호 데이터 분리: 계정 B 로그인 정보가 없고 새 계정 생성을 하지 않았다. 단위 테스트로만 확인.
+- CSV에 없는 연주의 실서버 좋아요: UI에서 해당 연주를 쉽게 찾을 수 없었다. 단위 테스트로만 확인.
+- 실제 409 재현: 차단된 시대는 UI에서 진입할 수 없어 자연 재현이 불가능했다. 단위 테스트로만 확인.
+
+**다이얼로그 수정 (STEP 4)**
+
+- 결함: 오프라인 취소 실패 시 롤백·Snackbar는 정상이나 "제외했어요" 다이얼로그가 남았다.
+- 수정: `TastePerformanceListScreen`에서 대기 중인 제외 대상이 목록에 다시 나타나면(롤백) 다이얼로그를 닫는다. 상태 관리 구조는 바꾸지 않았다.
+- 실서버 확인: 정상 취소 시 다이얼로그 유지·되돌리기 동작, 오프라인 취소 시 좋아요 복원과 다이얼로그 닫힘. 검증용 좋아요는 정리했다.
+
+### 10.8 최종 상태와 후속 단계
+
+- 테스트 계정 A: 바로크·고전주의 Cold Start 완료(초기화하지 않음), 낭만·인상주의 미완료(6단계 AI 연동 검증용), 좋아요 0개.
+- Android 6단계: AI 서버 기반 취향 분석·개인화 추천 연동.

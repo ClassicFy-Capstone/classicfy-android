@@ -55,7 +55,13 @@ internal fun AbComparisonScreen(
     onBackClick: () -> Unit,
     onPlaybackStarted: () -> Unit,
     onComplete: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** The selection is being saved; the button stays disabled until the server answers. */
+    isSubmitting: Boolean = false,
+    /** Why the last save failed or why this comparison cannot be saved; null when nothing to say. */
+    message: String? = null,
+    /** False when the comparison may not be submitted (e.g. the server no longer allows it). */
+    canSubmit: Boolean = true
 ) {
     var attempt by remember(comparison) { mutableStateOf(AbComparisonAttempt()) }
     var activeSide by remember(comparison) { mutableStateOf<AbSide?>(null) }
@@ -185,14 +191,25 @@ internal fun AbComparisonScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            if (message != null) {
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    message,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = CompactUiSizes.secondary, lineHeight = 17.sp),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("ab_submit_message")
+                )
+            }
             Spacer(Modifier.height(20.dp))
             ColdStartCompactButton(
-                label = "선택 완료",
+                label = if (isSubmitting) "저장 중…" else "선택 완료",
                 onClick = {
                     val pair = comparison ?: return@ColdStartCompactButton
                     attempt.selectedPerformanceId(pair)?.let(onComplete)
                 },
-                enabled = comparison != null && attempt.canComplete && !alreadyCompleted,
+                enabled = comparison != null && attempt.canComplete && !alreadyCompleted &&
+                    canSubmit && !isSubmitting,
                 modifier = Modifier.fillMaxWidth()
             )
         }

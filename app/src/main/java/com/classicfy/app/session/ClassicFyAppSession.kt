@@ -28,6 +28,7 @@ import com.classicfy.app.data.remote.supabase.SupabaseClientFactory
 import com.classicfy.app.data.remote.supabase.SupabaseConfig
 import com.classicfy.app.data.remote.supabase.SupabaseConfigResult
 import com.classicfy.app.data.repository.CatalogRepository
+import com.classicfy.app.data.repository.TasteRepository
 import com.classicfy.app.data.repository.UserRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -81,7 +82,9 @@ class ClassicFyAppSession internal constructor(
     val profile: UserProfileCoordinator?,
     private val scope: CoroutineScope,
     /** Catalog calls bound to [auth]'s current session; null in an unconfigured build. */
-    val catalog: CatalogRepository? = null
+    val catalog: CatalogRepository? = null,
+    /** Likes and Cold Start calls bound to [auth]'s current session; null in an unconfigured build. */
+    val taste: TasteRepository? = null
 ) {
     private val started = AtomicBoolean(false)
     private val _restoreFinished = MutableStateFlow(auth == null)
@@ -252,7 +255,7 @@ class ClassicFyAppSession internal constructor(
 
         private fun assemble(auth: AuthSessionCoordinator, api: ClassicFyApi, scope: CoroutineScope) =
             ClassicFyAppSession(auth, UserProfileCoordinator(auth, UserRepository(api, auth), scope), scope,
-                CatalogRepository(api, auth))
+                CatalogRepository(api, auth), TasteRepository(api, auth))
     }
 }
 
