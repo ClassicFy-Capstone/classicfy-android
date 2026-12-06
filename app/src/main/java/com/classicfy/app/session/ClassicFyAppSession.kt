@@ -203,6 +203,11 @@ class ClassicFyAppSession internal constructor(
         if (profiles.updateNickname(pending.nickname) is ApiResult.Success) pendingNickname = null
     }
 
+    /** Reads the ready profile again; see [UserProfileCoordinator.refresh]. */
+    suspend fun refreshProfile() {
+        profile?.refresh()
+    }
+
     suspend fun updateNickname(nickname: String): ApiResult<UserProfileDto> =
         profile?.updateNickname(nickname) ?: ApiResult.Failure(ApiError.Configuration)
 

@@ -180,7 +180,12 @@ internal fun PerformanceSelectionScreen(
             RecommendationTabs(demoAudio, emptyList(), emptyList())
         } else recommendationsFor(work, serviceCatalog)
     }
-    val recommendations = if (isHomePerformance) {
+    // Backend ranking when the work came from the API; the bundled catalog keeps its old listing.
+    val personalization = tabs.personalization
+    val rankedSort = personalization?.personalized == true
+    val recommendations = if (personalization != null) {
+        personalizedStyleGroups(tabs.all, initialPerformanceId.takeIf { isHomePerformance })
+    } else if (isHomePerformance) {
         homePerformanceRecommendations(tabs.all, requireNotNull(initialPerformanceId))
     } else if (isPlainListing) {
         generalPerformanceRecommendations(tabs.all, workId)
@@ -227,8 +232,15 @@ internal fun PerformanceSelectionScreen(
     }
     val selected = recommendations.firstOrNull { it.second.performance.id == selectedId }?.second
         ?: recommendations.firstOrNull()?.second
-    val sortedAll = if (isPlainListing || sort == RecommendationSort.NEAR) tabs.all
+    val sortedAll = if (personalization != null) sortedByRank(tabs.all, sort)
+        else if (isPlainListing || sort == RecommendationSort.NEAR) tabs.all
         else tabs.all.asReversed()
+    // Without style buttons (not personalized) the Backend list is the screen itself.
+    val showAll = allMode || (personalization != null && recommendations.isEmpty())
+    // A keyed list would follow its first item to the other end after a sort change; once the new
+    // order is laid out it starts again from the top. A restored sort keeps its saved position.
+    var sortChangedByUser by remember(workId) { mutableStateOf(false) }
+    LaunchedEffect(sort) { if (sortChangedByUser) listScroll.scrollToItem(0) }
     var activeVideoController by remember(workId) { mutableStateOf<YouTubePlayerController?>(null) }
     val onVideoPlaybackStarted: (YouTubePlayerController) -> Unit = { started ->
         if (activeVideoController !== started) activeVideoController?.stop()
@@ -275,7 +287,7 @@ internal fun PerformanceSelectionScreen(
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
         Column(
             Modifier.weight(1f).fillMaxWidth()
-                .then(if (isPlainListing && allMode) Modifier
+                .then(if (isPlainListing && showAll) Modifier
                     else Modifier.verticalScroll(contentScroll))
                 .padding(bottom = if (isPlainListing) 8.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(if (isPlainListing) 4.dp else 12.dp)
@@ -322,7 +334,7 @@ internal fun PerformanceSelectionScreen(
                             playbackController.pause()
                         }
                     }
-                    if (allMode) PersonalizedSortControl(
+                    if (allMode && personalization == null) PersonalizedSortControl(
                         enabled = false, near = true, onClick = {},
                         modifier = Modifier.align(Alignment.End).padding(end = 24.dp))
                 }
@@ -352,7 +364,18 @@ internal fun PerformanceSelectionScreen(
                     .testTag("performance_tabs_divider"), thickness = 1.dp,
                     color = MaterialTheme.colorScheme.outline.copy(alpha = .35f))
             }
-            if (allMode && isPlainListing) {
+            if (showAll && isPlainListing && rankedSort) {
+                PersonalizedSortControl(enabled = true,
+                    near = sort == RecommendationSort.NEAR,
+                    onClick = {
+                        sort = if (sort == RecommendationSort.NEAR)
+                            RecommendationSort.FAR else RecommendationSort.NEAR
+                        sortChangedByUser = true
+                    },
+                    demo = false,
+                    modifier = Modifier.align(Alignment.End).padding(end = 24.dp))
+            }
+            if (showAll && isPlainListing) {
                 if (sortedAll.isEmpty()) {
                     Text("이 작품의 연주가 없습니다.", Modifier.padding(horizontal = 24.dp),
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -365,7 +388,7 @@ internal fun PerformanceSelectionScreen(
                         items(sortedAll, key = { it.performance.id }) { recommendation ->
                             Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                                 PerformerHeader(recommendation, favoriteIds, onFavoriteToggle,
-                                    featureTags = serviceCatalog?.featureTagsFor(recommendation.performance.id).orEmpty(),
+                                    featureTags = recommendation.performance.analysis.keywordTags(),
                                     favoriteEnabled = !serviceOnly || isServiceWork,
                                     expanded = expandedId == recommendation.performance.id,
                                     onExpand = {
@@ -406,7 +429,7 @@ internal fun PerformanceSelectionScreen(
                         key(recommendation.performance.id) {
                             Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
                                 PerformerHeader(recommendation, favoriteIds, onFavoriteToggle,
-                                    featureTags = serviceCatalog?.featureTagsFor(recommendation.performance.id).orEmpty(),
+                                    featureTags = recommendation.performance.analysis.keywordTags(),
                                     favoriteEnabled = !serviceOnly || isServiceWork,
                                     expanded = expandedId == recommendation.performance.id,
                                     onExpand = {
@@ -433,7 +456,7 @@ internal fun PerformanceSelectionScreen(
                 Column(Modifier.padding(horizontal = 24.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     PerformerHeader(selected, favoriteIds, onFavoriteToggle,
-                        featureTags = serviceCatalog?.featureTagsFor(selected.performance.id).orEmpty(),
+                        featureTags = selected.performance.analysis.keywordTags(),
                         favoriteEnabled = !serviceOnly || isServiceWork)
                     key(selected.performance.id) {
                         PerformancePlayback(selected, playbackController, onDirectPlay, onVideoPlaybackStarted)
@@ -516,7 +539,7 @@ private fun PerformerHeader(
     recommendation: PerformanceRecommendation,
     favoriteIds: Set<String>,
     onFavoriteToggle: (String) -> Unit,
-    featureTags: List<AteppFeatureTag> = emptyList(),
+    featureTags: List<PerformanceKeywordTag> = emptyList(),
     favoriteEnabled: Boolean = true,
     expanded: Boolean? = null,
     onExpand: () -> Unit = {}
@@ -566,7 +589,7 @@ private fun PerformerHeader(
                         verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         featureTags.forEach { tag ->
                             Text(tag.label,
-                                modifier = Modifier.testTag("feature_tag_${performance.id}_${tag.feature.name}"),
+                                modifier = Modifier.testTag("feature_tag_${performance.id}_${tag.axis.name}"),
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontSize = CompactUiSizes.featureTag),
                                 color = MaterialTheme.colorScheme.primary)
@@ -611,7 +634,7 @@ private fun PerformerHeader(
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
             featureTags.forEach { tag ->
                 Text(tag.label,
-                    modifier = Modifier.testTag("feature_tag_${performance.id}_${tag.feature.name}"),
+                    modifier = Modifier.testTag("feature_tag_${performance.id}_${tag.axis.name}"),
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontSize = CompactUiSizes.featureTag),
                     color = MaterialTheme.colorScheme.primary)
@@ -626,7 +649,9 @@ private fun PersonalizedSortControl(
     enabled: Boolean,
     near: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Fixed demonstration scores (mock works); false for the Backend ranking. */
+    demo: Boolean = true
 ) {
     val label = buildAnnotatedString {
         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("내 스타일과") }
@@ -648,7 +673,7 @@ private fun PersonalizedSortControl(
                 Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null,
                     modifier = Modifier.size(14.dp).rotate(90f), tint = color)
             }
-            if (enabled) Text("데모 정렬",
+            if (enabled && demo) Text("데모 정렬",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = color)
         }
     }

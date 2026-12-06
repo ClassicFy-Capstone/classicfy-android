@@ -33,15 +33,15 @@ class AbComparisonCatalogTest {
     )
 
     private val expected = listOf(
-        ExpectedPair(TasteEraGroup.BAROQUE, "composition_397", "397",
-            "performance_2075", "performance_2077", "Th8hYK-E7io", "O2JpZCaipIU",
-            295.2031, 330.6333, 286.8372, 318.0352),
-        ExpectedPair(TasteEraGroup.CLASSICAL, "composition_1155", "1155",
-            "performance_5753", "performance_5755", "s36kwRwMIrE", "ahkIj0Z38Mk",
-            452.6815, 488.3696, 428.3159, 463.2450),
-        ExpectedPair(TasteEraGroup.ROMANTIC_IMPRESSIONIST, "composition_76", "76",
-            "performance_206", "performance_220", "tnnJUe4r6uo", "g5MQyldBHvw",
-            6.9174, 22.4518, 7.8529, 25.8249)
+        ExpectedPair(TasteEraGroup.BAROQUE, "composition_555", "555",
+            "performance_2686", "performance_2689", "p1CGz7iSK5g", "2MhEtQLDM90",
+            52.9479, 82.1667, 31.582, 49.3776),
+        ExpectedPair(TasteEraGroup.CLASSICAL, "composition_1190", "1190",
+            "performance_6523", "performance_6539", "6gg0w7YtrPI", "vlEOE07m9HY",
+            385.9249, 416.48, 347.4074, 371.3239),
+        ExpectedPair(TasteEraGroup.ROMANTIC_IMPRESSIONIST, "composition_274", "274",
+            "performance_1391", "performance_1392", "yCX2S-DbS24", "u8tMlDJ9Klo",
+            33.6046, 46.0226, 37.1198, 51.32)
     )
 
     @Test fun eachEraHasItsSelectedServicePairAndOriginalVideoMetadata() {
@@ -53,10 +53,9 @@ class AbComparisonCatalogTest {
             assertEquals(item.era, pair.eraGroup)
             assertEquals(item.workId, pair.workId)
             assertEquals(item.era, service.works.single { it.id == item.workId }.tasteEraGroup)
-            val firstServiceWorkId = if (item.era == TasteEraGroup.ROMANTIC_IMPRESSIONIST)
-                "composition_655" else item.workId
-            assertEquals(firstServiceWorkId, service.catalogWorks
-                .first { it.tasteEraGroup == item.era }.id)
+            // In the bundled catalog the A/B work is the first service work of its era. (Server mode
+            // never navigates by this order: MY A/B completion returns to MY.)
+            assertEquals(item.workId, service.catalogWorks.first { it.tasteEraGroup == item.era }.id)
             assertEquals(item.aId, pair.performanceAId)
             assertEquals(item.bId, pair.performanceBId)
             assertNotEquals(pair.performanceAId, pair.performanceBId)
@@ -155,16 +154,36 @@ class AbComparisonCatalogTest {
             }
         }
         state.completeColdStart(InitialEraChoice.ROMANTIC_IMPRESSIONIST,
-            TasteEraGroup.ROMANTIC_IMPRESSIONIST, "performance_206")
+            TasteEraGroup.ROMANTIC_IMPRESSIONIST, "performance_1391")
         assertThrows(IllegalArgumentException::class.java) {
-            state.recordCompletedAb(TasteEraGroup.ROMANTIC_IMPRESSIONIST, "performance_220")
+            state.recordCompletedAb(TasteEraGroup.ROMANTIC_IMPRESSIONIST, "performance_1392")
         }
         assertThrows(IllegalArgumentException::class.java) {
             state.completeColdStart(InitialEraChoice.ROMANTIC_IMPRESSIONIST,
-                TasteEraGroup.ROMANTIC_IMPRESSIONIST, "performance_220")
+                TasteEraGroup.ROMANTIC_IMPRESSIONIST, "performance_1392")
         }
-        assertEquals("performance_206",
+        assertEquals("performance_1391",
             state.completedAbByEra[TasteEraGroup.ROMANTIC_IMPRESSIONIST]?.performanceId)
-        assertEquals("performance_206", state.coldStartRecord?.preference?.performanceId)
+        assertEquals("performance_1391", state.coldStartRecord?.preference?.performanceId)
+    }
+
+    @Test fun previousOptionsAreRestoreOnlyForTheirOwnEraAndStayInTheCatalog() {
+        val previous = mapOf(
+            TasteEraGroup.BAROQUE to listOf("performance_2075", "performance_2077"),
+            TasteEraGroup.CLASSICAL to listOf("performance_5753", "performance_5755"),
+            TasteEraGroup.ROMANTIC_IMPRESSIONIST to listOf("performance_206", "performance_220"))
+        previous.forEach { (era, ids) ->
+            val pair = requireNotNull(comparisonFor(era, service))
+            ids.forEach { id ->
+                assertTrue(isPreviousAbOption(era, id))
+                assertFalse(id == pair.performanceAId || id == pair.performanceBId) // never asked again
+                TasteEraGroup.activeEntries.filter { it != era }.forEach { other -> assertFalse(isPreviousAbOption(other, id)) }
+                // MY detail can still show the earlier selection's work, artist and video.
+                assertNotNull(service.performanceByAndroidId(id))
+                assertNotNull(service.metadataFor(id))
+            }
+            assertFalse(isPreviousAbOption(era, pair.performanceAId))
+            assertFalse(isPreviousAbOption(era, pair.performanceBId))
+        }
     }
 }

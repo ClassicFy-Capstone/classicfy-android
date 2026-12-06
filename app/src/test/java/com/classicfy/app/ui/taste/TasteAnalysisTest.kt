@@ -22,7 +22,7 @@ class TasteAnalysisTest {
         assertEquals(TasteAnalysisSource.MOCK, result.source)
         assertEquals(ids, result.comparedPerformanceIds)
         assertEquals(listOf(TasteAxis.ENERGY, TasteAxis.RUBATO, TasteAxis.CONNECTION),
-            result.axes.map { it.keyword.axis })
+            result.axes.map { it.axis })
         assertEquals(listOf(TasteFeature.TEMPO, TasteFeature.DYNAMICS),
             result.axes[0].features.map { it.feature })
         assertEquals(listOf(TasteFeature.RUBATO),

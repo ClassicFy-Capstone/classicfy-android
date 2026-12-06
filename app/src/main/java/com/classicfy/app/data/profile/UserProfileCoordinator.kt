@@ -73,6 +73,19 @@ class UserProfileCoordinator(
         result
     }
 
+    /**
+     * Reads the profile again (`GET /users/me`), for values the Backend changes later such as
+     * eraKeyword. Only while the profile is Ready for this session; on failure the previous
+     * profile stays. Never retried or repeated by itself.
+     */
+    suspend fun refresh(): ApiResult<UserProfileDto>? = calls.withLock {
+        currentProfile() ?: return@withLock null
+        val gen = auth.currentGeneration()
+        val result = repository.get()
+        if (result is ApiResult.Success) set(gen, ProfileState.Ready(result.data))
+        result
+    }
+
     /** On failure the previous state (and profile) stays as it was. */
     suspend fun updateNickname(nickname: String): ApiResult<UserProfileDto> = calls.withLock {
         val gen = auth.currentGeneration()

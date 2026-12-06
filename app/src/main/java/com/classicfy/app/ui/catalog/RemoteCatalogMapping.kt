@@ -4,6 +4,7 @@ import com.classicfy.app.data.atepp.AteppIds
 import com.classicfy.app.data.remote.dto.CompositionDto
 import com.classicfy.app.data.remote.dto.EraGroupDto
 import com.classicfy.app.data.remote.dto.PerformanceSummaryDto
+import com.classicfy.app.data.taste.PerformanceAnalysis
 import com.classicfy.app.ui.screen.performance.AteppPlaybackState
 import com.classicfy.app.ui.screen.performance.AteppReviewedHighlights
 import com.classicfy.app.ui.screen.performance.PerformanceItem
@@ -51,7 +52,8 @@ internal fun PerformanceSummaryDto.toRecommendation(
         performer = artistName?.takeIf(String::isNotBlank) ?: UNKNOWN_ARTIST,
         ateppPerfId = sourcePerfId,
         albumTitle = albumName?.takeIf(String::isNotBlank),
-        trackDurationSeconds = fullDurationSeconds?.takeIf { it.isFinite() && it > 0.0 }
+        trackDurationSeconds = fullDurationSeconds?.takeIf { it.isFinite() && it > 0.0 },
+        analysis = PerformanceAnalysis.from(features, keywords)
     )
     val videoId = youtubeVideoID?.takeIf(String::isNotBlank)
     val state = when {

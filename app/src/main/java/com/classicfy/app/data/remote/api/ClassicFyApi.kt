@@ -14,6 +14,7 @@ import com.classicfy.app.data.remote.dto.LikeMutationDto
 import com.classicfy.app.data.remote.dto.NicknameUpdateDto
 import com.classicfy.app.data.remote.dto.PerformanceDetailDto
 import com.classicfy.app.data.remote.dto.PerformanceListDto
+import com.classicfy.app.data.remote.dto.RecommendationResponseDto
 import com.classicfy.app.data.remote.dto.UserProfileDto
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -69,6 +70,17 @@ interface ClassicFyApi {
         @Path("compositionId") compositionId: String,
         @Tag binding: SessionBinding? = null
     ): PerformanceListDto
+
+    /**
+     * Every performance of one composition ranked for the caller (Backend cosine similarity to the
+     * caller's era embedding). Personalization unavailable is still 200 with the whole list.
+     */
+    @RequiresAuth
+    @GET("api/v1/compositions/{compositionId}/recommendations")
+    suspend fun compositionRecommendations(
+        @Path("compositionId") compositionId: String,
+        @Tag binding: SessionBinding? = null
+    ): RecommendationResponseDto
 
     /** One performance by its Backend ID (`performance_N`); 404 when it does not exist. */
     @RequiresAuth

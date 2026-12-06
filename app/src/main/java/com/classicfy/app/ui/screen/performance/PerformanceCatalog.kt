@@ -1,6 +1,7 @@
 package com.classicfy.app.ui.screen.performance
 
 import com.classicfy.app.data.atepp.AteppIds
+import com.classicfy.app.data.taste.PerformanceAnalysis
 import com.classicfy.app.ui.screen.search.Work
 import com.classicfy.app.ui.screen.search.mockWorks
 
@@ -16,7 +17,9 @@ internal data class PerformanceItem(
     val audioAssetPath: String? = null,
     val ateppPerfId: String? = null,
     val albumTitle: String? = null,
-    val trackDurationSeconds: Double? = null
+    val trackDurationSeconds: Double? = null,
+    /** This performance's own Backend features/keywords; null when the Backend has none. */
+    val analysis: PerformanceAnalysis? = null
 )
 
 private data class MockReason(val short: String, val detailed: String)

@@ -86,6 +86,7 @@ fun ClassicFyApp(
                 account = gate,
                 startAtHome = startAtHome,
                 onUpdateNickname = session::updateNickname,
+                onRefreshProfile = session::refreshProfile,
                 onSignOut = {
                     startAtHome = false
                     scope.launch { session.signOut() }

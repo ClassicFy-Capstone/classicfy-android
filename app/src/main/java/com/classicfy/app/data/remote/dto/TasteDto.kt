@@ -26,7 +26,10 @@ data class LikedPerformanceDto(
     val artistID: String,
     val artistName: String?,
     val eraGroup: EraGroupDto,
-    val createdAt: String
+    val createdAt: String,
+    /** The liked performance's own analysis data; null while the Backend has none. */
+    val features: PerformanceFeaturesDto? = null,
+    val keywords: PerformanceKeywordsDto? = null
 )
 
 /** Backend `LikeListResponse`, newest first; [total] equals `items.size`. */
@@ -58,7 +61,13 @@ data class ColdStartEraDto(
     val canStart: Boolean,
     val hasEmbedding: Boolean,
     val reason: String?,
-    val question: ColdStartQuestionDto
+    val question: ColdStartQuestionDto,
+    /**
+     * The approved option chosen in a completed era, recovered by the Backend from the stored initial
+     * vector. Null when the era is not completed, the selection cannot be recovered exactly, or an
+     * older Backend does not send the field: null alone never means "no selection was made".
+     */
+    val selectedPerformanceID: String? = null
 )
 
 /** `GET /api/v1/users/me/cold-start`: the three eras in isEraColdStart order. */

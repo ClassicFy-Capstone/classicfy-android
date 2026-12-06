@@ -57,20 +57,35 @@ private data class SelectedPerformance(
     val endSeconds: Double
 )
 
+/** The current A/B questions (same IDs as the Backend's COLD_START_QUESTIONS), A then B. */
 private val configuredPairs = mapOf(
     TasteEraGroup.BAROQUE to (
-        SelectedPerformance("performance_2075", "02075", "Th8hYK-E7io", 295.2031, 330.6333) to
-            SelectedPerformance("performance_2077", "02077", "O2JpZCaipIU", 286.8372, 318.0352)
+        SelectedPerformance("performance_2686", "02686", "p1CGz7iSK5g", 52.9479, 82.1667) to
+            SelectedPerformance("performance_2689", "02689", "2MhEtQLDM90", 31.582, 49.3776)
     ),
     TasteEraGroup.CLASSICAL to (
-        SelectedPerformance("performance_5753", "05753", "s36kwRwMIrE", 452.6815, 488.3696) to
-            SelectedPerformance("performance_5755", "05755", "ahkIj0Z38Mk", 428.3159, 463.2450)
+        SelectedPerformance("performance_6523", "06523", "6gg0w7YtrPI", 385.9249, 416.48) to
+            SelectedPerformance("performance_6539", "06539", "vlEOE07m9HY", 347.4074, 371.3239)
     ),
     TasteEraGroup.ROMANTIC_IMPRESSIONIST to (
-        SelectedPerformance("performance_206", "00206", "tnnJUe4r6uo", 6.9174, 22.4518) to
-            SelectedPerformance("performance_220", "00220", "g5MQyldBHvw", 7.8529, 25.8249)
+        SelectedPerformance("performance_1391", "01391", "yCX2S-DbS24", 33.6046, 46.0226) to
+            SelectedPerformance("performance_1392", "01392", "u8tMlDJ9Klo", 37.1198, 51.32)
     )
 )
+
+/**
+ * Options of the A/B questions served before the current ones (Backend PREVIOUS_QUESTIONS). They are
+ * never shown or submitted again; an existing record may still report one as its selection.
+ */
+private val previousOptionIds = mapOf(
+    TasteEraGroup.BAROQUE to setOf("performance_2075", "performance_2077"),
+    TasteEraGroup.CLASSICAL to setOf("performance_5753", "performance_5755"),
+    TasteEraGroup.ROMANTIC_IMPRESSIONIST to setOf("performance_206", "performance_220")
+)
+
+/** True for a previous (restore-only) A/B option of [eraGroup]. */
+internal fun isPreviousAbOption(eraGroup: TasteEraGroup, performanceId: String): Boolean =
+    performanceId in previousOptionIds[eraGroup].orEmpty()
 
 private fun verifiedMetadata(
     selected: SelectedPerformance,

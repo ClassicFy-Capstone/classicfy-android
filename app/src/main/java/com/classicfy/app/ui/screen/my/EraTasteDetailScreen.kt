@@ -61,6 +61,7 @@ import com.classicfy.app.ui.taste.TasteAxis
 import com.classicfy.app.ui.taste.TasteAxisResult
 import com.classicfy.app.ui.taste.TasteEraGroup
 import com.classicfy.app.ui.taste.TasteFeaturePosition
+import com.classicfy.app.ui.taste.displayName
 import com.classicfy.app.ui.taste.indicatorColor
 import com.classicfy.app.ui.taste.opposite
 
@@ -101,60 +102,65 @@ internal fun EraTasteDetailScreen(
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                val emphasis = SpanStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                val connector = SpanStyle(fontSize = 16.sp, fontWeight = FontWeight.Normal)
-                val intro = buildAnnotatedString {
-                    withStyle(emphasis) { append(nickname) }
-                    withStyle(connector) { append("님은 ") }
-                    withStyle(emphasis) { append(eraGroup.displayName()) }
-                    withStyle(connector) { append("에서") }
-                }
-                Text(intro,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 16.sp, lineHeight = 30.sp, fontWeight = FontWeight.Normal
-                    ), color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.testTag("taste_summary_intro"))
-                val keywordLine = buildAnnotatedString {
-                    result.axes.forEachIndexed { index, axis ->
-                        if (index > 0) append(" ")
-                        withStyle(SpanStyle(color = axis.keyword.color,
-                            fontSize = 20.sp, fontWeight = FontWeight.Bold)) {
-                            append(axis.keyword.label)
+                // All three axes without a keyword: the summary sentence is left out entirely.
+                val keywords = result.axes.mapNotNull { it.keyword }
+                if (keywords.isNotEmpty()) {
+                    val emphasis = SpanStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    val connector = SpanStyle(fontSize = 16.sp, fontWeight = FontWeight.Normal)
+                    val intro = buildAnnotatedString {
+                        withStyle(emphasis) { append(nickname) }
+                        withStyle(connector) { append("님은 ") }
+                        withStyle(emphasis) { append(eraGroup.displayName()) }
+                        withStyle(connector) { append("에서") }
+                    }
+                    Text(intro,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 16.sp, lineHeight = 30.sp, fontWeight = FontWeight.Normal
+                        ), color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.testTag("taste_summary_intro"))
+                    val keywordLine = buildAnnotatedString {
+                        keywords.forEachIndexed { index, keyword ->
+                            if (index > 0) append(" ")
+                            withStyle(SpanStyle(color = keyword.color,
+                                fontSize = 20.sp, fontWeight = FontWeight.Bold)) {
+                                append(keyword.label)
+                            }
                         }
                     }
+                    Text(keywordLine, style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 20.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold
+                    ), color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.testTag("taste_summary_keywords"))
+                    Text("연주를 좋아해요", style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal
+                    ), color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.testTag("taste_summary_ending"))
+                    Spacer(Modifier.height(18.dp))
                 }
-                Text(keywordLine, style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 20.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold
-                ), color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.testTag("taste_summary_keywords"))
-                Text("연주를 좋아해요", style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.Normal
-                ), color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.testTag("taste_summary_ending"))
-                Spacer(Modifier.height(18.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f))
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically) {
                     result.axes.forEachIndexed { index, axis ->
-                        val selected = selectedAxis == axis.keyword.axis
+                        val selected = selectedAxis == axis.axis
                         Box(Modifier.weight(1f).heightIn(min = 48.dp).selectable(
                             selected = selected, role = Role.Tab
                         ) {
-                            selectedAxis = axis.keyword.axis
-                        }.testTag("taste_axis_${axis.keyword.axis.name}"),
+                            selectedAxis = axis.axis
+                        }.testTag("taste_axis_${axis.axis.name}"),
                             contentAlignment = Alignment.Center) {
-                            Text(axis.keyword.label,
+                            // An axis without an era keyword is labelled with its axis name (not a keyword).
+                            Text(axis.keyword?.label ?: axis.axis.displayName(),
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontSize = 14.sp, lineHeight = 20.sp,
                                     fontWeight = if (selected) FontWeight.Bold
                                     else FontWeight.Medium
                                 ),
-                                color = if (selected) axis.keyword.color
+                                color = if (selected) axis.keyword?.color ?: MaterialTheme.colorScheme.onBackground
                                     else MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.padding(horizontal = 2.dp)
-                                    .testTag("taste_axis_label_${axis.keyword.axis.name}"))
+                                    .testTag("taste_axis_label_${axis.axis.name}"))
                         }
                         if (index < result.axes.lastIndex) {
                             Box(Modifier.width(1.dp).height(18.dp)
@@ -171,13 +177,13 @@ internal fun EraTasteDetailScreen(
                         fontSize = 14.sp, lineHeight = 20.sp),
                     color = MaterialTheme.colorScheme.onBackground)
                 Spacer(Modifier.height(8.dp))
-                val axis = result.axes.first { it.keyword.axis == selectedAxis }
+                val axis = result.axes.first { it.axis == selectedAxis }
                 val counts = if (result.source == TasteAnalysisSource.MOCK) {
                     "초기 A/B에서 선택한 연주 ${result.comparedPerformanceIds.size}개"
-                } else if (axis.preferredPerformanceCount != null &&
+                } else if (axis.countKeyword != null && axis.preferredPerformanceCount != null &&
                     axis.oppositePerformanceCount != null) {
-                    "${axis.keyword.label} 연주 ${axis.preferredPerformanceCount}개 | " +
-                        "${axis.keyword.opposite().label} 연주 ${axis.oppositePerformanceCount}개"
+                    "${axis.countKeyword.label} 연주 ${axis.preferredPerformanceCount}개 | " +
+                        "${axis.countKeyword.opposite().label} 연주 ${axis.oppositePerformanceCount}개"
                 } else "연주 개수 정보가 준비 중이에요."
                 Text(counts,
                     style = MaterialTheme.typography.bodyMedium.copy(
@@ -263,7 +269,7 @@ private fun PerformanceAnalysisRow(
                 .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
                 .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp)) {
-                axis.features.forEach { position ->
+                axis.featuresFor(performance.id).forEach { position ->
                     FeaturePositionDisplay(position)
                 }
             }

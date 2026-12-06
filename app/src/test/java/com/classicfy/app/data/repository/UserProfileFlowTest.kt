@@ -359,6 +359,27 @@ class UserProfileFlowTest {
         assertEquals("Bach Fan", (profile.state.value as ProfileState.Ready).profile.nickname)
     }
 
+    @Test fun refreshReadsTheProfileAgainOnlyWhenReadyAndKeepsItOnFailure() = test {
+        signIn(session(USER_A, 1))
+        assertNull("nothing to refresh before the profile is ready", profile.refresh())
+        assertEquals(0, server.requestCount)
+        server.enqueue(json(profileJson()))
+        profile.initialize()
+        assertNull(profile.currentProfile()!!.eraKeyword) // not computed yet
+        val keywords = """[["차분한",null,"또렷한"],[null,null,null],[null,"밀당하는",null]]"""
+        server.enqueue(json(profileJson(eraKeyword = keywords)))
+        assertTrue(profile.refresh() is ApiResult.Success)
+        assertEquals(listOf("차분한", null, "또렷한"), profile.currentProfile()!!.eraKeyword!![0])
+        take(); assertEquals("GET", take().method)
+        server.enqueue(json("""{"detail":"Internal server error"}""", 500))
+        assertTrue(profile.refresh() is ApiResult.Failure)
+        assertEquals(listOf("차분한", null, "또렷한"), profile.currentProfile()!!.eraKeyword!![0])
+        // Another account never sees A's keywords.
+        signIn(session(USER_B, 1))
+        assertNull(profile.currentProfile())
+        assertNull(profile.refresh())
+    }
+
     @Test fun signOutAndUserSwitchClearTheProfile() = test {
         signIn(session(USER_A, 1))
         server.enqueue(json(profileJson(nickname = "A")))

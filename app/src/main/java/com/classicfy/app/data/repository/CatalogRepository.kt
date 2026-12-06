@@ -8,6 +8,8 @@ import com.classicfy.app.data.remote.dto.CompositionPageDto
 import com.classicfy.app.data.remote.dto.EraGroupDto
 import com.classicfy.app.data.remote.dto.PerformanceDetailDto
 import com.classicfy.app.data.remote.dto.PerformanceListDto
+import com.classicfy.app.data.remote.dto.RecommendationResponseDto
+import com.classicfy.app.data.remote.result.ApiError
 import com.classicfy.app.data.remote.result.ApiResult
 import com.classicfy.app.data.remote.result.executeApiCall
 
@@ -40,6 +42,14 @@ class CatalogRepository(
 
     suspend fun compositionPerformances(compositionId: String): ApiResult<PerformanceListDto> =
         call { api.compositionPerformances(compositionId, it) }
+
+    /** A response that breaks the documented invariants is a [ApiError.ResponseContract] failure. */
+    suspend fun compositionRecommendations(compositionId: String): ApiResult<RecommendationResponseDto> =
+        when (val result = call { api.compositionRecommendations(compositionId, it) }) {
+            is ApiResult.Success -> if (RecommendationResponseDto.isValid(result.data, compositionId)) result
+                else ApiResult.Failure(ApiError.ResponseContract)
+            is ApiResult.Failure -> result
+        }
 
     suspend fun performance(performanceId: String): ApiResult<PerformanceDetailDto> =
         call { api.performance(performanceId, it) }

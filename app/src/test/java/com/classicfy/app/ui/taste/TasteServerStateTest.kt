@@ -178,4 +178,45 @@ class TasteServerStateTest {
         assertEquals(TasteAnalysisStatus.EMPTY, blocked.status)
         assertFalse(blocked.canStartAb)
     }
+
+    /** L-1: only the last unlike of an era without an A/B record asks the Backend again. */
+    @Test fun onlyTheLastUnlikeOfAnEraWithoutAbRechecksAndAStaleAnswerIsDropped() {
+        val blocked = status(
+            baroque = era(EraGroupDto.BAROQUE, canStart = false, embedding = true),
+            romantic = era(EraGroupDto.ROMANTIC_IMPRESSIONIST, completed = true))
+        val state = TasteSessionState().apply {
+            applyServerSnapshot(likes(
+                liked("performance_901", EraGroupDto.BAROQUE, "2026-12-01T10:00:00Z"),
+                liked("performance_902", EraGroupDto.BAROQUE, "2026-12-01T10:00:01Z"),
+                liked("performance_903", EraGroupDto.ROMANTIC_IMPRESSIONIST, "2026-12-01T10:00:02Z")), blocked)
+        }
+        fun unlike(id: String) {
+            assertTrue(state.beginLikeChange(id, false))
+            state.finishLikeChange(id, LikeMutationDto(id, false, true, null))
+        }
+        unlike("performance_901")
+        assertNull("a like of the era remains", state.eraToRecheckAfterUnlike("performance_901"))
+        unlike("performance_903")
+        assertNull("A/B era keeps its selection", state.eraToRecheckAfterUnlike("performance_903"))
+        // Another unlike of the era still in flight: wait for that one.
+        assertTrue(state.beginLikeChange("performance_902", false))
+        assertNull(state.eraToRecheckAfterUnlike("performance_901"))
+        state.finishLikeChange("performance_902", LikeMutationDto("performance_902", false, true, null))
+        assertEquals(TasteEraGroup.BAROQUE, state.eraToRecheckAfterUnlike("performance_902"))
+        assertFalse("not before the Backend says so", state.canStartAb(TasteEraGroup.BAROQUE))
+
+        // An answer read before a newer state change is dropped; a current one is applied.
+        val readFrom = state.coldStartByEra
+        state.recordServerColdStart(TasteEraGroup.CLASSICAL, "performance_2", null)
+        assertFalse(state.applyColdStartStatusIfCurrent(readFrom, status()))
+        assertTrue(state.isAbCompleted(TasteEraGroup.CLASSICAL))
+        assertFalse(state.canStartAb(TasteEraGroup.BAROQUE))
+        val afterUnlike = status(classical = era(EraGroupDto.CLASSICAL_TRANSITION, completed = true),
+            romantic = era(EraGroupDto.ROMANTIC_IMPRESSIONIST, completed = true))
+        assertTrue(state.applyColdStartStatusIfCurrent(state.coldStartByEra, afterUnlike))
+        assertTrue(state.canStartAb(TasteEraGroup.BAROQUE))
+        assertFalse(state.hasTaste(TasteEraGroup.BAROQUE))
+        assertNull("already startable", state.eraToRecheckAfterUnlike("performance_902"))
+        assertFalse(state.canStartAb(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
+    }
 }

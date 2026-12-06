@@ -69,13 +69,31 @@ internal fun TasteFeaturePosition.indicatorColor(neutral: Color): Color? =
         }
     }
 
+/**
+ * One axis of a result. [keyword] is null when the axis has no keyword (a real era keyword can be
+ * null); [axis] then names the axis. [features] are shown for every performance unless
+ * [performanceFeatures] has that performance's own positions. [preferredPerformanceCount] counts
+ * [countKeyword], [oppositePerformanceCount] its opposite.
+ */
 internal data class TasteAxisResult(
-    val keyword: TasteKeyword,
+    val keyword: TasteKeyword?,
     val features: List<TasteFeaturePosition>,
     val preferredPerformanceCount: Int? = null,
     val oppositePerformanceCount: Int? = null,
-    val explanation: String? = null
-)
+    val explanation: String? = null,
+    val axis: TasteAxis = requireNotNull(keyword) { "An axis without a keyword must be named" }.axis,
+    val countKeyword: TasteKeyword? = keyword,
+    val performanceFeatures: Map<String, List<TasteFeaturePosition>> = emptyMap()
+) {
+    init {
+        require(keyword == null || keyword.axis == axis) { "The keyword must belong to its axis" }
+        require(countKeyword == null || countKeyword.axis == axis) { "The counted keyword must belong to its axis" }
+    }
+
+    /** The positions shown for [performanceId]: its own when known, else the axis' [features]. */
+    fun featuresFor(performanceId: String): List<TasteFeaturePosition> =
+        performanceFeatures[performanceId] ?: features
+}
 
 internal data class TasteAnalysisResult(
     val eraGroup: TasteEraGroup,
@@ -84,7 +102,7 @@ internal data class TasteAnalysisResult(
     val axes: List<TasteAxisResult>
 ) {
     init {
-        require(axes.map { it.keyword.axis } == TasteAxis.entries) {
+        require(axes.map { it.axis } == TasteAxis.entries) {
             "A result must provide the three taste axes in display order"
         }
     }
@@ -100,11 +118,21 @@ internal data class EraTasteUiState(
     val performanceIds: Set<String>,
     val result: TasteAnalysisResult? = null,
     val hasInput: Boolean = performanceIds.isNotEmpty(),
-    val canStartAb: Boolean = true
+    val canStartAb: Boolean = true,
+    /**
+     * The Backend's keywords of this era (eraKeyword) in axis order, only the axes that have one.
+     * Null when the Backend has none to show (not computed yet, malformed, no input); an empty
+     * list when it computed the era and no axis has a keyword. Never filled in or derived here.
+     */
+    val serverKeywords: List<TasteKeyword>? = null
 ) {
     val resultPerformanceIds: Set<String> get() = result?.comparedPerformanceIds ?: performanceIds
+    /** The keywords a card shows: the analysis result's, else the Backend's era keywords. */
+    val displayKeywords: List<TasteKeyword>
+        get() = result?.axes?.mapNotNull { it.keyword } ?: serverKeywords.orEmpty()
     val status: TasteAnalysisStatus get() = when {
         !hasInput && performanceIds.isEmpty() -> TasteAnalysisStatus.EMPTY
+        result == null && serverKeywords != null -> TasteAnalysisStatus.REAL_READY
         result == null -> TasteAnalysisStatus.PENDING
         result.source == TasteAnalysisSource.MOCK -> TasteAnalysisStatus.MOCK_READY
         else -> TasteAnalysisStatus.REAL_READY

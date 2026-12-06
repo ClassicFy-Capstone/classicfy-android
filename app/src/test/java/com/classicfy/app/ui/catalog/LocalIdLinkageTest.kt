@@ -41,10 +41,11 @@ class LocalIdLinkageTest {
         val firstByEra = TasteEraGroup.activeEntries.associateWith { era ->
             service.catalogWorks.first { it.tasteEraGroup == era }.id
         }
-        assertEquals(mapOf(TasteEraGroup.BAROQUE to "composition_397",
-            TasteEraGroup.CLASSICAL to "composition_1155",
-            // The mapped Clair de lune work keeps its existing era and catalog position.
-            TasteEraGroup.ROMANTIC_IMPRESSIONIST to "composition_655"), firstByEra)
+        // Bundled catalog order only: the current A/B works come first in their era (before the mapped
+        // Clair de lune work). This is not a navigation target in server mode.
+        assertEquals(mapOf(TasteEraGroup.BAROQUE to "composition_555",
+            TasteEraGroup.CLASSICAL to "composition_1190",
+            TasteEraGroup.ROMANTIC_IMPRESSIONIST to "composition_274"), firstByEra)
     }
 
     @Test fun featureTagsAndReviewsAreFoundByBackendPerformanceId() {

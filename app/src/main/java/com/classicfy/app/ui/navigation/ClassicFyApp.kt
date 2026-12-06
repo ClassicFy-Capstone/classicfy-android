@@ -49,6 +49,10 @@ import com.classicfy.app.data.remote.result.ApiError
 import com.classicfy.app.data.remote.result.ApiResult
 import com.classicfy.app.data.repository.CatalogRepository
 import com.classicfy.app.data.repository.TasteRepository
+import com.classicfy.app.data.taste.PerformanceAnalysis
+import com.classicfy.app.data.taste.PerformanceAnalysisCache
+import com.classicfy.app.data.taste.PerformanceAnalysisLookup
+import com.classicfy.app.data.taste.UserEraKeywords
 import com.classicfy.app.ui.catalog.CatalogErrorView
 import com.classicfy.app.ui.catalog.CatalogLoadingView
 import com.classicfy.app.data.repository.UserRepository
@@ -85,9 +89,14 @@ import com.classicfy.app.ui.taste.FavoriteDetail
 import com.classicfy.app.ui.taste.toEraGroupDto
 import com.classicfy.app.ui.taste.toTasteEraGroup
 import com.classicfy.app.ui.catalog.UNKNOWN_ARTIST
+import com.classicfy.app.ui.catalog.CatalogSuggestionSource
+import com.classicfy.app.ui.catalog.serverSuggestionTerms
 import com.classicfy.app.ui.taste.EraTasteUiState
 import com.classicfy.app.ui.taste.TasteAnalysisStatus
 import com.classicfy.app.ui.taste.completedChoiceTasteAnalysisFor
+import com.classicfy.app.ui.taste.abPerformanceAnalyses
+import com.classicfy.app.ui.taste.realTasteAnalysisFor
+import com.classicfy.app.ui.taste.serverEraKeywords
 import com.classicfy.app.ui.screen.radio.RadioQueueScreen
 import com.classicfy.app.ui.screen.performance.mockPerformanceById
 import com.classicfy.app.ui.screen.performance.audioAssetPathFor
@@ -111,6 +120,8 @@ internal fun ClassicFyServiceApp(
     onUpdateNickname: suspend (String) -> ApiResult<*>,
     onSignOut: () -> Unit,
     unsureEraIndex: (Int) -> Int,
+    /** Reads the profile again (its eraKeyword); called once per entry to MY with a server session. */
+    onRefreshProfile: suspend () -> Unit = {},
     /** Session-bound Backend catalog; null only without configuration (never in a Ready app). */
     catalog: CatalogRepository? = null,
     /**
@@ -142,6 +153,14 @@ internal fun ClassicFyServiceApp(
                 fetch = { q, offset, limit -> repository.compositions(q, limit = limit, offset = offset) },
                 onWorksLoaded = { works -> works.forEach { remoteWorks[it.id] = it } }
             )
+        }
+    }
+    // Backend work list for the typing suggestions, loaded once on the first home visit.
+    val suggestionSource = remember(catalog) {
+        catalog?.let { repository ->
+            CatalogSuggestionSource(fetch = { offset, limit ->
+                repository.compositions(limit = limit, offset = offset)
+            })
         }
     }
     val bundledSelectionWorks = remember(serviceCatalog) { serviceCatalog?.works ?: mockWorks }
@@ -333,19 +352,37 @@ internal fun ClassicFyServiceApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val favoritePerformanceIds = tasteSession.favoritePerformanceIds
     val favoriteAddedAtById = tasteSession.favoriteAddedAtById
+    // Rankings depend on likes and Cold Start: after a change a work is requested again when reopened.
+    LaunchedEffect(favoritePerformanceIds, tasteSession.coldStartByEra) { remoteWorkCache.clear() }
     val tastePerformances = favoritePerformanceIds.mapNotNull { id ->
         tasteSession.favoriteDetails[id]?.let { detail ->
-            PerformanceItem(id, detail.workId, detail.composer, detail.work, detail.performer)
+            PerformanceItem(id, detail.workId, detail.composer, detail.work, detail.performer,
+                analysis = detail.analysis)
         } ?: if (taste == null) serviceCatalog?.performanceByAndroidId(id)
             else resolvePerformance(id)
     }
     val isDebuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    // The Backend's per-era keywords of this account (GET /users/me eraKeyword), shown as given.
+    val userEraKeywords = remember(account.profile.eraKeyword) { UserEraKeywords.from(account.profile.eraKeyword) }
+    // Own analyses of the A/B selections that the like list does not carry, read through a cache of
+    // this signed-in app only (another account or sign-in starts with an empty one).
+    val analysisCache = remember(catalog) { catalog?.let { PerformanceAnalysisCache(it::performance) } }
+    val abAnalyses = remember { mutableStateMapOf<String, PerformanceAnalysis?>() }
+    val analysisOf = { id: String ->
+        tasteSession.favoriteDetails[id]?.analysis ?: abAnalyses[id] ?: remotePerformances[id]?.analysis
+    }
     val eraTasteStates = TasteEraGroup.activeEntries.associateWith { era ->
         val ids = tasteSession.analysisPerformanceIdsFor(era)
         if (taste == null) EraTasteUiState(era, ids, completedChoiceTasteAnalysisFor(era, tasteSession))
-        // No AI analysis exists yet: real input shows as pending, never as a demo result.
-        else EraTasteUiState(era, ids, result = null, hasInput = tasteSession.hasTaste(era),
-            canStartAb = tasteSession.canStartAb(era))
+        // Real input shows the Backend's keywords once computed, else pending; never a demo result.
+        else tasteSession.hasTaste(era).let { hasInput ->
+            val keywords = serverEraKeywords(userEraKeywords, era, hasInput)
+            EraTasteUiState(era, ids,
+                result = keywords?.let { realTasteAnalysisFor(era, it, ids, analysisOf) },
+                hasInput = hasInput,
+                canStartAb = tasteSession.canStartAb(era),
+                serverKeywords = keywords)
+        }
     }
     /** Optimistic like change; the server's answer (or the earlier state on failure) wins. */
     val changeLike: (String, Boolean) -> Unit = { id, liked ->
@@ -357,7 +394,7 @@ internal fun ClassicFyServiceApp(
         } else {
             resolvePerformance(id)?.let { item ->
                 tasteSession.rememberDetail(id, FavoriteDetail(item.workId, item.composer, item.work,
-                    item.performer, tasteSession.eraResolver(id)))
+                    item.performer, tasteSession.eraResolver(id), item.analysis))
             }
             if (tasteSession.beginLikeChange(id, liked)) scope.launch {
                 val result = taste.setLiked(id, liked)
@@ -371,8 +408,16 @@ internal fun ClassicFyServiceApp(
                                 tasteSession.rememberDetail(id, FavoriteDetail(item.compositionID,
                                     item.composerName.orEmpty(), item.compositionTitle.orEmpty(),
                                     item.artistName ?: UNKNOWN_ARTIST,
-                                    item.eraGroup.toTasteEraGroup()))
+                                    item.eraGroup.toTasteEraGroup(),
+                                    PerformanceAnalysis.from(item.features, item.keywords)))
                             }
+                    } else if (!result.data.isLiked) tasteSession.eraToRecheckAfterUnlike(id)?.let {
+                        // The era's last like is gone: read the Backend's Cold Start state once.
+                        // A failure keeps the current state; nothing is retried.
+                        val readFrom = tasteSession.coldStartByEra
+                        (taste.coldStartStatus() as? ApiResult.Success)?.let { status ->
+                            tasteSession.applyColdStartStatusIfCurrent(readFrom, status.data)
+                        }
                     }
                 }
             }
@@ -542,29 +587,14 @@ internal fun ClassicFyServiceApp(
             composable(ClassicFyDestination.COLD_START_COMPLETE) {
                 ColdStartCompleteScreen(
                     onContinue = {
-                        val era = tasteSession.completedInitialEra
-                            ?: tasteSession.coldStartRecord?.preference?.eraGroup
-                        val demoWorkIds = demoColdStartWorkIds(era, isDebuggable, serviceCatalog)
-                        val firstWork = serviceCatalog?.catalogWorks?.firstOrNull { work ->
-                            if (demoWorkIds != null) work.id == demoWorkIds.first()
-                            else work.tasteEraGroup == era
-                        }
-                        if (firstWork != null) {
-                            browseSession.start(firstWork.id, PerformanceEntrySource.COLD_START, era,
-                                navigationLimit = if (demoWorkIds != null) demoWorkIds.size + 1
-                                    else WorkBrowseTrail.MAX_WORKS)
-                        }
-                        navController.navigate(
-                            if (firstWork != null) ClassicFyDestination.performanceSelection(
-                                firstWork.id, eraGroup = era,
-                                entrySource = PerformanceEntrySource.COLD_START
-                            ) else ClassicFyDestination.WORK_SEARCH
-                        ) {
+                        // STEP M-2: the user picks a work at home; no work is opened for them.
+                        navController.navigate(ClassicFyDestination.WORK_SEARCH) {
                             popUpTo(ClassicFyDestination.COLD_START_COMPLETE) { inclusive = true }
                             launchSingleTop = true
                         }
                     },
-                    modifier = Modifier.padding(bottom = bottomContentPadding)
+                    modifier = Modifier.padding(bottom = bottomContentPadding),
+                    buttonLabel = "홈으로 가기"
                 )
             }
             composable(
@@ -595,9 +625,15 @@ internal fun ClassicFyServiceApp(
                 )
             }
             composable(ClassicFyDestination.WORK_SEARCH) {
+                // The service scope, not this screen's: leaving home does not cancel the load.
+                LaunchedEffect(suggestionSource) { suggestionSource?.start(scope) }
+                val backendSuggestionWorks = suggestionSource?.works
                 WorkSearchScreen(
                     works = searchableWorks,
                     remoteSearch = catalogSearch,
+                    suggestionTerms = if (suggestionSource == null) null else remember(backendSuggestionWorks) {
+                        serverSuggestionTerms(backendSuggestionWorks, searchableWorks)
+                    },
                     catalogWorks = serviceCatalog?.catalogWorks.orEmpty(),
                     previewPerformances = homePreviewPerformances,
                     recentWorkIds = browseSession.trail.recentWorkIds,
@@ -792,6 +828,9 @@ internal fun ClassicFyServiceApp(
                 )
             }
             composable(ClassicFyDestination.MY_PAGE) {
+                // Keywords are computed by the Backend after likes and Cold Start: read them again
+                // once per entry to MY (not on recomposition, no polling or retry).
+                if (taste != null) LaunchedEffect(Unit) { onRefreshProfile() }
                 MyPageScreen(
                     savedNickname = savedNickname,
                     savedId = savedId,
@@ -841,11 +880,29 @@ internal fun ClassicFyServiceApp(
                 }.getOrNull()?.takeIf { it in TasteEraGroup.activeEntries }
                 if (era != null) {
                     val state = requireNotNull(eraTasteStates[era])
+                    // The A/B selections' own features: once per change of selections or likes,
+                    // answered from the likes or the session cache before any request.
+                    if (analysisCache != null) {
+                        LaunchedEffect(analysisCache, tasteSession.completedAbByEra, favoritePerformanceIds) {
+                            val records = tasteSession.completedAbByEra
+                            tasteSession.abPerformanceAnalyses(analysisCache).forEach { (abEra, lookup) ->
+                                val id = records[abEra]?.performanceId
+                                if (id != null && lookup is PerformanceAnalysisLookup.Found) {
+                                    abAnalyses[id] = lookup.analysis
+                                }
+                            }
+                        }
+                    }
                     EraTasteDetailScreen(
                         nickname = savedNickname,
                         eraGroup = era,
                         state = state,
-                        performances = state.resultPerformanceIds.mapNotNull(resolvePerformance),
+                        performances = state.resultPerformanceIds.mapNotNull { id ->
+                            tasteSession.favoriteDetails[id]?.let { detail ->
+                                PerformanceItem(id, detail.workId, detail.composer, detail.work,
+                                    detail.performer, analysis = detail.analysis)
+                            } ?: resolvePerformance(id)
+                        },
                         onBackClick = { navController.popBackStack() },
                         onSearchTabClick = openEmptyWorkSearch,
                         onTasteTabClick = openTaste,

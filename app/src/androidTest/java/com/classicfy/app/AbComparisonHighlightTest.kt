@@ -1,6 +1,8 @@
 package com.classicfy.app
 
 import android.graphics.Bitmap
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import android.util.Log
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
@@ -16,6 +18,7 @@ import androidx.test.espresso.Espresso
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.classicfy.app.data.atepp.AteppCatalogAssets
+import com.classicfy.app.ui.display.formatWorkDisplayTitle
 import com.classicfy.app.ui.screen.coldstart.AbComparisonScreen
 import com.classicfy.app.ui.screen.coldstart.comparisonFor
 import com.classicfy.app.ui.screen.performance.AteppServiceCatalog
@@ -48,12 +51,38 @@ class AbComparisonHighlightTest {
         screenshot.recycle()
     }
 
+    private var backDispatcher: OnBackPressedDispatcher? = null
+
+    /**
+     * STEP M-2: the initial completion shows the kept message and "홈으로 가기"; it opens home
+     * without opening a work, and Back from home leaves the app instead of returning to the
+     * completion or the A/B screen (no destination is left under home).
+     */
+    private fun assertInitialCompletionGoesHome() {
+        compose.onNodeWithText("취향을 반영한 연주를\n추천해드릴게요!").assertIsDisplayed()
+        compose.onNodeWithText("추천 보러 가기").assertDoesNotExist()
+        compose.onNodeWithText("홈으로 가기").assertIsDisplayed().performClick()
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithTag("search_home_logo").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("work_search_field").assertExists()
+        compose.onNodeWithTag("performance_work_header").assertDoesNotExist()
+        compose.onNodeWithText("연주 목록").assertDoesNotExist()
+        compose.onNodeWithText("홈으로 가기").assertDoesNotExist()
+        compose.onNodeWithText("선택 완료").assertDoesNotExist()
+        compose.runOnIdle {
+            assertTrue("Back from home must not return to Cold Start",
+                backDispatcher?.hasEnabledCallbacks() == false)
+        }
+    }
+
     private fun openComparison(
         choice: String = "낭만·인상주의",
         unsureIndex: Int = 1,
         onDraw: ((Int) -> Int)? = null
     ) {
         compose.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
             ClassicFyTheme { TestClassicFyApp(unsureEraIndex = onDraw ?: { unsureIndex }) }
         }
         compose.waitUntil(10_000) {
@@ -145,7 +174,7 @@ class AbComparisonHighlightTest {
         compose.onNodeWithText("개발용 · 홈 바로가기").performClick()
         compose.onNodeWithText("MY").performClick()
         compose.onNodeWithTag("my_taste_CLASSICAL").performClick()
-        compose.onNodeWithText("Piano Sonata No. 2", substring = true).assertExists()
+        compose.onNodeWithText("Piano Sonata No. 31", substring = true).assertExists()
         compose.onNodeWithText("선택 완료").assertIsNotEnabled()
     }
 
@@ -156,8 +185,25 @@ class AbComparisonHighlightTest {
         compose.onNodeWithText("선택 완료").assertIsNotEnabled()
         assertFirstButtonPlayback("b")
         compose.onNodeWithText("선택 완료").performScrollTo().assertIsEnabled().performClick()
-        compose.onNodeWithText("추천 보러 가기").assertIsDisplayed()
-        compose.onNodeWithText("마이 페이지").assertDoesNotExist()
+        // Server-connected mode: the selection is stored and the app returns straight to MY
+        // (no completion screen and no automatic work recommendation).
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("마이 페이지").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("추천 보러 가기").assertDoesNotExist()
+        compose.onNodeWithText("선택 완료").assertDoesNotExist()
+    }
+
+    /** CLASSICAL has a taste input now: two eras remain to start and its card is no longer one. */
+    private fun assertClassicalPreferenceRecorded() {
+        compose.onNodeWithText("마이 페이지").assertExists()
+        compose.onAllNodesWithText("연주 취향 찾기", useUnmergedTree = true)
+            .assertCountEquals(2)
+        compose.onNodeWithTag("my_taste_CLASSICAL").assertExists()
+        compose.onNode(hasText("연주 취향 찾기") and hasAnyAncestor(hasTestTag("my_taste_CLASSICAL")),
+            useUnmergedTree = true).assertDoesNotExist()
+        compose.onNode(hasText("취향 분석\n준비 중") and hasAnyAncestor(hasTestTag("my_taste_CLASSICAL")),
+            useUnmergedTree = true).assertExists()
     }
 
     @Test fun unfinishedMyComparisonReturnsWithoutRecordingPreference() {
@@ -168,31 +214,46 @@ class AbComparisonHighlightTest {
             .assertCountEquals(3)
     }
 
-    @Test fun myComparisonCompletionBackReturnsToMyWithItsPreference() {
+    @Test fun myComparisonCompletionReturnsDirectlyToMyWithItsPreference() {
         finishMyComparisonWithRealPlayback()
+        assertClassicalPreferenceRecorded()
+        // The finished A/B is not under MY: Back goes home, not to the comparison.
         Espresso.pressBack()
-        compose.onNodeWithText("마이 페이지").assertExists()
-        compose.onAllNodesWithText("연주 취향 찾기", useUnmergedTree = true)
-            .assertCountEquals(2)
-        compose.onNodeWithTag("my_taste_CLASSICAL").assertExists()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("search_home_logo").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("선택 완료").assertDoesNotExist()
+        compose.onNodeWithText("연주 A").assertDoesNotExist()
     }
 
-    @Test fun myComparisonCompletionOpensClassicalWorkAndReturnsToMyAfterBrowsing() {
+    @Test fun myComparisonPreferenceStaysAfterBrowsingAClassicalWorkFromHome() {
         finishMyComparisonWithRealPlayback()
-        compose.onNodeWithText("추천 보러 가기").performClick()
-        compose.waitUntil(15_000) {
-            compose.onAllNodesWithText("Piano Sonata No. 2", substring = true)
-                .fetchSemanticsNodes().isNotEmpty()
+        assertClassicalPreferenceRecorded()
+        // No work opens by itself; the user goes home and picks a classical work.
+        Espresso.pressBack()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithTag("work_search_field").fetchSemanticsNodes().isNotEmpty()
         }
+        compose.onNodeWithTag("work_search_field").performTextInput("Piano Sonata No. 2")
+        compose.onNodeWithTag("work_search_field").performImeAction()
+        val result = hasText("Piano Sonata No. 2", substring = true) and hasClickAction() and
+            !hasSetTextAction()
+        compose.waitUntil(15_000) { compose.onAllNodes(result).fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodes(result).onFirst().performClick()
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithTag("performance_work_header").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("performance_work_header").assert(hasText("Piano Sonata No. 2", substring = true))
         compose.onNodeWithText("내 스타일 1").assertExists()
         compose.onNodeWithText("선택한 연주").assertDoesNotExist()
         compose.onNodeWithTag("next_work_button").performClick()
         compose.onNodeWithTag("previous_work_button").assertIsEnabled().performClick()
-        compose.onNodeWithText("Piano Sonata No. 2", substring = true).assertExists()
-        Espresso.pressBack()
-        compose.onNodeWithText("마이 페이지").assertExists()
-        compose.onAllNodesWithText("연주 취향 찾기", useUnmergedTree = true)
-            .assertCountEquals(2)
+        compose.onNodeWithTag("performance_work_header").assert(hasText("Piano Sonata No. 2", substring = true))
+        compose.onNodeWithText("MY").performClick()
+        compose.waitUntil(10_000) {
+            compose.onAllNodesWithText("마이 페이지").fetchSemanticsNodes().isNotEmpty()
+        }
+        assertClassicalPreferenceRecorded()
     }
 
     private fun assertReplayAfterPeer(side: String) {
@@ -214,49 +275,49 @@ class AbComparisonHighlightTest {
 
     @Test fun baroqueChoiceOpensBachPair() {
         openComparison("바로크")
-        compose.onNodeWithText("Partita No. 4", substring = true).assertExists()
-        compose.onNodeWithTag("ab_a_highlight_remaining").assertTextEquals("-0:36")
-        compose.onNodeWithTag("ab_b_highlight_remaining").assertTextEquals("-0:32")
+        compose.onNodeWithText("Well-Tempered Clavier", substring = true).assertExists()
+        compose.onNodeWithTag("ab_a_highlight_remaining").assertTextEquals("-0:30")
+        compose.onNodeWithTag("ab_b_highlight_remaining").assertTextEquals("-0:18")
         compose.onNodeWithText("선택 완료").assertIsNotEnabled()
     }
 
-    @Test fun classicalChoiceOpensMozartPair() {
+    @Test fun classicalChoiceOpensBeethovenPair() {
         openComparison("고전주의")
-        compose.onNodeWithText("Piano Sonata No. 2", substring = true).assertExists()
-        compose.onNodeWithTag("ab_a_highlight_remaining").assertTextEquals("-0:36")
-        compose.onNodeWithTag("ab_b_highlight_remaining").assertTextEquals("-0:35")
+        compose.onNodeWithText("Piano Sonata No. 31", substring = true).assertExists()
+        compose.onNodeWithTag("ab_a_highlight_remaining").assertTextEquals("-0:31")
+        compose.onNodeWithTag("ab_b_highlight_remaining").assertTextEquals("-0:24")
         compose.onNodeWithText("선택 완료").assertIsNotEnabled()
     }
 
-    @Test fun unsureChoiceKeepsItsLabelAndOpensMozartPair() {
+    @Test fun unsureChoiceKeepsItsLabelAndOpensBeethovenPair() {
         openComparison("잘 모르겠어요")
         compose.onNodeWithText("잘 모르겠어요").assertExists()
-        compose.onNodeWithText("Piano Sonata No. 2", substring = true).assertExists()
-        compose.onNodeWithTag("ab_a_highlight_remaining").assertTextEquals("-0:36")
-        compose.onNodeWithTag("ab_b_highlight_remaining").assertTextEquals("-0:35")
+        compose.onNodeWithText("Piano Sonata No. 31", substring = true).assertExists()
+        compose.onNodeWithTag("ab_a_highlight_remaining").assertTextEquals("-0:31")
+        compose.onNodeWithTag("ab_b_highlight_remaining").assertTextEquals("-0:24")
         compose.onNodeWithText("선택 완료").assertIsNotEnabled()
     }
 
     @Test fun unsureCanOpenBaroqueWithoutChangingItsVisibleChoice() {
         openComparison("잘 모르겠어요", unsureIndex = 0)
         compose.onNodeWithText("잘 모르겠어요").assertExists()
-        compose.onNodeWithText("Partita No. 4", substring = true).assertExists()
+        compose.onNodeWithText("Well-Tempered Clavier", substring = true).assertExists()
     }
 
     @Test fun unsureCanOpenRomanticWithoutChangingItsVisibleChoice() {
         openComparison("잘 모르겠어요", unsureIndex = 2)
         compose.onNodeWithText("잘 모르겠어요").assertExists()
-        compose.onNodeWithText("10 Preludes", substring = true).assertExists()
+        compose.onNodeWithText("Herberge", substring = true).assertExists()
     }
 
     @Test fun unsureKeepsItsFirstDrawAfterBackingOutAndReentering() {
         var draws = 0
         openComparison("잘 모르겠어요", onDraw = { draws++ })
-        compose.onNodeWithText("Partita No. 4", substring = true).assertExists()
+        compose.onNodeWithText("Well-Tempered Clavier", substring = true).assertExists()
         compose.onNodeWithContentDescription("뒤로가기").performClick()
         compose.onNodeWithText("시대를 하나 랜덤으로 골라드려요").assertIsDisplayed()
         compose.onNodeWithText("선택 완료").performClick()
-        compose.onNodeWithText("Partita No. 4", substring = true).assertExists()
+        compose.onNodeWithText("Well-Tempered Clavier", substring = true).assertExists()
         compose.runOnIdle { assertEquals(1, draws) }
     }
 
@@ -292,7 +353,10 @@ class AbComparisonHighlightTest {
                 }
             }
         }
-        compose.onNodeWithText("Bach · ${pair.workTitle}").assertExists()
+        // The Bach title carries an abbreviated "Bach, JS:" credit that the header shows once.
+        val header = formatWorkDisplayTitle(pair.composer, pair.workTitle, " · ")
+        assertTrue(header, header.startsWith("Bach · ") && "Bach, JS" !in header)
+        compose.onNodeWithText(header).assertExists()
         val density = compose.density.density
         listOf("a", "b").forEach { side ->
             compose.onNodeWithTag("ab_${side}_highlight_playback_state").performScrollTo()
@@ -322,7 +386,6 @@ class AbComparisonHighlightTest {
 
     private fun completeWithRealPlayback(
         choice: String,
-        expectedFirstWork: String,
         waitForBothEnds: Boolean = false
     ) {
         openComparison(choice)
@@ -341,22 +404,17 @@ class AbComparisonHighlightTest {
         }
         compose.onNodeWithText("선택 완료").performScrollTo().assertIsEnabled()
         compose.onNodeWithText("선택 완료").performClick()
-        compose.onNodeWithText("추천 보러 가기").assertIsDisplayed()
-        compose.onNodeWithText("추천 보러 가기").performClick()
-        compose.waitUntil(15_000) {
-            compose.onAllNodesWithText(expectedFirstWork, substring = true)
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        assertInitialCompletionGoesHome()
     }
 
-    @Test fun baroqueRealPlaybackCompletesAndOpensItsFirstWork() =
-        completeWithRealPlayback("바로크", "Partita No. 4", waitForBothEnds = true)
+    @Test fun baroqueRealPlaybackCompletesAndGoesHome() =
+        completeWithRealPlayback("바로크", waitForBothEnds = true)
 
-    @Test fun classicalRealPlaybackCompletesAndOpensItsFirstWork() =
-        completeWithRealPlayback("고전주의", "Piano Sonata No. 2", waitForBothEnds = true)
+    @Test fun classicalRealPlaybackCompletesAndGoesHome() =
+        completeWithRealPlayback("고전주의", waitForBothEnds = true)
 
-    @Test fun unsureRealPlaybackCompletesAndOpensClassicalFirstWork() =
-        completeWithRealPlayback("잘 모르겠어요", "Piano Sonata No. 2")
+    @Test fun unsureRealPlaybackCompletesAndGoesHome() =
+        completeWithRealPlayback("잘 모르겠어요")
 
     @Test fun firstButtonPlaybackStopsAtHighlightEnd() {
         attemptFirstButtonPlayback("b")
@@ -370,8 +428,8 @@ class AbComparisonHighlightTest {
         compose.onNodeWithTag("ab_a_highlight_seek").assertIsNotEnabled()
         compose.onNodeWithTag("ab_b_highlight_toggle").assertIsNotEnabled()
         compose.onNodeWithTag("ab_b_highlight_seek").assertIsNotEnabled()
-        compose.onNodeWithTag("ab_a_highlight_remaining").assertTextEquals("-0:16")
-        compose.onNodeWithTag("ab_b_highlight_remaining").assertTextEquals("-0:18")
+        compose.onNodeWithTag("ab_a_highlight_remaining").assertTextEquals("-0:13")
+        compose.onNodeWithTag("ab_b_highlight_remaining").assertTextEquals("-0:15")
         compose.onAllNodesWithText("구간 정보 준비 중").assertCountEquals(0)
         compose.onNodeWithText("선택 완료").assertIsNotEnabled()
 
@@ -424,12 +482,8 @@ class AbComparisonHighlightTest {
         compose.onNodeWithText("선택 완료").performScrollTo().assertIsEnabled()
         capture("ab_highlight_complete_enabled.png")
         compose.onNodeWithText("선택 완료").performClick()
-        compose.onNodeWithText("추천 보러 가기").assertIsDisplayed()
+        compose.onNodeWithText("홈으로 가기").assertIsDisplayed()
         capture("ab_highlight_coldstart_complete.png")
-        compose.onNodeWithText("추천 보러 가기").performClick()
-        compose.waitUntil(15_000) {
-            compose.onAllNodesWithText("Scarbo", substring = true)
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        assertInitialCompletionGoesHome()
     }
 }

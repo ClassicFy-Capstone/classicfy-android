@@ -20,7 +20,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-internal fun ColdStartCompleteScreen(onContinue: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ColdStartCompleteScreen(
+    onContinue: () -> Unit,
+    modifier: Modifier = Modifier,
+    buttonLabel: String = "추천 보러 가기"
+) {
     BoxWithConstraints(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val titleButtonGap = minOf(70.dp, maxOf(32.dp, maxHeight * 0.083f))
         Column(
@@ -39,7 +43,7 @@ internal fun ColdStartCompleteScreen(onContinue: () -> Unit, modifier: Modifier 
             )
             Spacer(Modifier.height(titleButtonGap))
             ColdStartCompactButton(
-                label = "추천 보러 가기",
+                label = buttonLabel,
                 onClick = onContinue,
                 modifier = Modifier.fillMaxWidth()
             )

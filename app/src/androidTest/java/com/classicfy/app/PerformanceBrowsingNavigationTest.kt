@@ -264,7 +264,7 @@ class PerformanceBrowsingNavigationTest {
         assertTrue("Expected a nonzero list scroll", before > 0f)
         compose.onNodeWithTag("next_work_button").performClick()
         compose.onNodeWithTag("previous_work_button").performClick()
-        compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
+        compose.onNodeWithTag("personalized_sort_control").assertIsEnabled()
         val after = list.fetchSemanticsNode()
             .config[SemanticsProperties.VerticalScrollAxisRange].value()
         assertEquals(before, after, 2f)
@@ -281,7 +281,7 @@ class PerformanceBrowsingNavigationTest {
         openDebussyFromSearch()
         compose.onNodeWithTag("selection_tab_touch_전체 보기")
             .performScrollTo().performClick()
-        compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
+        compose.onNodeWithTag("personalized_sort_control").assertIsEnabled()
         Espresso.pressBack()
         compose.onNodeWithText("내 스타일 1").assertExists()
         compose.onNodeWithText("선택한 연주").assertDoesNotExist()
@@ -314,35 +314,41 @@ class PerformanceBrowsingNavigationTest {
         compose.onNodeWithTag("taste_row_performance_3104").assertExists()
     }
 
-    @Test fun allViewKeepsDisabledSortAfterReturningFromNextWork() {
+    @Test fun allViewKeepsFarSortAfterReturningFromNextWork() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val service = AteppServiceCatalog(AteppCatalogAssets.load(context))
+        // The UI fixture ranks this work in catalog order, so the far end is its last performance.
+        val lastRanked = service.performancesFor("composition_655").last().id
         openDebussyFromSearch()
         compose.onNodeWithTag("selection_tab_touch_전체 보기")
             .performScrollTo().performClick()
-        compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
+        compose.onNodeWithTag("personalized_sort_control").assertIsEnabled().performClick()
         compose.onNodeWithText("다음 작품으로 넘어가기").performClick()
         Espresso.pressBack()
         compose.onNodeWithTag("performance_work_header")
             .assertTextEquals("Debussy: Suite bergamasque: III. Clair de lune")
-        compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
+        compose.onNodeWithTag("personalized_sort_control").assertIsEnabled()
+        compose.onNodeWithTag("atepp_performance_list").performScrollToIndex(0)
+        compose.onNodeWithTag("atepp_performance_list").onChildren()[0]
+            .assert(hasAnyDescendant(hasTestTag("favorite_$lastRanked")))
     }
 
-    @Test fun allViewKeepsCatalogOrderWhilePersonalizedSortIsDisabled() {
+    @Test fun allViewFollowsRankAndFarIsItsExactReverse() {
         openDebussyFromSearch()
         compose.onNodeWithTag("personalized_sort_control").assertDoesNotExist()
         compose.onNodeWithTag("selection_tab_touch_전체 보기")
             .performScrollTo().performClick()
-        compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
         val list = compose.onNodeWithTag("atepp_performance_list")
+        fun top(id: String) = compose.onNodeWithTag("favorite_$id").fetchSemanticsNode().boundsInRoot.top
         list.performScrollToIndex(0)
-        assertTrue(compose.onNodeWithTag("favorite_performance_3104")
-            .fetchSemanticsNode().boundsInRoot.top < compose.onNodeWithTag("favorite_performance_3106")
-            .fetchSemanticsNode().boundsInRoot.top)
-
-        list.performScrollToIndex(8)
+        // Near: the fixture ranks catalog order, so 3104 (earlier) is above 3106.
+        assertTrue(top("performance_3104") < top("performance_3106"))
+        compose.onNodeWithTag("personalized_sort_control").assertIsEnabled().performClick()
+        list.performScrollToNode(hasTestTag("favorite_performance_3104"))
+        assertTrue("far is the exact reverse", top("performance_3106") < top("performance_3104"))
+        compose.onNodeWithTag("personalized_sort_control").performClick()
         list.performScrollToIndex(0)
-        assertTrue(compose.onNodeWithTag("favorite_performance_3104")
-            .fetchSemanticsNode().boundsInRoot.top < compose.onNodeWithTag("favorite_performance_3106")
-            .fetchSemanticsNode().boundsInRoot.top)
+        assertTrue(top("performance_3104") < top("performance_3106"))
     }
 
     @Test fun selectedPerformanceFollowsAllViewChoice() {

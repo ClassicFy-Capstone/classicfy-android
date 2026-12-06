@@ -766,7 +766,9 @@ class PerformanceSelectionRebuildTest {
         compose.onNodeWithText("선택한 연주").assertDoesNotExist()
         capture("performance_real_search_route.png")
         compose.onNodeWithTag("selection_tab_touch_전체 보기").performScrollTo().performClick()
-        compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
+        // Backend-ranked work: the sort works and is not labelled as a demo.
+        compose.onNodeWithTag("personalized_sort_control").assertIsEnabled()
+        compose.onNodeWithText("데모 정렬").assertDoesNotExist()
         compose.onNodeWithText("내 스타일과 가까운 순", substring = true).assertExists()
         compose.onNodeWithText("맞춤 정렬 준비 중").assertDoesNotExist()
         val nextButton = compose.onNodeWithTag("next_work_button")
