@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,7 +96,9 @@ import com.classicfy.app.ui.taste.EraTasteUiState
 import com.classicfy.app.ui.taste.TasteAnalysisStatus
 import com.classicfy.app.ui.taste.completedChoiceTasteAnalysisFor
 import com.classicfy.app.ui.taste.abPerformanceAnalyses
+import com.classicfy.app.ui.taste.RecentTasteChange
 import com.classicfy.app.ui.taste.realTasteAnalysisFor
+import com.classicfy.app.ui.taste.refreshProfileAfterTasteChange
 import com.classicfy.app.ui.taste.serverEraKeywords
 import com.classicfy.app.ui.screen.radio.RadioQueueScreen
 import com.classicfy.app.ui.screen.performance.mockPerformanceById
@@ -105,6 +108,7 @@ import com.classicfy.app.ui.screen.search.allHomeCuratedTracks
 import com.classicfy.app.ui.screen.taste.TastePerformanceListScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 
 /**
@@ -364,6 +368,18 @@ internal fun ClassicFyServiceApp(
     val isDebuggable = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     // The Backend's per-era keywords of this account (GET /users/me eraKeyword), shown as given.
     val userEraKeywords = remember(account.profile.eraKeyword) { UserEraKeywords.from(account.profile.eraKeyword) }
+    // The last accepted A/B submit or like change: MY reads the profile a few more times (bounded)
+    // so the keywords the Backend computes afterwards show without leaving and re-entering MY.
+    // Held by this signed-in app only, so another account never inherits it.
+    var recentTasteChange by remember { mutableStateOf<RecentTasteChange?>(null) }
+    val latestEraKeyword by rememberUpdatedState(account.profile.eraKeyword)
+    val lastProfileReadAtMs = remember { AtomicLong(0L) }
+    val markTasteChanged = {
+        recentTasteChange = RecentTasteChange(System.currentTimeMillis(), latestEraKeyword)
+    }
+    val refreshProfileTracked: suspend () -> Unit = {
+        try { onRefreshProfile() } finally { lastProfileReadAtMs.set(System.currentTimeMillis()) }
+    }
     // Own analyses of the A/B selections that the like list does not carry, read through a cache of
     // this signed-in app only (another account or sign-in starts with an empty one).
     val analysisCache = remember(catalog) { catalog?.let { PerformanceAnalysisCache(it::performance) } }
@@ -397,10 +413,20 @@ internal fun ClassicFyServiceApp(
                     item.performer, tasteSession.eraResolver(id), item.analysis))
             }
             if (tasteSession.beginLikeChange(id, liked)) scope.launch {
-                val result = taste.setLiked(id, liked)
+                var sent = liked
+                var result = taste.setLiked(id, sent)
+                // "Undo" pressed while this request was still running is sent after its answer, so the
+                // Backend ends in the state the user chose (one request at a time, in order).
+                while (true) {
+                    val answered = (result as? ApiResult.Success)?.data ?: break
+                    markTasteChanged()
+                    val next = tasteSession.nextQueuedLike(id, answered) ?: break
+                    sent = next
+                    result = taste.setLiked(id, sent)
+                }
                 tasteSession.finishLikeChange(id, (result as? ApiResult.Success)?.data)
                 when (result) {
-                    is ApiResult.Failure -> snackbarHostState.showSnackbar(likeErrorMessage(liked, result.error))
+                    is ApiResult.Failure -> snackbarHostState.showSnackbar(likeErrorMessage(sent, result.error))
                     is ApiResult.Success -> if (result.data.isLiked && id !in tasteSession.favoriteDetails) {
                         // Liked outside any loaded list: take its titles from the like list.
                         (taste.likes() as? ApiResult.Success)?.data?.items
@@ -422,6 +448,10 @@ internal fun ClassicFyServiceApp(
                 }
             }
         }
+    }
+    /** "Undo" of a removed like: queued behind the removal's request while that one is running. */
+    val restoreLike: (String) -> Unit = { id ->
+        if (!tasteSession.queueLikeChange(id, true)) changeLike(id, true)
     }
     val toggleFavorite: (String) -> Unit = { id -> changeLike(id, id !in tasteSession.favoritePerformanceIds) }
 
@@ -536,6 +566,7 @@ internal fun ClassicFyServiceApp(
                                                 tasteSession.recordServerColdStart(era,
                                                     selectedId.takeIf { result.data.changed },
                                                     choice.takeIf { source == AbEntrySource.INITIAL })
+                                                if (result.data.changed) markTasteChanged()
                                                 if (navController.currentBackStackEntry?.id == backStackEntry.id) {
                                                     if (source == AbEntrySource.INITIAL) {
                                                         navController.navigate(ClassicFyDestination.COLD_START_COMPLETE) {
@@ -806,7 +837,7 @@ internal fun ClassicFyServiceApp(
                     performances = tastePerformances,
                     addedAtById = favoriteAddedAtById,
                     onRemoveFavorite = { id -> changeLike(id, false) },
-                    onRestoreFavorite = { id -> changeLike(id, true) },
+                    onRestoreFavorite = restoreLike,
                     onSearchTabClick = openEmptyWorkSearch,
                     onTasteTabClick = {},
                     onMyTabClick = openMyPage,
@@ -830,7 +861,20 @@ internal fun ClassicFyServiceApp(
             composable(ClassicFyDestination.MY_PAGE) {
                 // Keywords are computed by the Backend after likes and Cold Start: read them again
                 // once per entry to MY (not on recomposition, no polling or retry).
-                if (taste != null) LaunchedEffect(Unit) { onRefreshProfile() }
+                if (taste != null) LaunchedEffect(Unit) { refreshProfileTracked() }
+                // After a recent change only: a few more reads, cancelled when MY is left.
+                val taskChange = recentTasteChange
+                if (taste != null && taskChange != null) LaunchedEffect(taskChange) {
+                    val observed = refreshProfileAfterTasteChange(
+                        change = taskChange,
+                        now = System::currentTimeMillis,
+                        wait = { delay(it) },
+                        currentKeywords = { latestEraKeyword },
+                        lastReadAtMs = lastProfileReadAtMs::get,
+                        read = refreshProfileTracked
+                    )
+                    if (observed && recentTasteChange === taskChange) recentTasteChange = null
+                }
                 MyPageScreen(
                     savedNickname = savedNickname,
                     savedId = savedId,

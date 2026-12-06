@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.BackHandler
@@ -56,7 +57,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -71,6 +74,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
@@ -364,50 +368,55 @@ internal fun PerformanceSelectionScreen(
                     .testTag("performance_tabs_divider"), thickness = 1.dp,
                     color = MaterialTheme.colorScheme.outline.copy(alpha = .35f))
             }
-            if (showAll && isPlainListing && rankedSort) {
-                PersonalizedSortControl(enabled = true,
-                    near = sort == RecommendationSort.NEAR,
-                    onClick = {
-                        sort = if (sort == RecommendationSort.NEAR)
-                            RecommendationSort.FAR else RecommendationSort.NEAR
-                        sortChangedByUser = true
-                    },
-                    demo = false,
-                    modifier = Modifier.align(Alignment.End).padding(end = 24.dp))
-            }
             if (showAll && isPlainListing) {
-                if (sortedAll.isEmpty()) {
-                    Text("이 작품의 연주가 없습니다.", Modifier.padding(horizontal = 24.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f).fillMaxWidth().testTag("atepp_performance_list"),
-                        state = listScroll,
-                        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 4.dp)
-                    ) {
-                        items(sortedAll, key = { it.performance.id }) { recommendation ->
-                            Column(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-                                PerformerHeader(recommendation, favoriteIds, onFavoriteToggle,
-                                    featureTags = recommendation.performance.analysis.keywordTags(),
-                                    favoriteEnabled = !serviceOnly || isServiceWork,
-                                    expanded = expandedId == recommendation.performance.id,
-                                    onExpand = {
-                                        expandedId = if (expandedId == recommendation.performance.id) null
-                                            else recommendation.performance.id
-                                        if (!isHomePerformance && recommendations.any {
-                                                it.second.performance.id == recommendation.performance.id
-                                            }) selectedId = recommendation.performance.id
-                                        playbackController.pause()
-                                    })
-                                if (expandedId == recommendation.performance.id) {
-                                    Spacer(Modifier.height(6.dp))
-                                    PerformancePlayback(recommendation, playbackController,
-                                        onDirectPlay, onVideoPlaybackStarted,
-                                        highlightTopSpacing = 5.dp)
+                // Sort control and list share one column so the parent's 4dp gap does not sit between them.
+                Column(Modifier.weight(1f).fillMaxWidth()) {
+                    if (rankedSort) {
+                        PersonalizedSortControl(enabled = true,
+                            near = sort == RecommendationSort.NEAR,
+                            onClick = {
+                                sort = if (sort == RecommendationSort.NEAR)
+                                    RecommendationSort.FAR else RecommendationSort.NEAR
+                                sortChangedByUser = true
+                            },
+                            demo = false,
+                            modifier = Modifier.align(Alignment.End).padding(end = 24.dp))
+                    }
+                    if (sortedAll.isEmpty()) {
+                        Text("이 작품의 연주가 없습니다.", Modifier.padding(horizontal = 24.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.weight(1f).fillMaxWidth().testTag("atepp_performance_list"),
+                            state = listScroll,
+                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 4.dp)
+                        ) {
+                            itemsIndexed(sortedAll, key = { _, item -> item.performance.id }) { index, recommendation ->
+                                // The first row sits right under the sort control, so it has no top padding.
+                                Column(Modifier.fillMaxWidth()
+                                    .padding(top = if (index == 0) 0.dp else 2.dp, bottom = 2.dp)) {
+                                    PerformerHeader(recommendation, favoriteIds, onFavoriteToggle,
+                                        featureTags = recommendation.performance.analysis.keywordTags(),
+                                        favoriteEnabled = !serviceOnly || isServiceWork,
+                                        expanded = expandedId == recommendation.performance.id,
+                                        onExpand = {
+                                            expandedId = if (expandedId == recommendation.performance.id) null
+                                                else recommendation.performance.id
+                                            if (!isHomePerformance && recommendations.any {
+                                                    it.second.performance.id == recommendation.performance.id
+                                                }) selectedId = recommendation.performance.id
+                                            playbackController.pause()
+                                        })
+                                    if (expandedId == recommendation.performance.id) {
+                                        Spacer(Modifier.height(6.dp))
+                                        PerformancePlayback(recommendation, playbackController,
+                                            onDirectPlay, onVideoPlaybackStarted,
+                                            highlightTopSpacing = 5.dp)
+                                    }
+                                    HorizontalDivider(Modifier.padding(top = 4.dp),
+                                        thickness = 1.dp,
+                                        color = MaterialTheme.colorScheme.outline.copy(alpha = .35f))
                                 }
-                                HorizontalDivider(Modifier.padding(top = 4.dp),
-                                    thickness = 1.dp,
-                                    color = MaterialTheme.colorScheme.outline.copy(alpha = .35f))
                             }
                         }
                     }
@@ -547,12 +556,8 @@ private fun PerformerHeader(
     val performance = recommendation.performance
     val albumTitle = performance.albumTitle
     val trackLength = performance.trackDurationSeconds?.let(::formatTrackDuration)
-    Column(Modifier.fillMaxWidth()) {
-    Row(Modifier.fillMaxWidth()
-        .then(if (expanded != null) Modifier.heightIn(min = 64.dp) else Modifier)
-        .testTag("performer_summary_${performance.id}"),
-        verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).then(if (expanded != null) Modifier.clickable(onClick = onExpand) else Modifier)) {
+    val info: @Composable (Modifier) -> Unit = { infoModifier ->
+        Column(infoModifier.then(if (expanded != null) Modifier.clickable(onClick = onExpand) else Modifier)) {
             if (expanded != false) Text("연주자", style = MaterialTheme.typography.bodySmall.copy(
                 fontSize = CompactUiSizes.time, lineHeight = 16.sp),
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -606,6 +611,8 @@ private fun PerformerHeader(
                 }
             }
         }
+    }
+    val buttons: @Composable () -> Unit = {
         if (favoriteEnabled) {
             val isFavorite = performance.id in favoriteIds
             IconButton(onClick = { onFavoriteToggle(performance.id) },
@@ -628,19 +635,80 @@ private fun PerformerHeader(
         }
     }
     if (expanded == true && featureTags.isNotEmpty()) {
-        FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp)
-            .testTag("performance_feature_tags_${performance.id}"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            featureTags.forEach { tag ->
-                Text(tag.label,
-                    modifier = Modifier.testTag("feature_tag_${performance.id}_${tag.axis.name}"),
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = CompactUiSizes.featureTag),
-                    color = MaterialTheme.colorScheme.primary)
-            }
+        // Same pieces as the row below, laid out so the keywords sit ExpandedTagsGap under the
+        // text block itself (not under the row's 64dp minimum height), as on the work detail screen.
+        ExpandedHeaderWithTags(
+            info = info,
+            buttons = buttons,
+            tags = {
+                FlowRow(Modifier.fillMaxWidth()
+                    .testTag("performance_feature_tags_${performance.id}"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    featureTags.forEach { tag ->
+                        Text(tag.label,
+                            modifier = Modifier.testTag("feature_tag_${performance.id}_${tag.axis.name}"),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = CompactUiSizes.featureTag),
+                            color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth().testTag("performer_summary_${performance.id}")
+        )
+        return
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth()
+            .then(if (expanded != null) Modifier.heightIn(min = 64.dp) else Modifier)
+            .testTag("performer_summary_${performance.id}"),
+            verticalAlignment = Alignment.CenterVertically) {
+            info(Modifier.weight(1f))
+            buttons()
         }
     }
+}
+
+private val ExpandedTagsGap = 8.dp
+private val ExpandedHeaderMinHeight = 64.dp
+
+/**
+ * The expanded performance header: text block and buttons positioned exactly as in a centered
+ * 64dp-minimum row, with the keywords placed [ExpandedTagsGap] below the text block's own bottom.
+ * Measured, so it follows multi-line names, long album titles and font scale.
+ */
+@Composable
+private fun ExpandedHeaderWithTags(
+    info: @Composable (Modifier) -> Unit,
+    buttons: @Composable () -> Unit,
+    tags: @Composable () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Layout(
+        content = {
+            info(Modifier.layoutId("info"))
+            Row(Modifier.layoutId("buttons"), verticalAlignment = Alignment.CenterVertically) { buttons() }
+            Box(Modifier.layoutId("tags")) { tags() }
+        },
+        modifier = modifier
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val buttonsPlaceable = measurables.first { it.layoutId == "buttons" }
+            .measure(Constraints(maxWidth = width))
+        val infoWidth = (width - buttonsPlaceable.width).coerceAtLeast(0)
+        val infoPlaceable = measurables.first { it.layoutId == "info" }
+            .measure(Constraints(minWidth = infoWidth, maxWidth = infoWidth))
+        val tagsPlaceable = measurables.first { it.layoutId == "tags" }
+            .measure(Constraints(minWidth = width, maxWidth = width))
+        val rowHeight = maxOf(ExpandedHeaderMinHeight.roundToPx(), infoPlaceable.height,
+            buttonsPlaceable.height)
+        val infoY = (rowHeight - infoPlaceable.height) / 2
+        val tagsY = infoY + infoPlaceable.height + ExpandedTagsGap.roundToPx()
+        layout(width, tagsY + tagsPlaceable.height) {
+            infoPlaceable.place(0, infoY)
+            buttonsPlaceable.place(width - buttonsPlaceable.width, (rowHeight - buttonsPlaceable.height) / 2)
+            tagsPlaceable.place(0, tagsY)
+        }
     }
 }
 
@@ -661,7 +729,9 @@ private fun PersonalizedSortControl(
     }
     val color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
     TextButton(onClick = onClick, enabled = enabled,
-        modifier = modifier.height(48.dp).testTag("personalized_sort_control"),
+        // The Backend-ranked control is 32dp tall with its text centered; Material still gives the
+        // button its 48dp touch target (the hit area extends past the layout, not the layout itself).
+        modifier = modifier.height(if (demo) 40.dp else 32.dp).testTag("personalized_sort_control"),
         colors = ButtonDefaults.textButtonColors(disabledContentColor = color),
         contentPadding = PaddingValues(horizontal = 2.dp)) {
         Column(horizontalAlignment = Alignment.End) {

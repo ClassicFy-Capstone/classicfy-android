@@ -40,4 +40,28 @@ class KoreanCatalogQueryTest {
         assertNull(q("   "))
         assertEquals(KoreanCatalogQuery.MAX_QUERY_LENGTH, q("a".repeat(150))!!.length)
     }
+
+    @Test fun partialKoreanWordWithOneEnglishTargetIsConverted() {
+        assertEquals("Bach", q("바"))
+        assertEquals("Chopin", q("쇼"))
+        assertEquals("Scriabin", q("스크"))
+        assertEquals("Goldberg", q("골"))
+        assertEquals("Moonlight", q("월"))
+        assertEquals("Nocturne", q(" 녹 "))
+    }
+
+    @Test fun partialKoreanWordWithSeveralTargetsOrNoneStaysAsTyped() {
+        assertEquals("흐", q("흐")) // 바흐 and 라흐마니노프
+        assertEquals("슈", q("슈")) // 슈만 and 슈베르트
+        assertEquals("라", q("라")) // 라벨 and 라흐마니노프
+        assertEquals("가나다", q("가나다"))
+        assertEquals("바a", q("바a"))
+    }
+
+    @Test fun exactAndEnglishInputKeepTheirOwnResult() {
+        assertEquals("Bach", q("바흐"))
+        assertEquals("Chopin", q("쇼팽"))
+        assertEquals("Bach", q("Bach"))
+        assertEquals("Beethoven", q("Beethoven"))
+    }
 }

@@ -321,13 +321,15 @@ internal fun WorkSearchScreen(
                         Text(
                             text = stringResource(R.string.work_search_no_results_title),
                             style = MaterialTheme.typography.titleLarge.copy(
-                                fontSize = 18.sp, lineHeight = 24.sp
+                                fontSize = CompactUiSizes.sectionTitle, lineHeight = 22.sp
                             ),
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
                             text = stringResource(R.string.work_search_no_results_body),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = CompactUiSizes.performer, lineHeight = 19.sp
+                            ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
@@ -468,12 +470,13 @@ private fun WorkSearchRow(
         Text(
             text = formatWorkDisplayTitle(work.composer, work.title),
             style = MaterialTheme.typography.bodyLarge.copy(
-                fontSize = CompactUiSizes.listWork, lineHeight = 20.sp
+                fontSize = CompactUiSizes.performer, lineHeight = 19.sp, letterSpacing = 0.sp
             ),
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
+            // Long titles may use two lines; short ones stay one line and the row keeps its 48dp minimum.
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f).padding(vertical = 8.dp)
         )
         Icon(
             painter = painterResource(R.drawable.ic_chevron_right),

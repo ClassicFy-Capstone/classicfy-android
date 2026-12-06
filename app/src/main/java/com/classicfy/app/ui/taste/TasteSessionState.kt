@@ -128,6 +128,8 @@ internal class TasteSessionState(
     var pendingLikeIds by mutableStateOf<Set<String>>(emptySet())
         private set
     private val beforeChange = mutableMapOf<String, Pair<Boolean, Long?>>()
+    /** The last state a user asked for while a request for the same performance was in flight. */
+    private val queuedLike = mutableMapOf<String, Boolean>()
 
     val isColdStartCompleted: Boolean get() = coldStartRecord != null
     val initialEraChoice: InitialEraChoice? get() = coldStartRecord?.selectedOption
@@ -233,6 +235,7 @@ internal class TasteSessionState(
         favoriteAddedAtById = added
         favoritePerformanceIds = added.keys
         beforeChange.clear()
+        queuedLike.clear()
         pendingLikeIds = emptySet()
         applyColdStartStatus(coldStart)
         serverLoaded = true
@@ -317,11 +320,47 @@ internal class TasteSessionState(
     }
 
     /**
+     * "Undo" while the request for [performanceId] is still in flight (the change was refused by
+     * [beginLikeChange]): the screen shows the wanted state at once and the caller sends it once the
+     * running request is answered ([nextQueuedLike]). False when no request is in flight.
+     */
+    fun queueLikeChange(performanceId: String, liked: Boolean, nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (performanceId !in pendingLikeIds) return false
+        queuedLike[performanceId] = liked
+        if (liked && performanceId !in favoritePerformanceIds) {
+            if (performanceId !in favoriteAddedAtById) {
+                val addedAt = maxOf(nowMs, (favoriteAddedAtById.values.maxOrNull() ?: 0L) + 1L)
+                favoriteAddedAtById = favoriteAddedAtById + (performanceId to addedAt)
+            }
+            favoritePerformanceIds = favoritePerformanceIds + performanceId
+        } else if (!liked) {
+            favoritePerformanceIds = favoritePerformanceIds - performanceId
+        }
+        return true
+    }
+
+    /**
+     * Called with the answer of a request for [performanceId]. When another state was queued and
+     * differs from the answered one, the answer becomes the state to fall back to if the next
+     * request fails, the change stays in flight and that state is returned to be sent next.
+     * Otherwise null: the caller ends the change with [finishLikeChange].
+     */
+    fun nextQueuedLike(performanceId: String, answered: LikeMutationDto): Boolean? {
+        val wanted = queuedLike.remove(performanceId) ?: return null
+        if (performanceId !in pendingLikeIds || wanted == answered.isLiked) return null
+        beforeChange[performanceId] = answered.isLiked to
+            (answered.createdAt?.let(TasteRepository::parseTimestampMillis)
+                ?: favoriteAddedAtById[performanceId])
+        return wanted
+    }
+
+    /**
      * Ends [beginLikeChange]. With the server's answer the like takes the returned `isLiked` (and
      * its time); with null (failure) the state from before the change comes back.
      */
     fun finishLikeChange(performanceId: String, result: LikeMutationDto?) {
         if (performanceId !in pendingLikeIds) return
+        queuedLike.remove(performanceId)
         pendingLikeIds = pendingLikeIds - performanceId
         val (wasLiked, wasAddedAt) = beforeChange.remove(performanceId) ?: return
         val liked = result?.isLiked ?: wasLiked
@@ -397,6 +436,7 @@ internal class TasteSessionState(
         favoriteDetails = emptyMap()
         pendingLikeIds = emptySet()
         beforeChange.clear()
+        queuedLike.clear()
     }
 
     companion object {

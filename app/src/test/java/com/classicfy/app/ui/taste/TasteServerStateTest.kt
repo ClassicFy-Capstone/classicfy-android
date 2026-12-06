@@ -219,4 +219,69 @@ class TasteServerStateTest {
         assertNull("already startable", state.eraToRecheckAfterUnlike("performance_902"))
         assertFalse(state.canStartAb(TasteEraGroup.ROMANTIC_IMPRESSIONIST))
     }
+
+    private fun unliked(id: String) = LikeMutationDto(id, false, true, null)
+    private fun likedAnswer(id: String) = LikeMutationDto(id, true, true, "2026-12-01T10:00:00Z")
+    private fun withLike() = TasteSessionState().apply {
+        applyServerSnapshot(likes(liked("performance_1", EraGroupDto.BAROQUE, "2026-12-01T10:00:00Z")), status())
+    }
+
+    @Test fun undoWhileTheRemovalIsStillRunningIsQueuedAndRestoresTheLike() {
+        val state = withLike()
+        assertTrue(state.beginLikeChange("performance_1", false))
+        // The earlier behavior: a like change for the same performance is refused while one runs.
+        assertFalse(state.beginLikeChange("performance_1", true))
+        assertTrue(state.queueLikeChange("performance_1", true))
+        assertTrue("shown again at once", "performance_1" in state.favoritePerformanceIds)
+        // The removal is answered: the queued like is sent next and the change stays in flight.
+        assertEquals(true, state.nextQueuedLike("performance_1", unliked("performance_1")))
+        assertTrue("performance_1" in state.pendingLikeIds)
+        state.finishLikeChange("performance_1", likedAnswer("performance_1"))
+        assertTrue("performance_1" in state.favoritePerformanceIds)
+        assertEquals(1796119200000L, state.favoriteAddedAtById["performance_1"])
+        assertTrue(state.pendingLikeIds.isEmpty())
+    }
+
+    @Test fun failedRestoreFallsBackToTheRemovalTheServerAlreadyAnswered() {
+        val state = withLike()
+        state.beginLikeChange("performance_1", false)
+        state.queueLikeChange("performance_1", true)
+        assertEquals(true, state.nextQueuedLike("performance_1", unliked("performance_1")))
+        state.finishLikeChange("performance_1", null) // the PUT failed
+        assertFalse("not shown as restored when the server did not restore it",
+            "performance_1" in state.favoritePerformanceIds)
+        assertTrue(state.pendingLikeIds.isEmpty())
+    }
+
+    @Test fun confirmedRemovalAndNothingInFlightNeedNoQueue() {
+        val state = withLike()
+        assertFalse("nothing is running, the normal like change is used", state.queueLikeChange("performance_1", true))
+        state.beginLikeChange("performance_1", false)
+        assertNull(state.nextQueuedLike("performance_1", unliked("performance_1")))
+        state.finishLikeChange("performance_1", unliked("performance_1"))
+        assertFalse("performance_1" in state.favoritePerformanceIds)
+        // After the answer a restore is an ordinary like change again.
+        assertTrue(state.beginLikeChange("performance_1", true))
+        state.finishLikeChange("performance_1", likedAnswer("performance_1"))
+        assertTrue("performance_1" in state.favoritePerformanceIds)
+    }
+
+    @Test fun lastChoiceWinsWhenTheUserChangesTheirMindAgain() {
+        val state = withLike()
+        state.beginLikeChange("performance_1", false)
+        state.queueLikeChange("performance_1", true)
+        state.queueLikeChange("performance_1", false)
+        assertFalse("performance_1" in state.favoritePerformanceIds)
+        assertNull("the server already is in the wanted state",
+            state.nextQueuedLike("performance_1", unliked("performance_1")))
+    }
+
+    @Test fun aSnapshotOrLogoutForgetsQueuedChanges() {
+        val state = withLike()
+        state.beginLikeChange("performance_1", false)
+        state.queueLikeChange("performance_1", true)
+        state.clearForLogout()
+        assertNull(state.nextQueuedLike("performance_1", unliked("performance_1")))
+        assertTrue(state.pendingLikeIds.isEmpty())
+    }
 }

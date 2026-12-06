@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.classicfy.app.R
 
 @Composable
@@ -31,19 +32,19 @@ fun FavoriteRemovalNotice(onUndo: () -> Unit, onConfirm: () -> Unit) {
             color = MaterialTheme.colorScheme.surfaceVariant
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(16.dp))
                 Text(
                     text = stringResource(R.string.taste_remove_title),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, lineHeight = 22.sp),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.taste_remove_message),
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 13.sp, lineHeight = 19.sp),
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(Modifier.height(12.dp))
-                Text(
-                    text = stringResource(R.string.taste_remove_message),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Spacer(Modifier.height(16.dp))
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 24.dp),
                     thickness = 1.dp,
@@ -52,7 +53,7 @@ fun FavoriteRemovalNotice(onUndo: () -> Unit, onConfirm: () -> Unit) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .height(48.dp)
                         .padding(horizontal = 20.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
@@ -63,7 +64,7 @@ fun FavoriteRemovalNotice(onUndo: () -> Unit, onConfirm: () -> Unit) {
                     ) {
                         Text(
                             text = stringResource(R.string.taste_remove_undo),
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, lineHeight = 19.sp),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -73,7 +74,7 @@ fun FavoriteRemovalNotice(onUndo: () -> Unit, onConfirm: () -> Unit) {
                     ) {
                         Text(
                             text = stringResource(R.string.taste_remove_confirm),
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp, lineHeight = 19.sp),
                             color = MaterialTheme.colorScheme.primary
                         )
                     }

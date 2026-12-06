@@ -246,7 +246,7 @@ private fun PerformanceAnalysisRow(
             Column(Modifier.weight(1f)) {
                 Text(formatWorkDisplayTitle(performance.composer, performance.work),
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = CompactUiSizes.listWork, lineHeight = 20.sp,
+                        fontSize = CompactUiSizes.performer, lineHeight = 19.sp,
                         fontWeight = FontWeight.Medium
                     ),
                     color = MaterialTheme.colorScheme.onSurface,
@@ -254,7 +254,7 @@ private fun PerformanceAnalysisRow(
                 Spacer(Modifier.height(4.dp))
                 Text(performance.performer,
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = CompactUiSizes.performer, lineHeight = 19.sp
+                        fontSize = CompactUiSizes.album, lineHeight = 17.sp
                     ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
