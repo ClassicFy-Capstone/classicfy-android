@@ -109,7 +109,6 @@ import com.classicfy.app.ui.screen.taste.TastePerformanceListScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
-import kotlin.random.Random
 
 /**
  * The signed-in part of the app. It exists only while [account] is the current, profile-ready
