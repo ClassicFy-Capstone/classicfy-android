@@ -1,5 +1,6 @@
 package com.classicfy.app.ui.catalog
 
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,9 +25,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.classicfy.app.BuildConfig
 import com.classicfy.app.data.remote.dto.CompositionDto
 import com.classicfy.app.data.remote.dto.PerformanceDetailDto
-import com.classicfy.app.data.remote.dto.PerformanceListDto
+import com.classicfy.app.data.remote.dto.RecommendationResponseDto
 import com.classicfy.app.data.remote.result.ApiError
 import com.classicfy.app.data.remote.result.ApiResult
 import com.classicfy.app.data.repository.CatalogRepository
@@ -46,10 +48,27 @@ internal fun catalogErrorMessage(error: ApiError): String = when (error) {
 internal fun CatalogRepository.asWorkCatalogSource(): WorkCatalogSource = object : WorkCatalogSource {
     override suspend fun composition(compositionId: String): ApiResult<CompositionDto> =
         this@asWorkCatalogSource.composition(compositionId)
-    override suspend fun compositionPerformances(compositionId: String): ApiResult<PerformanceListDto> =
-        this@asWorkCatalogSource.compositionPerformances(compositionId)
+    override suspend fun compositionRecommendations(compositionId: String): ApiResult<RecommendationResponseDto> =
+        this@asWorkCatalogSource.compositionRecommendations(compositionId).also(::logRecommendations)
     override suspend fun performance(performanceId: String): ApiResult<PerformanceDetailDto> =
         this@asWorkCatalogSource.performance(performanceId)
+}
+
+/**
+ * Debug builds only: one logcat line per recommendation answer (IDs, state, ranks and scores) to
+ * compare the screen with the Backend. No token, user ID or other account data is logged.
+ */
+private fun logRecommendations(result: ApiResult<RecommendationResponseDto>) {
+    if (!BuildConfig.DEBUG) return
+    when (result) {
+        is ApiResult.Success -> with(result.data) {
+            Log.d("ClassicFyRecommend", "composition=$compositionID era=$eraGroup " +
+                "status=$personalizationStatus reason=$unavailableReason freshness=$embeddingFreshness " +
+                "total=$total ranked=$rankedCount items=" +
+                items.joinToString(",") { "${it.performanceID}:${it.rank}:${it.similarityScore}" })
+        }
+        is ApiResult.Failure -> Log.d("ClassicFyRecommend", "failure=${result.error::class.simpleName}")
+    }
 }
 
 /**
@@ -62,6 +81,8 @@ internal class WorkPerformancesCache {
     operator fun set(workId: String, selectedId: String?, value: WorkPerformancesState.Loaded) {
         loaded[workId to selectedId] = value
     }
+    /** Rankings follow the user's likes and Cold Start, so those changes drop the saved screens. */
+    fun clear() = loaded.clear()
 }
 
 /** Loads one work from the Backend and shows [content] once loaded, with loading and retry states. */
@@ -82,8 +103,17 @@ internal fun RemoteWorkPerformances(
             ?: WorkPerformancesState.Loading)
     }
     val currentOnWorkLoaded by rememberUpdatedState(onWorkLoaded)
+    // Runs once per screen entry (not per recomposition). A saved work is shown at once and only
+    // its ranking is requested again, so a result computed since then is not missed.
     LaunchedEffect(workId, selectedPerformanceId, attempt) {
-        if (state is WorkPerformancesState.Loaded) return@LaunchedEffect
+        val saved = state as? WorkPerformancesState.Loaded
+        if (saved != null) {
+            refreshRecommendations(source, saved, sourcePerfId)?.let { fresh ->
+                cache[workId, selectedPerformanceId] = fresh
+                state = fresh
+            }
+            return@LaunchedEffect
+        }
         state = WorkPerformancesState.Loading
         val result = loadWorkPerformances(source, workId, selectedPerformanceId, sourcePerfId)
         if (result is WorkPerformancesState.Loaded) {

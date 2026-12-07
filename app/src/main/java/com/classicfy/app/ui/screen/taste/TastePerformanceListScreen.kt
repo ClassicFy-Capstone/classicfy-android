@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classicfy.app.R
+import com.classicfy.app.ui.catalog.KoreanCatalogQuery
 import com.classicfy.app.ui.theme.CompactUiSizes
 import com.classicfy.app.ui.component.FavoriteRemovalNotice
 import com.classicfy.app.ui.component.YouTubePlayerController
@@ -64,12 +65,39 @@ import com.classicfy.app.ui.navigation.ClassicFyBottomBar
 import com.classicfy.app.ui.navigation.ClassicFyBottomDestination
 import com.classicfy.app.ui.screen.performance.PerformanceItem
 import java.text.Collator
+import java.text.Normalizer
 import java.util.Locale
 
-private fun PerformanceItem.matchesTasteQuery(term: String): Boolean =
-    composer.contains(term, ignoreCase = true) ||
-        work.contains(term, ignoreCase = true) ||
-        performer.contains(term, ignoreCase = true)
+/**
+ * A liked performance matches when the trimmed [term] is found in its composer, work or performer.
+ * A Korean name the catalog search already knows (KoreanCatalogQuery) is also looked up by its
+ * English form; text without a known alias is only matched as typed. Only the given (liked)
+ * performances are ever searched.
+ */
+internal fun PerformanceItem.matchesTasteQuery(term: String): Boolean {
+    val typed = term.trim()
+    if (typed.isEmpty()) return true
+    val converted = KoreanCatalogQuery.toBackendQuery(typed)
+        ?.takeIf { !it.equals(typed, ignoreCase = true) }
+    return matchesText(typed) || (converted != null && matchesText(converted))
+}
+
+private fun PerformanceItem.matchesText(text: String): Boolean =
+    composer.contains(text, ignoreCase = true) ||
+        work.contains(text, ignoreCase = true) ||
+        performer.contains(text, ignoreCase = true) ||
+        withoutAccents(text).let { plain ->
+            withoutAccents(composer).contains(plain, ignoreCase = true) ||
+                withoutAccents(work).contains(plain, ignoreCase = true) ||
+                withoutAccents(performer).contains(plain, ignoreCase = true)
+        }
+
+private val combiningMarks = Regex("\\p{Mn}+")
+
+/** Letters without combining accent marks ("Hélène" -> "Helene"); used for comparing only, never shown. */
+internal fun withoutAccents(text: String): String =
+    Normalizer.normalize(Normalizer.normalize(text, Normalizer.Form.NFD).replace(combiningMarks, ""),
+        Normalizer.Form.NFC)
 
 private enum class TasteSortCriterion { ADDED_DATE, COMPOSER, WORK_TITLE }
 private enum class TasteSortDirection { ASCENDING, DESCENDING }
@@ -464,7 +492,7 @@ private fun TastePerformanceRow(
             Text(
                 text = formatWorkDisplayTitle(performance.composer, performance.work),
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = CompactUiSizes.listWork, lineHeight = 20.sp,
+                    fontSize = CompactUiSizes.performer, lineHeight = 19.sp,
                     fontWeight = FontWeight.Medium
                 ),
                 color = MaterialTheme.colorScheme.onSurface,
@@ -475,7 +503,7 @@ private fun TastePerformanceRow(
             Text(
                 text = performance.performer,
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = CompactUiSizes.performer, lineHeight = 19.sp
+                    fontSize = CompactUiSizes.album, lineHeight = 17.sp
                 ),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

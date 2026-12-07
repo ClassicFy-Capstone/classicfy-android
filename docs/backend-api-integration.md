@@ -7,7 +7,7 @@
 - 3단계(완료): 실제 Supabase Auth 로그인·회원가입·세션 복원·로그아웃과 사용자 프로필 API(`POST /api/v1/users/me/initialize`, `GET`/`PATCH /api/v1/users/me`)가 앱 실행 경로에 연결되었다. 구조·설정·검증 결과는 [8장](#8-supabase-auth와-사용자-프로필-android-3단계)을 참고한다.
 - 4단계(완료): 실제 Catalog API 4종(작품 검색·작품 상세·작품별 연주 목록·연주 상세) 연동과 Backend ID 전환. [9장](#9-실제-카탈로그-연동과-id-전환-android-4단계)을 참고한다.
 - 5단계(완료): 좋아요 API 3종과 Cold Start API 2종 연동. 선호 데이터를 실제 서버에 저장·조회·복원한다. [10장](#10-좋아요와-cold-start-서버-연동-android-5단계)을 참고한다.
-- 실제 취향 분석과 개인화 추천은 6단계(AI 서버 연동)에서 연결한다.
+- 6단계 이후(개인화 추천, 연주 특징값·키워드, MY 실제 취향 분석): [11장](#11-개인화-추천과-연주-특징값취향-키워드-android-6단계-이후)을 참고한다. 연주 특징값·`eraKeyword`는 **아직 운영 Backend에 배포되지 않았다**(11.9).
 
 ## 2. 구조
 
@@ -108,7 +108,7 @@ val result = catalog.compositions(query = "chopin", eraGroup = EraGroupDto.ROMAN
 - Android 3단계: 완료(8장).
 - Android 4단계: 완료(9장).
 - Android 5단계: 완료(10장).
-- Android 6단계: 개인화 추천 연동.
+- Android 6단계 이후: 개인화 추천 연동과 연주 특징값·취향 키워드(11장). 운영 배포와 실제 API 검증은 STEP 4-D에서 진행한다.
 
 ## 8. Supabase Auth와 사용자 프로필 (Android 3단계)
 
@@ -356,3 +356,90 @@ JVM 테스트: 422개 통과(MockWebServer·Fake 기반이며 실제 서버 검�
 
 - 테스트 계정 A: 바로크·고전주의 Cold Start 완료(초기화하지 않음), 낭만·인상주의 미완료(6단계 AI 연동 검증용), 좋아요 0개.
 - Android 6단계: AI 서버 기반 취향 분석·개인화 추천 연동.
+
+## 11. 개인화 추천과 연주 특징값·취향 키워드 (Android 6단계 이후)
+
+이 장은 STEP 1~3(추천 연동), STEP 4-C-1~4-C-5(특징값·키워드), STEP 5-A의 현재 구현을 기록한다. 10장까지의 기록은 당시 상태 그대로 둔다. 검증 범위는 11.9에서 구분한다.
+
+### 11.1 개인화 추천 API
+
+| API | 용도 |
+|---|---|
+| `GET /api/v1/compositions/{compositionID}/recommendations` | 작품의 모든 연주와 사용자 기준 순위(64차원 임베딩 코사인 유사도) |
+
+- 구현: `RecommendationDto.kt`, `WorkPerformancesLoader.kt`, `CatalogLoadViews.kt`(`RemoteWorkPerformances`), `RecommendationCatalog.kt`.
+- 작품 화면 진입 시 작품 상세와 추천 목록을 병렬 조회한다. 추천 응답이 작품의 전체 연주 목록을 겸하므로 별도 연주 목록 API는 호출하지 않는다. CSV로 대체하지 않으며, 실패하면 오류 화면과 다시 시도를 표시한다.
+- 응답 불변식(`compositionID`, `total`, 1부터 연속된 `rank`, `rank`와 `similarityScore`의 null 일치, -1~1 점수, 상태별 사유)을 검사하고, 어긋나면 계약 오류로 처리한다.
+- `personalizationStatus`: `personalized` 또는 `unavailable`. `unavailable`도 정상 200이며 순위 없는 전체 목록을 준다. `unavailableReason`은 `no_taste_input`, `not_computed`, `invalid_embedding`, `era_unavailable`, `no_rankable_candidates`. `embeddingFreshness`는 `confirmed_current`, `refreshing`, `refresh_failed`, `unknown`.
+- 개인화된 경우: 순위 상위를 "내 스타일", 하위(역순)를 "다른 스타일"로 구성한다(`personalizedStyleGroups`). 홈에서 특정 연주로 들어오면 "선택한 연주"를 먼저 둔다. 개인화되지 않은 경우 서버 순서의 기존 일반 목록을 쓴다.
+- `similarityScore`는 정렬에만 쓰고 화면에 표시하지 않는다. 추천 이유 문장과 만족·불만족 피드백은 구현되어 있지 않다(팀 결정 사항).
+- 같은 작품에 다시 들어오면 저장된 화면을 바로 보여 주고 순위만 1회 다시 조회한다(AI 계산 완료 반영). 좋아요·Cold Start 상태가 바뀌면 작품 캐시를 비운다.
+
+### 11.2 연주 특징값과 키워드 DTO
+
+- `PerformanceFeaturesDto`: `tempo`, `dynamics`, `rubato`, `articulation`, `pedaling`(각 -1~1). 최종 특징 데이터셋 값이며 이름으로 매핑한다.
+- `PerformanceKeywordsDto`: `energy`(역동적인/차분한), `flexibility`(밀당하는/정석적인), `texture`(부드러운/또렷한). 축별 null 가능. Backend가 특징값 부호로 계산한다.
+- 연주 목록·추천·연주 상세·좋아요 목록 응답에 포함된다. 특징값이 없으면 두 객체 모두 null이다.
+- 기존 `relativeValue`/`relativeBinary`는 연주 상세 DTO에서 받기만 하고 화면·계산에 쓰지 않는다. 새 `features`와 섞지 않으며, 값이 없을 때 대신 쓰지도 않는다.
+- 구버전 Backend 호환: `features`/`keywords`는 기본값 null이라 필드가 없는 응답도 그대로 읽는다. `ColdStartEraDto.selectedPerformanceID`도 기본값 null이며, null만으로 "선택 없음"으로 판단하지 않는다.
+
+### 11.3 작품 상세 골드 태그
+
+- 각 연주 자신의 `keywords`를 기존 `#키워드` 형식(골드 색)으로 표시한다(`PerformanceKeywordTags.kt`). null 축은 표시하지 않는다.
+- 기존 ATEPP 백분위 태그 계산 코드는 남아 있지만 화면에서 쓰지 않는다.
+
+### 11.4 MY 메인: 시대별 취향 키워드
+
+- `GET /api/v1/users/me`의 `eraKeyword`(바로크, 고전주의, 낭만·인상주의 순서의 3×3 배열)를 받은 그대로 표시한다. 앱은 키워드를 계산하지 않는다.
+- 상태 판정(`EraKeywordDataState`):
+
+| 상태 | 조건 | 카드 표시 |
+|---|---|---|
+| `NO_INPUT` | 그 시대에 A/B·좋아요 입력이 없음 | 기존 "연주 취향 찾기"(서버가 시작을 허용할 때) |
+| `NOT_COMPUTED` | `eraKeyword`가 null(아직 계산 전) | "취향 분석 준비 중" |
+| `MALFORMED` | 형식·허용값 위반 | "취향 분석 준비 중" |
+| `COMPLETE` | 세 축 모두 키워드 | 키워드 3개 |
+| `PARTIAL` | 일부 축만 키워드 | 있는 키워드만 |
+| `ALL_NULL` | 입력은 있으나 세 축 모두 null | 키워드 없음(준비 중 문구 없음), 상세 진입 가능 |
+
+- MY에 들어올 때마다 프로필을 **1회** 다시 조회한다(상세에서 돌아올 때 포함). 화면 재구성 반복 호출, polling, 자동 재시도는 없다. 실패하면 이전 프로필을 유지하고, 계정이 바뀐 뒤 도착한 응답은 버린다.
+
+### 11.5 MY 상세: 개별 연주 분석
+
+- 대상 연주: 그 시대의 A/B 선택 연주와 좋아요 연주. 같은 연주는 한 번만 표시한다.
+- A/B 선택 연주 ID는 `GET /users/me/cold-start`의 `selectedPerformanceID`로 서버에서 복원한다(10.6의 제약은 이 필드로 해소되었다). 그 시대 현재 문항의 A/B이거나 이전 문항의 A/B(`AbComparisonCatalog.kt`의 `isPreviousAbOption`)일 때만 받아들이고, 그 외 ID는 null처럼 무시한다.
+- 특징값 출처: 좋아요 연주는 좋아요 목록 응답을 재사용한다. A/B 연주처럼 목록에 없는 연주만 연주 상세 API로 조회하고, 로그인 세션 단위 캐시(`PerformanceAnalysisCache`)에 둔다. 응답(특징값 없음 포함)은 캐시하고 실패는 캐시하지 않는다. 같은 ID의 동시 요청은 하나로 합친다.
+- 막대 위치는 `(g + 1) / 2`(g는 -1~1 특징값), 기준 점선은 0.5로 고정한다. 루바토 축은 "적음/많음" 양끝을 쓴다. 특징값이 없는 연주는 막대에 표시하지 않는다(0이나 평균으로 대신하지 않음).
+- 개수 집계: 각 연주 자신의 축 키워드를 1개씩 센다(가중치 없음). 시대 키워드가 있는 축은 그 키워드를 먼저, 없는 축은 역동적인·밀당하는·부드러운 쪽을 먼저 표시한다. null 키워드와 데이터가 없는 연주는 어느 쪽에도 세지 않는다.
+- 키워드가 null인 축의 탭은 축 이름(에너지, 루바토, 음의 연결감)을 표시하고, 선택 시 흰색(`onBackground`), 비선택 시 기존 회색을 쓴다.
+- `ALL_NULL`이면 상단 요약 영역과 그 간격(18dp)을 숨긴다.
+
+### 11.6 마지막 좋아요 삭제 후 Cold Start 재진입 (L-1)
+
+- Backend는 Cold Start를 완료하지 않은 시대의 마지막 좋아요를 삭제할 때, 같은 트랜잭션에서 그 시대의 사용자 임베딩과 `eraKeyword`를 지운다. 따라서 삭제 응답 직후부터 `canStart=true`이다.
+- 앱은 좋아요 취소가 성공하고, 그 시대에 남은 좋아요와 진행 중인 좋아요 요청이 없고, A/B 기록이 없고, 아직 시작 불가 상태일 때만 `GET /users/me/cold-start`를 **1회** 다시 조회한다.
+- 조회 실패 시 기존 상태를 유지하고 재시도하지 않는다. 요청 이후 Cold Start 상태가 바뀌었으면 늦은 응답은 버린다. 로컬 좋아요 개수만으로 버튼을 표시하지 않는다.
+- A/B 기록이 있는 시대는 다시 조회하지 않고 A/B 기반 취향을 유지한다. 좋아요가 남아 있으면 다시 조회하지 않는다.
+
+### 11.7 계정 전환과 데이터 분리
+
+- 서비스 화면 전체가 사용자 ID와 로그인 세대마다 새로 만들어진다(`ClassicFyEntry`). 좋아요, Cold Start 상태, 작품·분석 캐시, 진행 중인 요청은 이전 계정과 공유되지 않으며 이전 계정의 늦은 응답은 반영되지 않는다.
+
+### 11.8 작품명 표시
+
+- 표시 문자열만 정리하고 원본 작곡가·작품명과 검색은 바꾸지 않는다(`formatWorkDisplayTitle`).
+- STEP 5-A: Backend 작품명 중 `Bach, JS:`로 시작하는 Bach 작품(13개)이 "Bach: Bach, JS: …"로 중복 표시되던 문제를 수정했다. 정확한 `Bach, JS:` 접두사만 한 번 제거한다.
+
+### 11.9 검증 범위
+
+| 구분 | 내용 |
+|---|---|
+| 이전 운영 환경에서 검증 | STEP 1~3·STEP M의 개인화 추천 연동과 운영 검증(당시 배포된 Backend 기준). 특징값·키워드 이전 상태이다 |
+| 최신 로컬 Backend에서 검증 | Backend 단위·DB 테스트로 특징값 적재, 연주별 키워드, `eraKeyword` 계산·저장, 마지막 좋아요 삭제 시 임베딩·키워드 제거, `selectedPerformanceID` 복원(Backend `docs/performance-features.md`, `docs/era-keyword.md`) |
+| Fake Backend·deviceRegression에서 검증 (Android) | 11.2~11.8 전체. 4-C-5 통합 테스트 6개(신규 사용자, 기존 사용자 복원, 좋아요 변경, null·예외, 계정 전환·늦은 응답, L-1), 관련 UI 테스트 64개, 관련 단위 테스트(L-1 50개, 5-A 작품명 19개). **실제 서버 검증이 아니다** |
+| 아직 필요한 검증 (STEP 4-D) | 운영 Migration·특징값 적재·`eraKeyword` backfill 이후 실제 API의 `features`/`keywords`/`eraKeyword`/`selectedPerformanceID` 응답, 마지막 좋아요 삭제 후 실제 `canStart` 전환, AI 비동기 계산 후 키워드 반영, 실제 YouTube 재생·하이라이트, 실제 계정 전환 |
+
+- 최신 특징값·키워드·`eraKeyword`는 운영 Backend에 배포되지 않았다. 운영 서버가 이 필드를 보내지 않는 동안 앱은 11.2의 호환 규칙에 따라 특징값 없음·"준비 중"으로 동작한다.
+- Cold Start 후보는 로컬에서 변경했다(운영 미배포). 현재 문항: 바로크 `composition_555` 2686/2689, 고전주의 `composition_1190` 6523/6539, 낭만·인상주의 `composition_274` 1391/1392. 이전 문항(바로크 2075/2077, 고전주의 5753/5755, 낭만·인상주의 206/220)은 기존 사용자 A/B 기록 복원에만 쓴다. 세 시대의 현재 문항은 팀원 동의를 받은 최종 확정 후보다.
+- 후보를 바꿀 때 함께 고치는 곳: Backend `cold_start_questions.py`(현재/이전 문항), `scripts/load/catalog.py`의 `COLD_START_IDS`, `scripts/validate/catalog_post_load.sql`, Android `AbComparisonCatalog.kt`(A/B 연주·영상·구간과 이전 후보), `AteppServiceCatalog.kt`의 `coldStartEraByWorkId`(A/B 작품의 시대), Fake Backend(`TestClassicFyApp.kt`) 문항과 관련 테스트. 번들 카탈로그 CSV는 후보가 이미 있으면 바꾸지 않는다.
+- 운영 전환 시 주의: Android는 GET 응답의 문항 ID가 아니라 내장 A/B 쌍(`AbComparisonCatalog.kt`)의 ID로 제출한다. 따라서 버전이 어긋나면 양방향 모두 신규 A/B 제출이 422가 된다(새 Android + 이전 Backend: 새 후보 거부, 이전 Android + 새 Backend: 이전 후보는 복원 전용이라 거부). 기존 완료 기록의 조회·복원은 어느 조합에서도 깨지지 않는다(이전 Android는 이전 후보 ID를 받으면 null처럼 무시하고 로컬 기록을 유지). Backend 배포와 Android 설치 교체를 같은 점검 시간에 함께 하고, 그 사이 신규 A/B 제출이 없도록 한다.

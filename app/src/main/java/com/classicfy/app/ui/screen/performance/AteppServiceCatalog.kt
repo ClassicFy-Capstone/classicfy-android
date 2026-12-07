@@ -8,11 +8,11 @@ import com.classicfy.app.ui.screen.search.Work
 import com.classicfy.app.ui.screen.search.MusicEra
 import com.classicfy.app.ui.screen.search.mockWorks
 
-/** Team-selected Cold Start works. Other source compositions retain their existing era. */
+/** The current Cold Start (A/B) works. Other source compositions retain their existing era. */
 private val coldStartEraByWorkId = mapOf(
-    "composition_397" to MusicEra.BAROQUE,
-    "composition_1155" to MusicEra.CLASSICAL,
-    "composition_76" to MusicEra.ROMANTIC
+    "composition_555" to MusicEra.BAROQUE,
+    "composition_1190" to MusicEra.CLASSICAL,
+    "composition_274" to MusicEra.ROMANTIC
 )
 
 /** A separate record of the two ranges checked for the initial service release. */

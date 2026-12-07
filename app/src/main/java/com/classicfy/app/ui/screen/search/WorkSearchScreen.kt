@@ -88,7 +88,9 @@ internal fun WorkSearchScreen(
      * Backend search. When given, submitted searches go to the Backend (Korean names converted)
      * and [works] only feeds the typing suggestions; without it the local list is filtered.
      */
-    remoteSearch: CatalogSearchController? = null
+    remoteSearch: CatalogSearchController? = null,
+    /** Typing suggestions from the caller (server mode); null derives them from [works]. */
+    suggestionTerms: List<String>? = null
 ) {
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(""))
@@ -116,8 +118,8 @@ internal fun WorkSearchScreen(
         val submitted = submittedQuery
         if (submitted == null) search.clear() else search.search(submitted)
     }
-    val allSuggestions = remember(works, remoteSearch) {
-        (works.flatMap(Work::searchTerms) +
+    val allSuggestions = remember(works, remoteSearch, suggestionTerms) {
+        ((suggestionTerms ?: works.flatMap(Work::searchTerms)) +
             if (remoteSearch != null) KoreanCatalogQuery.suggestionTerms else emptyList())
             .distinctBy { it.lowercase() }
     }
@@ -212,7 +214,7 @@ internal fun WorkSearchScreen(
         }
         if (isTyping || submittedQuery != null) {
             Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
-                Spacer(Modifier.height(28.dp))
+                Spacer(Modifier.height(10.dp))
                 Text(
                     text = stringResource(
                         if (isTyping) R.string.work_search_suggestions_title
@@ -233,7 +235,7 @@ internal fun WorkSearchScreen(
                 .testTag("work_search_content_list"),
             state = listState,
             contentPadding = if (showPreview) PaddingValues(top = 24.dp, bottom = 16.dp)
-                else PaddingValues(horizontal = 24.dp, vertical = 16.dp)
+                else PaddingValues(horizontal = 24.dp, vertical = if (isTyping) 8.dp else 16.dp)
         ) {
             if (showPreview) {
                 item(key = "search_preview") {
@@ -312,20 +314,22 @@ internal fun WorkSearchScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 72.dp),
+                            .padding(top = 24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.work_search_no_results_title),
                             style = MaterialTheme.typography.titleLarge.copy(
-                                fontSize = 18.sp, lineHeight = 24.sp
+                                fontSize = CompactUiSizes.sectionTitle, lineHeight = 22.sp
                             ),
                             color = MaterialTheme.colorScheme.onBackground
                         )
                         Text(
                             text = stringResource(R.string.work_search_no_results_body),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = CompactUiSizes.performer, lineHeight = 19.sp
+                            ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
                         )
@@ -420,7 +424,7 @@ private fun WorkSuggestionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = 48.dp)
             .clickable(onClick = onClick),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -433,7 +437,9 @@ private fun WorkSuggestionRow(
         )
         Text(
             text = suggestion,
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontSize = CompactUiSizes.listWork, lineHeight = 20.sp
+            ),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -456,18 +462,21 @@ private fun WorkSearchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
+            .heightIn(min = 48.dp)
             .clickable(onClick = onClick),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = formatWorkDisplayTitle(work.composer, work.title),
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyLarge.copy(
+                fontSize = CompactUiSizes.performer, lineHeight = 19.sp, letterSpacing = 0.sp
+            ),
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
+            // Long titles may use two lines; short ones stay one line and the row keeps its 48dp minimum.
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f).padding(vertical = 8.dp)
         )
         Icon(
             painter = painterResource(R.drawable.ic_chevron_right),

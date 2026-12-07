@@ -9,6 +9,8 @@ import com.classicfy.app.data.remote.dto.EraGroupDto
 import com.classicfy.app.data.remote.dto.LikeListDto
 import com.classicfy.app.data.remote.dto.LikeMutationDto
 import com.classicfy.app.data.repository.TasteRepository
+import com.classicfy.app.data.taste.PerformanceAnalysis
+import com.classicfy.app.ui.screen.coldstart.isPreviousAbOption
 import com.classicfy.app.ui.screen.performance.PerformanceItem
 import com.classicfy.app.ui.screen.performance.mockPerformanceById
 import com.classicfy.app.ui.screen.search.mockWorks
@@ -57,7 +59,9 @@ internal data class FavoriteDetail(
     val composer: String,
     val work: String,
     val performer: String,
-    val eraGroup: TasteEraGroup?
+    val eraGroup: TasteEraGroup?,
+    /** The performance's own features/keywords from the like list; null when the Backend has none. */
+    val analysis: PerformanceAnalysis? = null
 )
 
 internal fun EraGroupDto.toTasteEraGroup(): TasteEraGroup = when (this) {
@@ -124,6 +128,8 @@ internal class TasteSessionState(
     var pendingLikeIds by mutableStateOf<Set<String>>(emptySet())
         private set
     private val beforeChange = mutableMapOf<String, Pair<Boolean, Long?>>()
+    /** The last state a user asked for while a request for the same performance was in flight. */
+    private val queuedLike = mutableMapOf<String, Boolean>()
 
     val isColdStartCompleted: Boolean get() = coldStartRecord != null
     val initialEraChoice: InitialEraChoice? get() = coldStartRecord?.selectedOption
@@ -181,8 +187,16 @@ internal class TasteSessionState(
     /** The selected side of each A/B comparison and favorites are one deduplicated input set.
      * Historical group labels never classify a performance: its work metadata does. */
     fun analysisPerformanceIdsFor(eraGroup: TasteEraGroup): Set<String> =
-        (completedAbByEra.values.map { it.performanceId }
-            .filterTo(linkedSetOf()) { eraResolver(it) == eraGroup }) + favoritesFor(eraGroup)
+        (completedAbByEra.values.filter { abRecordEra(it) == eraGroup }
+            .mapTo(linkedSetOf()) { it.performanceId }) + favoritesFor(eraGroup)
+
+    /**
+     * A selection's era comes from its work metadata; a selection whose work is not loaded yet (for
+     * example one restored from the server) keeps the active era the server recorded it under.
+     */
+    private fun abRecordEra(record: AbPreferenceRecord): TasteEraGroup? =
+        eraResolver(record.performanceId)
+            ?: record.eraGroup.takeIf { it in TasteEraGroup.activeEntries }
 
     /** Any real taste input: a selection or like here, or a completed era / taste vector on the server. */
     fun hasTaste(eraGroup: TasteEraGroup): Boolean =
@@ -214,21 +228,71 @@ internal class TasteSessionState(
                 composer = item.composerName.orEmpty(),
                 work = item.compositionTitle.orEmpty(),
                 performer = item.artistName?.takeIf(String::isNotBlank) ?: "연주자 정보 없음",
-                eraGroup = item.eraGroup.toTasteEraGroup()
+                eraGroup = item.eraGroup.toTasteEraGroup(),
+                analysis = PerformanceAnalysis.from(item.features, item.keywords)
             )
         }
         favoriteAddedAtById = added
         favoritePerformanceIds = added.keys
         beforeChange.clear()
+        queuedLike.clear()
         pendingLikeIds = emptySet()
         applyColdStartStatus(coldStart)
         serverLoaded = true
     }
 
+    /**
+     * Takes the server's Cold Start state. A/B records follow it per era: an era the server reports
+     * as not completed loses its local record; a completed era with `selectedPerformanceID` takes
+     * the server's selection (it replaces a different local one); a completed era without it keeps
+     * the local record, because null alone does not mean "no selection" (the Backend leaves it null
+     * when it cannot recover the selection). An ID that is neither one of the era's two current
+     * options nor one of its previous (restore-only) options is ignored as if it were null.
+     */
     fun applyColdStartStatus(status: ColdStartStatusDto) {
         coldStartByEra = status.eras.associate { era ->
             era.eraGroup.toTasteEraGroup() to EraColdStartState(era.isCompleted, era.canStart, era.hasEmbedding)
         }
+        var records = completedAbByEra
+        status.eras.forEach { era ->
+            val group = era.eraGroup.toTasteEraGroup()
+            val selected = era.selectedPerformanceID
+                ?.takeIf { id ->
+                    era.isCompleted && (era.question.options.any { it.performanceID == id } ||
+                        isPreviousAbOption(group, id))
+                }
+            records = when {
+                !era.isCompleted -> records - group
+                selected != null -> records + (group to AbPreferenceRecord(group, selected))
+                else -> records
+            }
+        }
+        if (records != completedAbByEra) completedAbByEra = records
+    }
+
+    /**
+     * The era whose Cold Start state the Backend may have changed with this confirmed unlike: it drops
+     * an incomplete era's taste vector in the same transaction as the era's last like, so the era may
+     * start A/B again. Null while likes of the era remain or are in flight, for a completed era (its
+     * A/B selection stays) and for an era that can start already.
+     */
+    fun eraToRecheckAfterUnlike(performanceId: String): TasteEraGroup? {
+        val era = favoriteEra(performanceId) ?: return null
+        return era.takeIf {
+            serverLoaded && performanceId !in favoritePerformanceIds && favoritesFor(era).isEmpty() &&
+                pendingLikeIds.none { id -> favoriteEra(id) == era } &&
+                !isAbCompleted(era) && coldStartByEra[era]?.canStart != true
+        }
+    }
+
+    /**
+     * Applies a status read that started while the Cold Start state was [readFrom]; when the state
+     * changed meanwhile (for example a selection was stored), the newer state wins and this one is dropped.
+     */
+    fun applyColdStartStatusIfCurrent(readFrom: Map<TasteEraGroup, EraColdStartState>, status: ColdStartStatusDto): Boolean {
+        if (coldStartByEra !== readFrom) return false
+        applyColdStartStatus(status)
+        return true
     }
 
     /** Remembers display data of a performance (for example one liked outside the like list). */
@@ -256,11 +320,47 @@ internal class TasteSessionState(
     }
 
     /**
+     * "Undo" while the request for [performanceId] is still in flight (the change was refused by
+     * [beginLikeChange]): the screen shows the wanted state at once and the caller sends it once the
+     * running request is answered ([nextQueuedLike]). False when no request is in flight.
+     */
+    fun queueLikeChange(performanceId: String, liked: Boolean, nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (performanceId !in pendingLikeIds) return false
+        queuedLike[performanceId] = liked
+        if (liked && performanceId !in favoritePerformanceIds) {
+            if (performanceId !in favoriteAddedAtById) {
+                val addedAt = maxOf(nowMs, (favoriteAddedAtById.values.maxOrNull() ?: 0L) + 1L)
+                favoriteAddedAtById = favoriteAddedAtById + (performanceId to addedAt)
+            }
+            favoritePerformanceIds = favoritePerformanceIds + performanceId
+        } else if (!liked) {
+            favoritePerformanceIds = favoritePerformanceIds - performanceId
+        }
+        return true
+    }
+
+    /**
+     * Called with the answer of a request for [performanceId]. When another state was queued and
+     * differs from the answered one, the answer becomes the state to fall back to if the next
+     * request fails, the change stays in flight and that state is returned to be sent next.
+     * Otherwise null: the caller ends the change with [finishLikeChange].
+     */
+    fun nextQueuedLike(performanceId: String, answered: LikeMutationDto): Boolean? {
+        val wanted = queuedLike.remove(performanceId) ?: return null
+        if (performanceId !in pendingLikeIds || wanted == answered.isLiked) return null
+        beforeChange[performanceId] = answered.isLiked to
+            (answered.createdAt?.let(TasteRepository::parseTimestampMillis)
+                ?: favoriteAddedAtById[performanceId])
+        return wanted
+    }
+
+    /**
      * Ends [beginLikeChange]. With the server's answer the like takes the returned `isLiked` (and
      * its time); with null (failure) the state from before the change comes back.
      */
     fun finishLikeChange(performanceId: String, result: LikeMutationDto?) {
         if (performanceId !in pendingLikeIds) return
+        queuedLike.remove(performanceId)
         pendingLikeIds = pendingLikeIds - performanceId
         val (wasLiked, wasAddedAt) = beforeChange.remove(performanceId) ?: return
         val liked = result?.isLiked ?: wasLiked
@@ -336,6 +436,7 @@ internal class TasteSessionState(
         favoriteDetails = emptyMap()
         pendingLikeIds = emptySet()
         beforeChange.clear()
+        queuedLike.clear()
     }
 
     companion object {

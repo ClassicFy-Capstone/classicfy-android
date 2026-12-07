@@ -22,21 +22,21 @@ class TasteSessionStateTest {
             }
         }
         state.completeColdStart(InitialEraChoice.BAROQUE,
-            TasteEraGroup.BAROQUE, "performance_2075")
+            TasteEraGroup.BAROQUE, "performance_2686")
         state.addFavorite("performance_3104")
         assertNull(state.completedAbByEra[TasteEraGroup.CLASSICAL])
 
-        state.recordCompletedAb(TasteEraGroup.CLASSICAL, "performance_5755")
+        state.recordCompletedAb(TasteEraGroup.CLASSICAL, "performance_6539")
         val saveScope = object : SaverScope {
             override fun canBeSaved(value: Any): Boolean = true
         }
         val saved = with(TasteSessionState.Saver) { with(saveScope) { save(state) } }
         val restored = requireNotNull(TasteSessionState.Saver.restore(requireNotNull(saved)))
         restored.eraResolver = state.eraResolver
-        assertEquals("performance_2075", restored.coldStartRecord?.preference?.performanceId)
+        assertEquals("performance_2686", restored.coldStartRecord?.preference?.performanceId)
         assertEquals(InitialEraChoice.BAROQUE, restored.initialEraChoice)
-        assertEquals("performance_5755", restored.completedAbByEra[TasteEraGroup.CLASSICAL]?.performanceId)
-        assertEquals(setOf("performance_5755"),
+        assertEquals("performance_6539", restored.completedAbByEra[TasteEraGroup.CLASSICAL]?.performanceId)
+        assertEquals(setOf("performance_6539"),
             restored.analysisPerformanceIdsFor(TasteEraGroup.CLASSICAL))
         assertEquals(setOf("performance_3104"), restored.favoritePerformanceIds)
     }
@@ -199,7 +199,7 @@ class TasteSessionStateTest {
         }
         assertEquals(TasteEraGroup.CLASSICAL, state.assignUnsureEra { 1 })
         state.completeColdStart(
-            InitialEraChoice.UNSURE, TasteEraGroup.CLASSICAL, "performance_5753"
+            InitialEraChoice.UNSURE, TasteEraGroup.CLASSICAL, "performance_6523"
         )
         assertTrue(state.isColdStartCompleted)
         assertEquals(InitialEraChoice.UNSURE, state.initialEraChoice)
@@ -207,7 +207,7 @@ class TasteSessionStateTest {
         assertTrue(state.hasTaste(TasteEraGroup.CLASSICAL))
         assertTrue(state.favoritePerformanceIds.isEmpty())
         val ids = state.analysisPerformanceIdsFor(TasteEraGroup.CLASSICAL)
-        assertEquals(setOf("performance_5753"), ids)
+        assertEquals(setOf("performance_6523"), ids)
         assertNull(completedChoiceTasteAnalysisFor(TasteEraGroup.CLASSICAL, state))
         assertEquals(TasteAnalysisStatus.PENDING,
             EraTasteUiState(TasteEraGroup.CLASSICAL, ids).status)
@@ -251,7 +251,7 @@ class TasteSessionStateTest {
         }
         state.assignUnsureEra { 1 }
         state.completeColdStart(InitialEraChoice.UNSURE,
-            TasteEraGroup.CLASSICAL, "performance_5753")
+            TasteEraGroup.CLASSICAL, "performance_6523")
         val saveScope = object : SaverScope {
             override fun canBeSaved(value: Any): Boolean = true
         }
@@ -266,18 +266,18 @@ class TasteSessionStateTest {
         assertNull(restored.pendingUnsureEra)
         assertEquals(InitialEraChoice.UNSURE, restored.initialEraChoice)
         assertEquals(TasteEraGroup.CLASSICAL, restored.coldStartRecord?.preference?.eraGroup)
-        assertEquals("performance_5753", restored.coldStartRecord?.preference?.performanceId)
+        assertEquals("performance_6523", restored.coldStartRecord?.preference?.performanceId)
     }
 
     @Test fun selectedServicePairsRestoreTheirOriginalChoiceAndStayPendingWithoutAiAnalysis() {
         val service = AteppServiceCatalog(File("src/main/assets/atepp_catalog.csv")
             .inputStream().use(AteppCatalog::fromCsv))
         val cases = listOf(
-            Triple(InitialEraChoice.BAROQUE, TasteEraGroup.BAROQUE, "performance_2075"),
-            Triple(InitialEraChoice.CLASSICAL, TasteEraGroup.CLASSICAL, "performance_5755"),
+            Triple(InitialEraChoice.BAROQUE, TasteEraGroup.BAROQUE, "performance_2686"),
+            Triple(InitialEraChoice.CLASSICAL, TasteEraGroup.CLASSICAL, "performance_6539"),
             Triple(InitialEraChoice.ROMANTIC_IMPRESSIONIST,
-                TasteEraGroup.ROMANTIC_IMPRESSIONIST, "performance_220"),
-            Triple(InitialEraChoice.UNSURE, TasteEraGroup.CLASSICAL, "performance_5753")
+                TasteEraGroup.ROMANTIC_IMPRESSIONIST, "performance_1392"),
+            Triple(InitialEraChoice.UNSURE, TasteEraGroup.CLASSICAL, "performance_6523")
         )
         val saveScope = object : SaverScope {
             override fun canBeSaved(value: Any): Boolean = true

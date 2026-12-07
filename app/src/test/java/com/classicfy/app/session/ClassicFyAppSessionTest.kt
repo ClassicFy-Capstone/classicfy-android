@@ -263,6 +263,8 @@ class ClassicFyAppSessionTest {
             error("not used")
         override suspend fun compositionPerformances(compositionId: String, binding: SessionBinding?) =
             error("not used")
+        override suspend fun compositionRecommendations(compositionId: String, binding: SessionBinding?) =
+            error("not used")
         override suspend fun performance(performanceId: String, binding: SessionBinding?) =
             error("not used")
 

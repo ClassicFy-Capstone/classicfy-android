@@ -225,12 +225,12 @@ internal fun MyEraTasteCards(
                             Column(horizontalAlignment = Alignment.End,
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                                 modifier = Modifier.padding(start = 8.dp)) {
-                                state.result?.axes?.forEach { axis ->
-                                    Text(axis.keyword.label,
+                                state.displayKeywords.forEach { keyword ->
+                                    Text(keyword.label,
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontSize = 12.sp, lineHeight = 16.sp,
                                             fontWeight = FontWeight.SemiBold
-                                        ), color = axis.keyword.color, maxLines = 1)
+                                        ), color = keyword.color, maxLines = 1)
                                 }
                             }
                         }

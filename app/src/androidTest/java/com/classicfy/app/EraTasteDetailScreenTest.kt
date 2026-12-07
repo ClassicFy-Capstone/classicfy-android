@@ -150,7 +150,7 @@ class EraTasteDetailScreenTest {
             .assertTextEquals("역동적인 밀당하는 부드러운")
         val keywordText = compose.onNodeWithTag("taste_summary_keywords")
             .fetchSemanticsNode().config[SemanticsProperties.Text].single()
-        assertEquals(state.result!!.axes.map { it.keyword.color },
+        assertEquals(state.result!!.axes.map { it.keyword!!.color },
             keywordText.spanStyles.map { it.item.color })
         assertTrue(keywordText.spanStyles.all {
             it.item.fontSize == 20.sp && it.item.fontWeight == FontWeight.Bold

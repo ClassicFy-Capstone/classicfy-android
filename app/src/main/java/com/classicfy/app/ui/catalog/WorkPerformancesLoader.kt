@@ -3,9 +3,10 @@ package com.classicfy.app.ui.catalog
 import com.classicfy.app.data.atepp.AteppIds
 import com.classicfy.app.data.remote.dto.CompositionDto
 import com.classicfy.app.data.remote.dto.PerformanceDetailDto
-import com.classicfy.app.data.remote.dto.PerformanceListDto
+import com.classicfy.app.data.remote.dto.RecommendationResponseDto
 import com.classicfy.app.data.remote.result.ApiError
 import com.classicfy.app.data.remote.result.ApiResult
+import com.classicfy.app.ui.screen.performance.RecommendationPersonalization
 import com.classicfy.app.ui.screen.performance.RecommendationTabs
 import com.classicfy.app.ui.screen.search.Work
 import kotlinx.coroutines.async
@@ -14,7 +15,8 @@ import kotlinx.coroutines.coroutineScope
 /** The Backend calls one work screen needs; the app passes the session-bound repository. */
 internal interface WorkCatalogSource {
     suspend fun composition(compositionId: String): ApiResult<CompositionDto>
-    suspend fun compositionPerformances(compositionId: String): ApiResult<PerformanceListDto>
+    /** Every performance of the work with the caller's ranking (also when not personalized). */
+    suspend fun compositionRecommendations(compositionId: String): ApiResult<RecommendationResponseDto>
     suspend fun performance(performanceId: String): ApiResult<PerformanceDetailDto>
 }
 
@@ -33,7 +35,8 @@ internal sealed interface WorkPerformancesState {
 }
 
 /**
- * Loads work detail, its performances and, when the screen was opened for one performance, that
+ * Loads work detail, its performances with the caller's ranking (one recommendations request gives
+ * the whole list, so the plain performance list is not requested) and, when the screen was opened for one performance, that
  * performance's detail. Only Backend IDs are sent; any other ID fails here without a request.
  * There is no fallback to the bundled CSV: a failure is returned for the screen to show with retry.
  *
@@ -50,7 +53,7 @@ internal suspend fun loadWorkPerformances(
     }
     val selected = selectedPerformanceId?.takeIf(AteppIds::isBackendPerformanceId)
     val composition = async { source.composition(workId) }
-    val performances = async { source.compositionPerformances(workId) }
+    val performances = async { source.compositionRecommendations(workId) }
     val detail = selected?.let { id -> async { source.performance(id) } }
     // All requests run together; the results are judged once every one has answered.
     val compositionResult = composition.await()
@@ -76,12 +79,41 @@ internal suspend fun loadWorkPerformances(
             result.data.performanceID == selected && result.data.compositionID == workId
         }
     }
-    val all = list.items.distinctBy { it.performanceID }.mapNotNull { dto ->
-        dto.toRecommendation(work, sourcePerfId(dto.performanceID))
-    }
+    val tabs = recommendationTabs(work, list, sourcePerfId)
     WorkPerformancesState.Loaded(
         work = work,
-        tabs = RecommendationTabs(all, emptyList(), emptyList()),
-        selectedPerformanceId = confirmedSelection?.takeIf { id -> all.any { it.performance.id == id } }
+        tabs = tabs,
+        selectedPerformanceId = confirmedSelection?.takeIf { id -> tabs.all.any { it.performance.id == id } }
     )
+}
+
+/** Server order: ranked first in rank order, then unranked. The score is kept for ordering only. */
+private fun recommendationTabs(
+    work: Work, list: RecommendationResponseDto, sourcePerfId: (String) -> String?
+): RecommendationTabs {
+    val all = list.items.distinctBy { it.performanceID }.mapNotNull { dto ->
+        dto.toSummary().toRecommendation(work, sourcePerfId(dto.performanceID))
+            ?.copy(rank = dto.rank, similarityScore = dto.similarityScore?.toFloat())
+    }
+    return RecommendationTabs(all, emptyList(), emptyList(),
+        RecommendationPersonalization(list.unavailableReason, list.embeddingFreshness))
+}
+
+/**
+ * Requests only the ranking of an already loaded work again (the work detail and the confirmed
+ * selection are static and kept). Rankings change once the AI has computed the user's embedding,
+ * so a screen entry must not keep showing an older answer. Null when the request fails: the caller
+ * keeps what it shows.
+ */
+internal suspend fun refreshRecommendations(
+    source: WorkCatalogSource,
+    loaded: WorkPerformancesState.Loaded,
+    sourcePerfId: (String) -> String? = { null }
+): WorkPerformancesState.Loaded? {
+    val workId = loaded.work.id
+    val list = (source.compositionRecommendations(workId) as? ApiResult.Success)?.data
+        ?.takeIf { it.compositionID == workId } ?: return null
+    val tabs = recommendationTabs(loaded.work, list, sourcePerfId)
+    return loaded.copy(tabs = tabs, selectedPerformanceId = loaded.selectedPerformanceId
+        ?.takeIf { id -> tabs.all.any { it.performance.id == id } })
 }

@@ -233,9 +233,9 @@ class MyEraTasteCardsTest {
             }
         }
         session.completeColdStart(InitialEraChoice.BAROQUE,
-            TasteEraGroup.BAROQUE, "performance_2075")
-        session.recordCompletedAb(TasteEraGroup.CLASSICAL, "performance_5753")
-        session.recordCompletedAb(TasteEraGroup.ROMANTIC_IMPRESSIONIST, "performance_206")
+            TasteEraGroup.BAROQUE, "performance_2686")
+        session.recordCompletedAb(TasteEraGroup.CLASSICAL, "performance_6523")
+        session.recordCompletedAb(TasteEraGroup.ROMANTIC_IMPRESSIONIST, "performance_1391")
         compose.setContent {
             ClassicFyTheme {
                 MyPageScreen("클래식팬", "classicfy", {}, {}, {}, {},

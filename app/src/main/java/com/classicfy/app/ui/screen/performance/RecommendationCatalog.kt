@@ -45,14 +45,54 @@ internal data class PerformanceRecommendation(
     val videoId: String?,
     val highlightStartSeconds: Double?,
     val highlightEndSeconds: Double?,
-    val playbackState: AteppPlaybackState? = null
+    val playbackState: AteppPlaybackState? = null,
+    /** Backend rank in this work (1 = closest to the user's taste); null when not ranked. */
+    val rank: Int? = null
 )
 
 internal data class RecommendationTabs(
     val all: List<PerformanceRecommendation>,
     val myStyle: List<PerformanceRecommendation>,
-    val differentStyle: List<PerformanceRecommendation>
+    val differentStyle: List<PerformanceRecommendation>,
+    /** Set only for Backend recommendation responses; null for the bundled catalog. */
+    val personalization: RecommendationPersonalization? = null
 )
+
+/** Backend personalization state of one work. [unavailableReason] is null when personalized. */
+internal data class RecommendationPersonalization(
+    val unavailableReason: String?,
+    val embeddingFreshness: String
+) {
+    val personalized: Boolean get() = unavailableReason == null
+}
+
+/**
+ * Style buttons from the Backend ranking (recommendations-api.md 8절). Only ranked performances are
+ * used and each appears once. General entry: my style = the top 2 ranks, different style = up to 2
+ * of the rest, least similar first. Entered for [selectedId]: that performance first, then my style 1
+ * and different style 2 from the others. Missing candidates simply give fewer buttons.
+ */
+internal fun personalizedStyleGroups(
+    all: List<PerformanceRecommendation>, selectedId: String?
+): List<Pair<String, PerformanceRecommendation>> {
+    val selected = selectedId?.let { id -> all.firstOrNull { it.performance.id == id } }
+    val ranked = all.filter { it.rank != null && it.performance.id != selected?.performance?.id }
+        .distinctBy { it.performance.id }.sortedBy { it.rank }
+    val mine = ranked.take(if (selected != null) 1 else 2)
+    val different = ranked.drop(mine.size).asReversed().take(2)
+    return listOfNotNull(selected?.let { "선택한 연주" to it }) +
+        mine.mapIndexed { index, item -> "내 스타일 ${index + 1}" to item } +
+        different.mapIndexed { index, item -> "다른 스타일 ${index + 1}" to item }
+}
+
+/** NEAR is rank order, FAR its exact reverse; unranked performances stay last in server order. */
+internal fun sortedByRank(
+    all: List<PerformanceRecommendation>, sort: RecommendationSort
+): List<PerformanceRecommendation> {
+    val ranked = all.filter { it.rank != null }.sortedBy { it.rank }
+    return (if (sort == RecommendationSort.NEAR) ranked else ranked.asReversed()) +
+        all.filter { it.rank == null }
+}
 
 internal fun recommendationsFor(
     work: Work,

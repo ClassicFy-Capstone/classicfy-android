@@ -27,8 +27,10 @@ internal fun Work.matchesSearch(term: String): Boolean = searchTerms().any {
 }
 
 internal fun Work.searchTerms(): List<String> = listOf(composer, title) + searchAliases +
-    if (id == "composition_655") listOf("드뷔시", "달빛", "Debussy", "Clair de lune")
-    else emptyList()
+    if (id == "composition_655") verifiedSearchAliases else emptyList()
+
+/** Aliases of `composition_655` that the Backend search also finds (Korean ones via KoreanCatalogQuery). */
+internal val verifiedSearchAliases = listOf("드뷔시", "달빛", "Debussy", "Clair de lune")
 
 internal val mockWorks = listOf(
     Work("bach_goldberg", "바흐", "골드베르크 변주곡", 127, MusicEra.BAROQUE),

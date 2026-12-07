@@ -21,6 +21,9 @@ internal fun composerDisplayName(composer: String): String = when (composer.trim
     else -> composer.trim()
 }
 
+/** Abbreviated composer credits that some catalog titles start with, by full composer name. */
+private val abbreviatedComposerCredits = mapOf("Johann Sebastian Bach" to "Bach, JS:")
+
 /** Formats UI text without changing the source composer or title. */
 internal fun formatWorkDisplayTitle(
     composer: String,
@@ -32,6 +35,13 @@ internal fun formatWorkDisplayTitle(
     if (fullName.isEmpty()) return workTitle
     val displayName = composerDisplayName(fullName)
     if (workTitle.isEmpty()) return displayName
+
+    // ATEPP's Bach titles start with an abbreviated credit ("Bach, JS: ...") that the generic
+    // prefix check below cannot see (a comma follows the name); only this exact credit is removed.
+    abbreviatedComposerCredits[fullName]?.takeIf { workTitle.startsWith(it, ignoreCase = true) }?.let { credit ->
+        val workName = workTitle.drop(credit.length).trimStart()
+        return if (workName.isEmpty()) displayName else "$displayName$separator$workName"
+    }
 
     val existingPrefix = listOf(fullName, displayName).distinct().firstOrNull { name ->
         if (!workTitle.startsWith(name, ignoreCase = true)) return@firstOrNull false

@@ -72,6 +72,20 @@ internal object KoreanCatalogQuery {
             val composerTerms = words.mapNotNull(composerByKey::get).distinct()
             if (allKnown && workTerms.isEmpty() && composerTerms.size == 1) return composerTerms.single()
         }
+        partialAliasTarget(text)?.let { return it }
         return text.take(MAX_QUERY_LENGTH).trimEnd()
     }
+
+    /**
+     * A single Korean word that is only part of known names ("바" of "바흐"): the English target when
+     * every alias containing it points to the same one. No alias, or aliases of different targets
+     * ("슈" of 슈만 / 슈베르트), gives null so the text stays as typed and no alias is picked by order.
+     */
+    private fun partialAliasTarget(text: String): String? {
+        if (text.isEmpty() || text.any { it !in HANGUL_SYLLABLES }) return null
+        val targets = (composerByKey + workByKey).filterKeys { it.contains(text) }.values.toSet()
+        return targets.singleOrNull()
+    }
+
+    private val HANGUL_SYLLABLES = '가'..'힣'
 }

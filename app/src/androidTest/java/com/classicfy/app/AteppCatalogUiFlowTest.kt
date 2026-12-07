@@ -67,7 +67,8 @@ class AteppCatalogUiFlowTest {
         assertTrue(highlightTitle.top - player.bottom > highlightBar.top - highlightTitle.bottom)
         compose.onNodeWithTag("favorite_performance_3104").performClick()
         compose.onNodeWithTag("selection_tab_touch_전체 보기").performScrollTo().performClick()
-        compose.onNodeWithTag("personalized_sort_control").assertIsNotEnabled()
+        // Backend-ranked work: the near/far sort is available.
+        compose.onNodeWithTag("personalized_sort_control").assertIsEnabled()
         val sortButton = compose.onNodeWithTag("personalized_sort_control")
             .fetchSemanticsNode().boundsInRoot
         val screenRight = compose.onRoot().fetchSemanticsNode().boundsInRoot.right

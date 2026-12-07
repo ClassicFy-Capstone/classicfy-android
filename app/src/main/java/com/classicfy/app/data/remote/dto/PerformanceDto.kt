@@ -16,7 +16,10 @@ data class PerformanceSummaryDto(
     val youtubeVideoID: String?,
     val clipStartSeconds: Double?,
     val clipEndSeconds: Double?,
-    val fullDurationSeconds: Double?
+    val fullDurationSeconds: Double?,
+    /** Null while the Backend has no features for this performance (also when an older Backend omits it). */
+    val features: PerformanceFeaturesDto? = null,
+    val keywords: PerformanceKeywordsDto? = null
 )
 
 /** Backend `PerformanceList`: all performances of one composition (not paginated), server order. */
@@ -30,6 +33,7 @@ data class PerformanceListDto(
 /**
  * Backend `PerformanceDetail`. relativeBinary / relativeValue are decoded but not shown: their
  * meaning differs from the local ATEPP feature tags, which are kept separately for now.
+ * [features] / [keywords] are the performance's own analysis data (see [PerformanceFeaturesDto]).
  */
 @Serializable
 data class PerformanceDetailDto(
@@ -48,5 +52,8 @@ data class PerformanceDetailDto(
     val clipEndSeconds: Double?,
     val fullDurationSeconds: Double?,
     val relativeBinary: List<Int>?,
-    val relativeValue: List<Double>?
+    val relativeValue: List<Double>?,
+    /** Null while the Backend has no features for this performance (also when an older Backend omits it). */
+    val features: PerformanceFeaturesDto? = null,
+    val keywords: PerformanceKeywordsDto? = null
 )
