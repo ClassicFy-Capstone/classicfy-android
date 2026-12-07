@@ -1,5 +1,7 @@
 # ClassicFy Android UI 기준선 검증 기록
 
+> **과거 시점의 기록입니다.** Backend 연동 전(PR #8, `7307f6b`)의 상태이며 현재 구현을 설명하지 않습니다. 현재 상태는 [README](../README.md)와 [Backend 연동 안내](backend-api-integration.md)를 보세요.
+
 ## 1. 검증 대상
 
 - 대상 PR: #8 (`feature/ui-refinement`, Draft 유지)

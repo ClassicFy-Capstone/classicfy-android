@@ -1,5 +1,7 @@
 # ClassicFy Android 네트워크 기반 검증 기록 (Android 2단계 STEP 5)
 
+> **과거 시점의 기록입니다.** 2026-12-02, Android 2단계 시점의 수치와 상태이며 현재 구현을 설명하지 않습니다. 현재 상태는 [README](../README.md)와 [Backend 연동 안내](backend-api-integration.md)를 보세요.
+
 ## 1. 검증 기준
 
 - 검증 일자: 2026-12-02 (로컬 Windows 11 개발 환경)
