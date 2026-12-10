@@ -12,6 +12,19 @@
 /captures
 .externalNativeBuild
 .cxx
+
+# Secrets, signing keys and build outputs (never commit)
+*.jks
+*.keystore
+*.p12
+*.pem
+keystore.properties
+.env
+.env.*
+*.env
+!.env.example
+*.apk
+*.aab
 local.properties
 /app/src/main/assets/demo_audio/*.wav
 /.idea/

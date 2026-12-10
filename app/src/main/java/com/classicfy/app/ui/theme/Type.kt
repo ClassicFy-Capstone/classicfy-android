@@ -10,40 +10,10 @@ import com.classicfy.app.R
 
 // Register bundled families from res/font here, then change only this declaration
 // to switch the font used by every Material typography style.
-val ChosunNmFontFamily = FontFamily(
-    Font(R.font.chosun_nm, FontWeight.Normal)
-)
-
-val GowunDodumFontFamily = FontFamily(
-    Font(R.font.gowundodum_regular, FontWeight.Normal)
-)
-
-val RidiBatangFontFamily = FontFamily(
-    Font(R.font.ridibatang, FontWeight.Normal)
-)
-
-val MaruBuriFontFamily = FontFamily(
-    Font(R.font.maruburi_light, FontWeight.Light),
-    Font(R.font.maruburi_regular, FontWeight.Normal),
-    Font(R.font.maruburi_semibold, FontWeight.SemiBold)
-)
-
-val NanumSquareNeoFontFamily = FontFamily(
-    Font(R.font.nanumsquareneo_alt, FontWeight.Light),
-    Font(R.font.nanumsquareneo_brg, FontWeight.Normal),
-    Font(R.font.nanumsquareneo_cbd, FontWeight.Bold)
-)
-
 val PretendardFontFamily = FontFamily(
     Font(R.font.pretendard_regular, FontWeight.Normal),
     Font(R.font.pretendard_medium, FontWeight.Medium),
     Font(R.font.pretendard_semibold, FontWeight.SemiBold)
-)
-
-val SuitFontFamily = FontFamily(
-    Font(R.font.suit_regular, FontWeight.Normal),
-    Font(R.font.suit_medium, FontWeight.Medium),
-    Font(R.font.suit_semibold, FontWeight.SemiBold)
 )
 
 val ActiveFontFamily: FontFamily = PretendardFontFamily
